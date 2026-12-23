@@ -16,20 +16,20 @@ for the orchestration.
 A fictional neighborhood café — "Stratus Coffee" — with content
 populating every juicercafe layout:
 
-- **Hours widget** — `[[hours]]` rows for each day, with "Open
-  now"/"Closed" pill in the topbar driven by current time.
+- **Hours widget** — `[[hours]]` rows for each day, on the home page
+  and in the footer.
 - **Menu sections** — multiple `layout: menu-section` pages
   composed under a `layout: menu` index.
 - **Events list + per-event pages** — including weekly recurring
   events (`recurring: weekly` + `recurringDay:`).
-- **Photo album** — site-wide grid pulling from every page's
-  `photos:` frontmatter, sorted by date desc.
-- **`/visit/` block** — address, city, state, zip, optional map URL
-  surfaced in the footer on every page.
-- **"We're working on it"** card layout for the pending-projects page.
+- **Photo albums** — a page of album cards, a page for each album, and
+  the latest photos on the home page.
+- **Visit block** — address, city, state, zip, optional map URL on the
+  home page and in the footer of every page.
+- **"Working from here"** page, with its card from `[working]`.
 - **Custom authors path** — `authorsPath = "/team/"` so per-author
   archives live under `/team/` instead of `/authors/`.
-- **Multi-baker bylines** via the author registry.
+- **Team cards** from the author registry.
 
 ## Preview locally
 

@@ -75,11 +75,11 @@ Standard juicer keys plus a few gallery-specific ones.
 
 | Key                | Type        | Default | Notes |
 |--------------------|-------------|---------|-------|
-| `title`            | `String`    | required | Brand text in topbar + footer; `<title>` element. |
+| `title`            | `String`    | `"Untitled"` | Brand text in topbar + footer; `<title>` element. |
 | `tagline`          | `String`    | unset   | Italic subtitle next to the brand in the topbar; appended to `<title>` when the page title equals the site title. |
 | `description`      | `String`    | unset   | Default `<meta name="description">` for pages that don't set their own `summary`. |
-| `author`           | `String`    | unset   | Footer name + copyright line. Falls back to `title`. |
-| `baseURL`          | `String`    | required | Standard juicer key. |
+| `author`           | `String`    | `"Unnamed"` | Footer name + copyright line. |
+| `baseURL`          | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`            | `String`    | required | Set to `"juicergallery"`. |
 | `favicon`          | `String`    | unset   | Path to a favicon. |
 | `hideJuicerCredit` | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" line in the footer. |

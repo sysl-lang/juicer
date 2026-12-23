@@ -75,11 +75,11 @@ Optional body content goes here.
 
 | Key                | Type        | Default | Notes |
 |--------------------|-------------|---------|-------|
-| `title`            | `String`    | required | Brand text in topbar + footer; `<title>` element. |
+| `title`            | `String`    | `"Untitled"` | Brand text in topbar + footer; `<title>` element. |
 | `tagline`          | `String`    | unset   | Italic subtitle in the topbar. |
 | `description`      | `String`    | unset   | Default `<meta name="description">`. |
-| `author`           | `String`    | unset   | Footer + JSON-LD author. |
-| `baseURL`          | `String`    | required | Standard juicer key. |
+| `author`           | `String`    | `"Unnamed"` | Footer + JSON-LD author. |
+| `baseURL`          | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`            | `String`    | required | Set to `"juicercook"`. |
 | `favicon`          | `String`    | unset   | Path to a favicon. |
 | `hideJuicerCredit` | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" line. |

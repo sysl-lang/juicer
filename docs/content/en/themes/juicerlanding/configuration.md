@@ -57,11 +57,11 @@ Standard juicer keys plus a few landing-specific ones. juicerlanding-specific ke
 
 | Key                    | Type        | Default | Notes |
 |------------------------|-------------|---------|-------|
-| `title`                | `String`    | required | Brand text in topbar + footer; used as `<title>` element. |
+| `title`                | `String`    | `"Untitled"` | Brand text in topbar + footer; used as `<title>` element. |
 | `tagline`              | `String`    | unset   | Appears under the brand in the footer; appended to `<title>` when the page title equals the site title. |
 | `description`          | `String`    | unset   | Default `<meta name="description">` for pages that don't set their own `summary`. |
-| `author`               | `String`    | unset   | Footer copyright line. Falls back to `title`. |
-| `baseURL`              | `String`    | required | Standard juicer key. |
+| `author`               | `String`    | `"Unnamed"` | Footer copyright line. |
+| `baseURL`              | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`                | `String`    | required | Set to `"juicerlanding"`. |
 | `repoURL`              | `String`    | unset   | When set, juicerlanding shows a GitHub icon link in the topbar. |
 | `favicon`              | `String`    | unset   | Path to a favicon; emitted as `<link rel="icon">` in `<head>`. |

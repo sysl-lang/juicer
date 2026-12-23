@@ -22,37 +22,37 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerc
 
 The unit of content is a **place** — a café, a small restaurant,
 a roastery, a wine bar, a neighborhood shop. The home page is a
-hero image + hours widget + featured menu + photo strip; the rest
-of the site (menu, events, "we're working on it") branches off from
-there.
+hero + hours widget + featured menu + upcoming events + photo strip;
+the rest of the site (menu, events, photos, "working from here")
+branches off from there.
 
-- **Warm-paper aesthetic** with a brick-red brand accent and a
+- **Warm-paper aesthetic** with an espresso-brown brand color and a
   serif heading face. Reads more like a neighborhood newsletter
   than a marketing site.
-- **Light + dark mode** driven by `[data-theme="dark"]` overrides
-  on CSS custom properties; pre-paint apply script in `<head>`
-  prevents the dark-mode flash.
-- **Hours widget** in the topbar (when `[[hours]]` is defined) —
-  reads the day-of-week schedule from `site.toml` and badges the
-  topbar with an "Open now" / "Closed" pill based on the current
-  time.
+- **A light and a dark palette** in CSS custom properties, the dark
+  one under `[data-theme="dark"]`. The theme has no switch for it: see
+  [Configuration](./configuration/).
+- **Hours widget** on the home page (when `[[hours]]` is defined) —
+  lists the day-of-week schedule from `site.toml`. The footer has the
+  same hours on every page.
 - **Menu sections** (`layout: menu` + `layout: menu-section`) —
   each section is a markdown page with frontmatter `items: [...]`;
   the menu layout assembles them into the full menu.
 - **Events list** (`layout: event-list` + `layout: event`) —
   reuses the engine's `.site.events` curated list, including
   weekly recurring events.
-- **"We're working on it"** cards (`layout: working`) — a
-  designated page lists pending projects, lease applications,
-  upcoming changes; useful for places mid-renovation.
-- **Photo album** (`layout: photo-album`) — site-wide photo grid
-  pulling from every page's `photos:` frontmatter (sorted by date
-  desc).
-- **`/visit/` block** — address, city, state, zip, and an optional
-  map URL — surfaced in the footer on every page.
-- **Author registry** support — multi-baker, multi-barista bylines
-  work the same way as juicerblog.
-- **404 page** that doesn't depend on the rest of the chrome.
+- **"Working from here"** page (`layout: working`) — a card with the
+  wi-fi, the outlets, the quiet hours and the like from `[working]` in
+  `site.toml`, above the page's own text.
+- **Photo albums** (`layout: photo-album` + `layout: album`) — a card
+  for each album of the photos section, and a page for each with a grid
+  of its `photos:`. The home page has the six latest photos of the
+  whole site.
+- **Visit block** — address, city, state, zip, and an optional
+  map URL — on the home page, and in the footer of every page.
+- **Team pages** from the author registry — a card for each person,
+  and a page for each with what they wrote.
+- **404 page**.
 
 ## When to use it (and when not to)
 

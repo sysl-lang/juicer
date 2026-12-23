@@ -44,7 +44,7 @@ leafDark        = "#34d399"
 |-----------------|---------|--------------|-----------------|
 | `title`         | string  | `"Untitled"` | Logotype dans la barre supérieure ; apparaît dans les balises `<title>` et le pied de page |
 | `author`        | string  | `"Unnamed"`  | Copyright du pied de page (seulement quand `showCopyright = true`) |
-| `baseURL`       | string  | (requis)     | Utilisé pour les permaliens absolus, le sitemap, OpenGraph |
+| `baseURL`       | string  | `"http://localhost:8080"` | Utilisé pour les permaliens absolus, le sitemap, OpenGraph |
 | `theme`         | string  | (requis)     | Mettez ceci à `"juicerdocs"` pour activer le thème |
 | `headingShift`  | int     | `2`          | La disposition juicerdocs fournit déjà un `<h1>{{ .page.title }}</h1>` externe, donc mettez ceci à `0` pour que le markdown `## Foo` se rende comme `<h2>` (la convention naturelle des auteurs de documentation) |
 | `showCopyright` | bool    | `false`      | Quand vrai, le pied de page rend une ligne `© {{ .site.author }}` à côté de l'attribution « Built with Juicer » |

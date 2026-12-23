@@ -8,7 +8,7 @@ juicercafe reads its configuration from three places:
 
 - A small set of **top-level site keys** (the same ones every juicer theme uses, plus a few café-specific ones for hours / visit info).
 - A namespaced **`[juicercafe]` table** for theme-specific palette + sizing overrides.
-- **Per-page frontmatter** for menus, events, photo albums, and the "working on it" page.
+- **Per-page frontmatter** for menus, events, photo albums, and the "working from here" page.
 
 ## Quick example
 
@@ -73,6 +73,7 @@ A typical event page (`content/events/picnic-may.md`):
 ```markdown
 ---
 title: Spring Picnic
+layout: event
 date: 2025-05-15T12:00:00
 eventTime: "noon–4pm"
 eventLocation: "Lawrence Park bandshell"
@@ -88,16 +89,20 @@ Standard juicer keys plus a few café-specific ones.
 
 | Key                | Type        | Default | Notes |
 |--------------------|-------------|---------|-------|
-| `title`            | `String`    | required | Brand text in topbar + footer; `<title>` element. |
-| `tagline`          | `String`    | unset   | Italic subtitle next to the brand in the topbar; appended to `<title>` when the page title equals the site title. |
-| `author`           | `String`    | unset   | Footer copyright. Falls back to `title`. |
-| `baseURL`          | `String`    | required | Standard juicer key. |
+| `title`            | `String`    | `"Untitled"` | Brand text in topbar + footer; `<title>` element. |
+| `tagline`          | `String`    | unset   | Italic subtitle next to the brand in the topbar, and under the title of the home page. |
+| `author`           | `String`    | `"Unnamed"` | Footer copyright. |
+| `baseURL`          | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`            | `String`    | required | Set to `"juicercafe"`. |
 | `favicon`          | `String`    | unset   | Path to a favicon. |
 | `hideJuicerCredit` | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" line in the footer. |
 | `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. See [Theming → Layer 2](/reference/theming/). |
-| `visit`            | `Object`    | unset   | `{address, city, state, zip, mapURL}` — the place's physical address, surfaced in the footer on every page. |
-| `hours`            | `Array`     | unset   | Day-of-week hours: `[[hours]]` rows of `{day, open?, close?, closed?, note?}`. Drives the topbar "Open now" badge and the footer hours block. |
+| `visit`            | `Object`    | unset   | `{address, city, state, zip, mapURL?, transit?}` — the place's physical address, on the home page and in the footer of every page. `transit`, a line on how to get there, is on the home page only. |
+| `hours`            | `Array`     | unset   | Day-of-week hours: `[[hours]]` rows of `{day, open?, close?, closed?, note?}`. Drives the hours widget on the home page and the footer hours block. Without it the footer says "Open daily, 7am – 8pm." |
+| `openNow`          | `Boolean`   | `false` | The badge of the hours widget: "Open now" when `true`, else "Today's hours below". It is what you set it to when you build; nothing computes it from the hours. |
+| `working`          | `Object`    | unset   | What the place offers to people with laptops. See [below](#the-working-table). |
+| `authors`          | `Array`     | unset   | `[[authors]]` rows — the team page has a card for each: `{id, name, role?, bio?, avatar?, email?, links?}`. |
+| `authorsPath`      | `String`    | `"/authors/"` | Where the team page is. The topbar's "Team" links to it. |
 
 ### Hours-row shape
 
@@ -105,30 +110,51 @@ Each `[[hours]]` row describes one day of the week:
 
 | Field    | Type      | Notes |
 |----------|-----------|-------|
-| `day`    | `String`  | `Mon`, `Tue`, …, `Sun`. Used both for display and for the "Open now" computation. |
-| `open`   | `String`  | `"HH:MM"` 24-hour. Required when not `closed`. |
-| `close`  | `String`  | `"HH:MM"` 24-hour. Required when not `closed`. |
+| `day`    | `String`  | The day as it is to be shown: `Mon`, `Monday`, `Mon–Fri`. |
+| `open`   | `String`  | Opening time, shown as you write it: `"07:00"`, `"7:00 AM"`. Needed when not `closed`. |
+| `close`  | `String`  | Closing time, likewise. Needed when not `closed`. |
 | `closed` | `Boolean` | When `true`, the day shows as "closed" and the hours fields are ignored. |
-| `note`   | `String`  | Optional small note, e.g. `"holiday hours"`, `"breakfast only"`. |
+| `note`   | `String`  | Optional small note, e.g. `"holiday hours"`, `"breakfast only"`. Shown in the hours widget, not in the footer. |
+
+### The `[working]` table
+
+Each key is a line of text, and a row of the "Working from here" card on the `layout: working` page. A key you leave out has no row.
+
+| Field        | Row |
+|--------------|-----|
+| `wifiSSID`   | Name of the wi-fi network. |
+| `wifiNote`   | Small note under it; shown only with `wifiSSID`. |
+| `outlets`    | Where the power outlets are. |
+| `quietHours` | When it is quiet. |
+| `calls`      | Rule for phone calls. |
+| `groups`     | Rule for groups. |
+| `stay`       | How long people may stay. |
 
 ## Palette + token overrides — `[juicercafe]`
 
-All optional. Anything you don't set keeps the warm-paper / brick-red defaults. The full mapping (which token drives which CSS variable) is documented in [Theming](/reference/theming/) — juicercafe follows the same pattern as the other themes.
+All optional. Anything you don't set keeps the warm-paper / espresso-brown defaults. The full mapping (which token drives which CSS variable) is documented in [Theming](/reference/theming/) — juicercafe follows the same pattern as the other themes.
 
-| Key                | CSS variable     | Notes |
-|--------------------|------------------|-------|
-| `brand`            | `--brand`        | Primary brand accent — link hover, "Open now" pill, active topbar entries. |
-| `brandStrong`      | `--brand-strong` | Hover-emphasis on brand-coloured elements. |
-| `brandSoft`        | `--brand-soft`   | Subtle paper-tinted backgrounds. |
-| `accent`           | `--accent`       | Warm secondary — used sparingly on CTAs. |
-| `leaf`             | `--leaf`         | "Open now" green; success states. |
-| `brandDark` …      | dark counterparts | One per light token. |
-| `fontSans`         | `--font-sans`    | Body / UI / nav face. |
-| `fontSerif`        | `--font-serif`   | Headings, brand. |
-| `fontMono`         | `--font-mono`    | Prices on menu pages. |
-| `measure`          | `--measure`      | Prose column max-width. Default `38rem`. |
-| `gutter`           | `--gutter`       | Outer padding around content blocks. |
-| `radiusLg`         | `--radius-lg`    | Large border-radius (cards, hero images). |
+| Key                | CSS variable     | Default | Notes |
+|--------------------|------------------|---------|-------|
+| `brand`            | `--brand`        | `#6f4e37` | "More" links, the "Working from here?" panel, hero button under the pointer. |
+| `brandStrong`      | `--brand-strong` | `#4a2c1f` | Headings, site name, prices, hero button, footer background. |
+| `brandSoft`        | `--brand-soft`   | `#f0e3d4` | Soft backgrounds: hero, tags, date chips; text of the footer. |
+| `accent`           | `--accent`       | `#b08968` | Links; footer headings. |
+| `leaf`             | `--leaf`         | `#8a9a5b` | "Open now" green; recurring events. |
+| `brandDark`        | `--brand`, dark        | `#c8a484` | |
+| `brandStrongDark`  | `--brand-strong`, dark | `#e6c9a8` | |
+| `brandSoftDark`    | `--brand-soft`, dark   | `rgba(200, 164, 132, 0.18)` | |
+| `accentDark`       | `--accent`, dark       | `#d4a373` | |
+| `leafDark`         | `--leaf`, dark         | `#a3b380` | |
+| `fontSans`         | `--font-sans`    | system sans-serif stack | UI / nav face. |
+| `fontSerif`        | `--font-serif`   | `"Iowan Old Style", "Source Serif Pro", …` | Body text, headings, brand. |
+| `fontMono`         | `--font-mono`    | `"SF Mono", "Menlo", …` | Hours, prices on menu pages, code. |
+| `measure`          | `--measure`      | `38rem` | Max-width of the hero's introduction. |
+| `gutter`           | `--gutter`       | `1.5rem` | Outer padding around content blocks. |
+| `radiusLg`         | `--radius-lg`    | `0.625rem` | Large border-radius (cards, code blocks). |
+| `logo`             | —                | unset | Path of a picture shown before the site's name in the topbar. |
+
+The dark palette applies when `<html>` has `data-theme="dark"`. juicercafe has no switch for it and does not follow the reader's system. To follow the system, copy the theme's `partials/head.html` into your site and add `{{ partial 'dark-mode-init' . }}` to it.
 
 ## Per-page frontmatter
 
@@ -144,43 +170,53 @@ menu-section page lists its items inline.
 | `layout`  | `String`  | `menu` for the menu landing; `menu-section` for each section. |
 | `title`   | `String`  | Section heading on the menu page. |
 | `weight`  | `Int`     | Sort order of the section within the full menu. Lower first. |
-| `items`   | `[Object]`| Items in this section. Each `{name, price, description?, vegan?, gf?}`. |
+| `summary` | `String`  | Line under the section's heading, and on its card on the home page. |
+| `items`   | `[Object]`| Items in this section. Each `{name, price, description?, tags?}` — `tags` is a list of short labels, such as `[vegan, "gluten-free"]`. |
+
+The home page shows the first three menu sections as cards.
 
 ### Event pages
 
-Event pages live in the `eventsSection` (default `events`).
+Event pages live in the `eventsSection` (default `events`), whose
+`_index.md` has `layout: event-list`.
 
 | Key             | Type       | What |
 |-----------------|------------|------|
+| `layout`        | `String`   | `event`. |
 | `date`          | ISO string | Required for an event to surface in `.site.events`. |
 | `eventTime`     | `String`   | Display time (`"noon–4pm"`, `"7pm–10pm"`). |
 | `eventLocation` | `String`   | Address or named location. |
 | `recurring`     | `String`   | `"weekly"` for weekly recurrence. Expands the event onto every matching weekday in `.site.calendar`. |
 | `recurringDay`  | `String`   | Day name for recurrence. Defaults to the start date's day of week. |
-| `photos`        | `[String]` or `[Object]` | Photos for the event — surface on `.site.photos` and on the event page itself. |
+| `photos`        | `[Object]` | Photos of the event, `{src, caption?, alt?}` — they surface on `.site.photos`, and so among the home page's recent photos. |
 
 ### Photo album pages
 
-A `[layout: album]` page renders a 3-up image grid; a
-`[layout: photo-album]` page renders the site-wide aggregated
-`.site.photos` list. Use the first for one event's gallery, the
-second for "every photo on the site, sorted by date."
+A `[layout: album]` page renders a grid of its own photos; a
+`[layout: photo-album]` page, the `_index.md` of the photos section,
+has a card for each album in the section, with its first photo as the
+cover.
 
 | Key       | Type      | What |
 |-----------|-----------|------|
-| `layout`  | `String`  | `album` (one event's photos) or `photo-album` (the site-wide grid). |
+| `layout`  | `String`  | `album` (one album's photos) or `photo-album` (the cards of the albums). |
+| `date`    | ISO date  | Shown on the album and on its card. |
 | `photos`  | `[Object]`| The album's photos. Each `{src, caption?, alt?}`. |
 
-### "Working on it" pages
+### "Working from here" page
 
-A `[layout: working]` page lists pending projects — lease
-applications, renovations, hiring. Each page's `working:`
-frontmatter is a list.
+A `[layout: working]` page, at `content/working.md`, tells people who
+come with a laptop what to expect. The card at its top is from
+[`[working]`](#the-working-table) in `site.toml`; the page's text is
+below it.
 
 | Key       | Type      | What |
 |-----------|-----------|------|
 | `layout`  | `String`  | `working`. |
-| `working` | `[Object]`| Projects. Each `{title, status, body}` — `status` is a short label (`"in review"`, `"q2 2025"`, etc.). |
+
+The topbar, the footer and the home page link to `/working/`. The home
+page's panel about it has a fixed text in the theme's `home.html`; to
+change it, override that file.
 
 ## Going beyond config
 
@@ -190,6 +226,7 @@ Drop a file with the same path under your own site to override anything in the t
 |-----------------------|--------------|
 | The topbar            | `<src>/partials/topbar.html` |
 | The footer            | `<src>/partials/footer.html` |
+| The home page         | `<src>/layouts/_default/home.html` |
 | The hours widget      | `<src>/partials/hours-widget.html` |
 | The photo grid        | `<src>/partials/photo-grid.html` |
 | The 404 page          | `<src>/layouts/_default/404.html` |

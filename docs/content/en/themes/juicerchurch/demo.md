@@ -17,21 +17,20 @@ A fictional parish — "Grace Community Church" — with content
 populating every juicerchurch layout:
 
 - **Sermon archive** + per-sermon pages with scripture reference,
-  preacher / leader, audio + video URLs with displayed durations,
-  transcript body.
+  preacher, an audio or video player with its duration, transcript
+  body.
 - **12-month calendar grid** rendering `.site.calendar` with recurring
   weekly events expanded onto every matching weekday.
 - **Events list + per-event pages** sharing the calendar's underlying
   data.
 - **Ministries** — each ministry has its own `layout: ministry` page:
   leader, meeting time, contact info, narrative.
-- **Photo albums** — per-event and site-wide.
-- **Service-times block** in the header driven by `[[services]]` in
-  `site.toml`.
-- **`/visit/` block** — address, mapURL — surfaced in the footer.
-- **Multi-clergy bylines** via the author registry (sermons by
-  different preachers).
-- **Beliefs page** — a static page that opts out of the post chrome.
+- **Photo albums** — a page of album cards, and a page for each album.
+- **Service-times block** on the home page and in the footer, driven
+  by `[[services]]` in `site.toml`.
+- **Visit block** — address and a link to a map — in the footer.
+- **Preachers** from the author registry, one on each sermon.
+- **Beliefs page** — an ordinary page.
 
 ## Preview locally
 

@@ -60,7 +60,7 @@ leafDark        = "#a3e635"
 |-----------------|---------|--------------|--------------|
 | `title`         | string  | `"Untitled"` | Wordmark in the topbar; appears in `<title>` tags |
 | `author`        | string  | `"Unnamed"`  | Footer copyright line (only when `showCopyright = true`) |
-| `baseURL`       | string  | (required)   | Used for absolute permalinks, sitemap, atom feed |
+| `baseURL`       | string  | `"http://localhost:8080"` | Used for absolute permalinks, sitemap, atom feed |
 | `theme`         | string  | (required)   | Set this to `"juicerstudy"` |
 | `headingShift`  | int     | `2`          | The juicerstudy layout already provides an outer `<h1>{{ .page.title }}</h1>`, so set this to `0` if your markdown bodies start at `##` (the natural prose convention) |
 | `favicon`       | string  | (none)       | Path (relative to your site root) of the `<link rel=icon>`. When unset, `[juicerstudy].logo` is used as fallback. |
