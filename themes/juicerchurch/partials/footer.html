@@ -20,13 +20,13 @@
     </div>
     <div>
       <h3>Stay In Touch</h3>
-      <p><a href="{{ relURL '/contact/' }}">Contact the office</a></p>
-      <p><a href="{{ relURL '/feed.xml' }}">Sermon feed (RSS)</a></p>
-      <p><a href="{{ relURL '/visit/' }}">Plan your first visit</a></p>
+      <p><a href="{{ relLangURL '/contact/' }}">Contact the office</a></p>
+      {{ if .site.feedURL }}<p><a href="{{ relURL .site.feedURL }}">Sermon feed (RSS)</a></p>{{ end }}
+      <p><a href="{{ relLangURL '/visit/' }}">Plan your first visit</a></p>
     </div>
   </div>
   <div class="juicerchurch-footer-attribution">
     © {{ if .site.author }}{{ .site.author }}{{ else }}{{ .site.title }}{{ end }}{{ if not .site.hideJuicerCredit }} ·
-    Built with <a href="https://github.com/edadma/juicer">juicer</a>{{ end }}
+    Built with <a href="https://github.com/sysl-lang/juicer">juicer</a>{{ end }}
   </div>
 </footer>

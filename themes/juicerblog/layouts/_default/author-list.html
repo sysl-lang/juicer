@@ -20,7 +20,7 @@
       <ul class="juicerblog-author-list">
         {{ for a <- .authors }}
         <li class="juicerblog-author-card">
-          {{ if a.avatar }}<img class="juicerblog-author-avatar" src="{{ a.avatar }}" alt="{{ a.name }}">{{ end }}
+          {{ if a.avatar }}<img class="juicerblog-author-avatar" src="{{ relURL a.avatar }}" alt="{{ a.name }}">{{ end }}
           <div class="juicerblog-author-meta">
             <h2 class="juicerblog-author-name">
               <a href="{{ a.url }}">{{ if a.name }}{{ a.name }}{{ else }}{{ a.id }}{{ end }}</a>

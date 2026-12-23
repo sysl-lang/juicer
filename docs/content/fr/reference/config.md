@@ -294,8 +294,14 @@ cacheDir = ".image-cache"          # under dst; variants land here
 | `cacheDir` | `".image-cache"`                   | Répertoire sous `dst` où résident les variantes générées. Les noms de fichiers hachés sur le contenu font que les ré-exécutions sur des sources inchangées ne refont rien. |
 
 **Encodeur.** Juicer redimensionne et encode lui-même les images ; il n'y a rien à
-installer. Les images GIF et SVG sont utilisées telles quelles, comme l'est, avec un
-avertissement, une image dont les couleurs ne sont pas sRGB.
+installer. Les animations et les images SVG sont utilisées telles quelles.
+
+**Couleurs.** Les variantes sont en sRGB, quel que soit le profil de couleur de la
+source ; une photo de téléphone en Display P3 y garde donc ses couleurs. Une image
+qui ne peut pas être convertie est utilisée telle quelle, avec un avertissement :
+une image HDR, un JPEG CMJN muni d'un profil, ou une image dont le profil est
+endommagé. La variante à la largeur et au format de la source est la source
+elle-même, avec son propre profil.
 
 Côté gabarit : voir
 [Syntaxe de gabarit → `imageVariants` et `srcset`](/fr/reference/template-syntax/#imagevariants-et-srcset)

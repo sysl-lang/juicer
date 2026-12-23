@@ -4,8 +4,6 @@ import sh.sysl.libavif
 import sh.sysl.libwebp
 import sh.sysl.png.inflate.zlib_any
 import sysl.buf.{Buf, buf}
-import sysl.math
-import sysl.text.{StrBuilder, from_utf8, str_builder}
 
 // What an image file says about itself before any pixel is decoded: its format, its size, which way up
 // it is, whether it moves, and which colours its numbers stand for. Nothing here allocates more than
@@ -68,8 +66,8 @@ private val AS_STORED = Turn(false, false, false)
 private[juicer] struct ImageHeader
     kind: ImageKind
 
-    /** The size of the stored pixels, which for an image to be turned a quarter is not the shape it
-     * is seen in.
+    /** The size of the pixels as they are decoded, which for an image to be turned a quarter is not the
+     * shape it is seen in.
      */
     stored_width: int
     stored_height: int
@@ -80,16 +78,41 @@ private[juicer] struct ImageHeader
     /** Whether it has more than one frame. */
     animated: bool
 
-    /** Whether only a part of the stored pixels is the image. Which part is not known. */
+    /** Whether the file asks to have only a part of what it holds shown, which not every browser does. */
     cropped: bool
 
-    /** The name of the colours its numbers stand for, where that is anything but sRGB. */
-    colours: Option[string]
+    /** Whether a pixel is one number, an amount of grey. */
+    grey: bool
+
+    colours: Colours
 
     /** The size of the upright image. */
     width(self) -> int = if self.turn.swap then self.stored_height else self.stored_width
     height(self) -> int = if self.turn.swap then self.stored_width else self.stored_height
 end ImageHeader
+
+/** What an image file says its numbers stand for, as it says it: nothing here has been checked. */
+private[juicer] enum Colours
+    /** sRGB. A file that says nothing is taken for it, as browsers take it. */
+    Srgb
+
+    /** An ICC profile, byte for byte. */
+    Profile(icc: []const u8)
+
+    /** Two of the code numbers of ITU-T H.273: for the primaries, and for the curve. */
+    Coded(primaries: int, transfer: int)
+
+    /** A number is light to the power `gamma`. The primaries are white, red, green and blue, each as x
+     * then y; without them they are sRGB's.
+     */
+    Measured(gamma: f64, primaries: Option[[8]f64])
+
+    /** Four inks without a profile, which the decoder makes red, green and blue of as browsers do. */
+    Inks
+
+    /** Something that cannot be followed, as a sentence of what is wrong with the image. */
+    Unclear(why: string)
+end Colours
 
 private val CUT = "the file stops before the image does"
 private val DAMAGED = "the image's header is damaged"
@@ -153,16 +176,14 @@ private png_header(b: []const u8) -> Result[ImageHeader, string]
     val height = side(number(first.data, 4, 4))?
     var alpha = (first.data[9] & 4) != 0
     var animated = false
-    var coded: Option[string] = None
-    var profile: Option[string] = None
-    var described: Option[string] = None
-    var has_code = false
-    var has_profile = false
+    var code: Option[Colours] = None
+    var profile: Option[Colours] = None
     var is_srgb = false
+    var gamma: Option[usize] = None
+    var primaries: Option[[8]f64] = None
     var at = first.next
 
-    // What comes before the pixels. The chunks that say which colours these are rank in this order:
-    // a code, a profile, the word that they are sRGB, and last a bare gamma or set of primaries.
+    // What comes before the pixels.
     loop
         val c = png_chunk(b, at) match
             Some(c) -> c
@@ -175,36 +196,53 @@ private png_header(b: []const u8) -> Result[ImageHeader, string]
         elif c.is("acTL") then
             animated = number(c.data, 0, 4).unwrap_or(1) > 1
         elif c.is("cICP") then
-            has_code = true
-            coded = if number(c.data, 0, 2) == Some(0x010D) then None else Some("coded colours other than sRGB")
+            code = Some(png_code(c.data))
         elif c.is("iCCP") then
-            png_profile(c.data) match
-                Some(p) ->
-                    has_profile = true
-                    profile = foreign_profile(p)
-                None -> ()
+            profile = Some(png_profile(c.data))
         elif c.is("sRGB") then
             is_srgb = true
         elif c.is("gAMA") then
-            if !near(number(c.data, 0, 4), 45455, 1000) then described = Some("a gamma other than sRGB's")
+            gamma = number(c.data, 0, 4).filter(_ > 0)
         elif c.is("cHRM") then
-            for i in 0..<SRGB_CHROMATICITIES.len
-                if !near(number(c.data, i * 4, 4), SRGB_CHROMATICITIES[i], 1000) then
-                    described = Some("primaries other than sRGB's")
+            primaries = png_primaries(c.data)
 
         at = c.next
 
-    val colours = if has_code then coded elif has_profile then profile elif is_srgb then None else described
+    // The order of precedence is the specification's (PNG, third edition, 4.3, table 1).
+    val colours = code match
+        Some(c) -> c
+        None -> profile.unwrap_or(if is_srgb then Colours.Srgb else png_measured(gamma, primaries))
 
-    Ok(ImageHeader(ImageKind.Png, width, height, AS_STORED, alpha, animated, false, colours))
+    Ok(ImageHeader(ImageKind.Png, width, height, AS_STORED, alpha, animated, false, (first.data[9] & 2) == 0, colours))
 end png_header
 
-// White, red, green and blue as `cHRM` holds them: x then y, in hundred-thousandths.
-private val SRGB_CHROMATICITIES: [8]usize = [31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000]
+// The colours that a `cICP` chunk names. A PNG may hold only RGB that uses the whole range of numbers.
+private png_code(data: []const u8) -> Colours =
+    if data.len == 4 && data[2] == 0 && data[3] == 1 then Colours.Coded(int(data[0]), int(data[1]))
+    else Colours.Unclear("its cICP chunk has colour codes that a PNG cannot have")
 
-// The profile in an `iCCP` chunk: a name, a zero, a zero for the method, and the profile packed. One
-// that will not unpack is as if it were not there, which is how browsers take it.
-private png_profile(data: []const u8) -> Option[[]const u8]
+// White, red, green and blue as `cHRM` holds them: x then y, in hundred-thousandths.
+private png_primaries(data: []const u8) -> Option[[8]f64]
+    var out: [8]f64 = [0.0; 8]
+
+    for i in 0..<8usize do out[i] = f64(number(data, i * 4, 4)?) / 100000.0
+
+    Some(out)
+
+// The colours of a gamma and primaries. As in Chrome, primaries without a gamma count for nothing, and a gamma
+// alone, within a twentieth of 1/2.2, is a program's way of saying sRGB.
+private png_measured(gamma: Option[usize], primaries: Option[[8]f64]) -> Colours = gamma match
+    None -> Colours.Srgb
+    Some(g) ->
+        if primaries.is_none() && g >= 43182 && g <= 47728 then Colours.Srgb
+        else Colours.Measured(100000.0 / f64(g), primaries)
+
+// The profile in an `iCCP` chunk: a name, a zero, a zero for the method, and the profile packed.
+private png_profile(data: []const u8) -> Colours = png_unpacked(data) match
+    Some(p) -> Colours.Profile(p)
+    None -> Colours.Unclear("its colour profile cannot be unpacked")
+
+private png_unpacked(data: []const u8) -> Option[[]const u8]
     val end_of_name = sysl.slices.index_of(data, u8(0))?
     val packed = part(data, end_of_name + 2, data.len -| (end_of_name + 2))?
 
@@ -259,6 +297,8 @@ private jpeg_header(b: []const u8) -> Result[ImageHeader, string]
     val pieces: Buf[(usize, []const u8)] = buf()
     var size: Option[(int, int)] = None
     var turn: Option[Turn] = None
+    var channels: usize = 3
+    var adobe: Option[usize] = None
     var at: usize = 2
 
     loop
@@ -274,10 +314,13 @@ private jpeg_header(b: []const u8) -> Result[ImageHeader, string]
 
         if is_frame_marker(marker) then
             size = Some((side(number(body, 3, 2))?, side(number(body, 1, 2))?))
+            channels = number(body, 5, 1).unwrap_or(3)
         elif marker == 0xE1 && turn.is_none() && has_text(body, 0, "Exif\0\0") then
             turn = exif_turn(body[6..])
         elif marker == 0xE2 && has_text(body, 0, "ICC_PROFILE\0") && body.len > 14 then
             pieces.push((usize(body[12]), body[14..]))
+        elif marker == 0xEE && has_text(body, 0, "Adobe") then
+            adobe = number(body, 11, 1)
 
         at = start + 2 + body.len
 
@@ -292,10 +335,21 @@ private jpeg_header(b: []const u8) -> Result[ImageHeader, string]
 
     for (_, p) in pieces do profile.extend(p)
 
-    val colours = if profile.is_empty() then None else foreign_profile(profile.view())
+    val colours =
+        if channels == 4 then jpeg_inks(adobe, !profile.is_empty())
+        elif profile.is_empty() then Colours.Srgb
+        else Colours.Profile(profile.into_view())
 
-    Ok(ImageHeader(ImageKind.Jpeg, width, height, turn.unwrap_or(AS_STORED), false, false, false, colours))
+    Ok(ImageHeader(ImageKind.Jpeg, width, height, turn.unwrap_or(AS_STORED), false, false, false, channels == 1, colours))
 end jpeg_header
+
+// The colours of a JPEG of four inks. Adobe's programs leave a mark, and store how much paper each ink leaves
+// white; that is how the decoder reads any such file, and what it answers is red, green and blue. The inks
+// themselves, which a profile is about, it does not give.
+private jpeg_inks(adobe: Option[usize], profiled: bool) -> Colours =
+    if profiled then Colours.Unclear("it is in CMYK with a colour profile, which cannot be converted yet")
+    elif adobe == Some(0) || adobe == Some(2) then Colours.Inks
+    else Colours.Unclear("it is in CMYK and does not say how its inks are stored")
 
 private jpeg_is_whole(b: []const u8) -> bool
     var at: usize = 2
@@ -354,7 +408,7 @@ private gif_header(b: []const u8) -> Result[ImageHeader, string]
 
         at = gif_next(b, i)
 
-    Ok(ImageHeader(ImageKind.Gif, width, height, AS_STORED, true, frames > 1, false, None))
+    Ok(ImageHeader(ImageKind.Gif, width, height, AS_STORED, true, frames > 1, false, false, Colours.Srgb))
 end gif_header
 
 // Whether the blocks go on to the one that says the file is over.
@@ -402,7 +456,7 @@ private webp_header(b: []const u8) -> Result[ImageHeader, string]
         Ok(i) -> i
         Err(e) -> return Err(e.message())
 
-    var colours: Option[string] = None
+    var colours = Colours.Srgb
     var at: usize = 12
 
     // A profile comes in a chunk before the pixels.
@@ -412,42 +466,33 @@ private webp_header(b: []const u8) -> Result[ImageHeader, string]
             None -> break
 
         if has_text(b, at, "ICCP") then
-            part(b, at + 8, n) match
-                Some(p) -> colours = foreign_profile(p)
-                None -> ()
+            colours = part(b, at + 8, n) match
+                Some(p) -> Colours.Profile(p)
+                None -> Colours.Unclear("its colour profile is cut short")
 
             break
 
         at += 8 + n + n % 2
 
-    Ok(ImageHeader(ImageKind.Webp, i.width, i.height, AS_STORED, i.has_alpha, i.animated, false, colours))
+    Ok(ImageHeader(ImageKind.Webp, i.width, i.height, AS_STORED, i.has_alpha, i.animated, false, false, colours))
 end webp_header
 
 private avif_header(b: []const u8) -> Result[ImageHeader, string]
     val i = libavif.probe(b) match
         Ok(i) -> i
         Err(e) -> return Err(e.message())
-    val colours = if i.srgb then None else Some(if i.has_icc then "an embedded colour profile" else "coded colours other than sRGB")
 
-    Ok(ImageHeader(ImageKind.Avif, i.width, i.height, avif_turn(i.quarter_turns, i.mirror), i.has_alpha,
-                   i.frames > 1, i.cropped, colours))
+    // The curves of standard video count as sRGB's, as in Chrome: a still with such a code has most often been
+    // through a program made for video, which changed the code and not the numbers.
+    val transfer = if sysl.slices.contains([1, 6, 14, 15], i.cicp.transfer) then 13 else i.cicp.transfer
 
-/** The turn for an AVIF's quarter turns to the left and then its mirror. */
-private[juicer] avif_turn(quarter_turns: int, mirror: libavif.Mirror) -> Turn
-    val t = quarter_turns match
-        1 -> Turn(true, true, false)
-        2 -> Turn(false, true, true)
-        3 -> Turn(true, false, true)
-        _ -> AS_STORED
+    // A profile goes before the codes.
+    val colours = if i.has_icc then Colours.Profile(i.icc) else Colours.Coded(i.cicp.primaries, transfer)
 
-    // Left and right of an image on its side are the top and bottom of what is stored.
-    mirror match
-        libavif.Mirror.Unmirrored -> t
-        libavif.Mirror.LeftRight ->
-            if t.swap then Turn(true, t.flip_column, !t.flip_row) else Turn(false, !t.flip_column, t.flip_row)
-        libavif.Mirror.TopBottom ->
-            if t.swap then Turn(true, !t.flip_column, t.flip_row) else Turn(false, t.flip_column, !t.flip_row)
-end avif_turn
+    // The library crops and turns the pixels itself, so they are upright as they are decoded.
+    Ok(ImageHeader(ImageKind.Avif, i.display_width(), i.display_height(), AS_STORED, i.has_alpha, i.frames > 1, i.cropped,
+                   i.chroma == libavif.Chroma.Yuv400, colours))
+end avif_header
 
 // Whether every box of the file is there, the one that holds the pixels among them.
 private avif_is_whole(b: []const u8) -> bool
@@ -472,70 +517,8 @@ private holds_text(b: []const u8, text: string) -> bool
 
     false
 
-// ## Colour profiles
-
-// The name of an ICC profile's colours, or nothing where they are sRGB. A profile that cannot be made
-// sense of is not taken for sRGB.
-private foreign_profile(p: []const u8) -> Option[string] =
-    if is_srgb_profile(p).unwrap_or(false) then None
-    else Some(profile_name(p).unwrap_or("an unnamed colour profile"))
-
-// Whether a profile's primaries and its curve are sRGB's, whatever it calls itself. The curve is
-// compared at its middle, which is enough to tell apart those in use: a plain gamma of 2.2, which the
-// eye cannot tell from sRGB, passes, and 1.8, 2.4 and linear light do not.
-private is_srgb_profile(p: []const u8) -> Option[bool]
-    if has_text(p, 16, "GRAY") then return is_srgb_curve(profile_tag(p, "kTRC")?)
-    if !has_text(p, 16, "RGB ") then return Some(false)
-
-    for (tag, wanted) in SRGB_COLORANTS
-        val xyz = profile_tag(p, tag)?
-
-        for i in 0..<3
-            if (fixed(xyz, 8 + i * 4)? - wanted[i]).abs() > 0.004 then return Some(false)
-
-    for tag in ["rTRC", "gTRC", "bTRC"]
-        if !is_srgb_curve(profile_tag(p, tag)?)? then return Some(false)
-
-    Some(true)
-end is_srgb_profile
-
-// sRGB's primaries as X, Y and Z under the white that profiles are written for, D50.
-private val SRGB_COLORANTS: [3](string, [3]real) =
-    [("rXYZ", [0.4361, 0.2225, 0.0139]), ("gXYZ", [0.3851, 0.7169, 0.0971]), ("bXYZ", [0.1431, 0.0606, 0.7141])]
-
-private is_srgb_curve(c: []const u8) -> Option[bool]
-    val at_middle = curve_at_half(c)?
-
-    Some((at_middle - 0.2140).abs() < 0.008)
-
-// How much light a curve makes of the number half way up: from a gamma, a table or a formula.
-private curve_at_half(c: []const u8) -> Option[real]
-    if has_text(c, 0, "curv") then
-        val n = number(c, 8, 4)?
-
-        if n == 0 then return Some(0.5)
-        if n == 1 then return Some(0.5.pow(real(number(c, 12, 2)?) / 256.0))
-
-        val below = number(c, 12 + (n - 1) / 2 * 2, 2)?
-        val above = number(c, 12 + n / 2 * 2, 2)?
-
-        return Some(real(below + above) / 2.0 / 65535.0)
-
-    if !has_text(c, 0, "para") then return None
-
-    val form = number(c, 8, 2)?
-    val gamma = fixed(c, 12)?
-
-    if form == 0 then return Some(0.5.pow(gamma))
-
-    // The formulas differ in what they do near black, and forms 2 and 4 add a constant at the end.
-    val scaled = fixed(c, 16)? * 0.5 + fixed(c, 20)?
-    val added = if form == 2 then fixed(c, 24)? elif form == 4 then fixed(c, 32)? else 0.0
-
-    if scaled < 0.0 then None else Some(scaled.pow(gamma) + added)
-end curve_at_half
-
-private profile_tag(p: []const u8, name: string) -> Option[[]const u8]
+/** What an ICC profile holds under the four letters `name`. */
+private[juicer] profile_tag(p: []const u8, name: string) -> Option[[]const u8]
     for i in 0..<number(p, 128, 4)?
         val at = 132 + i * 12
 
@@ -543,33 +526,6 @@ private profile_tag(p: []const u8, name: string) -> Option[[]const u8]
         if has_text(p, at, name) then return part(p, number(p, at + 4, 4)?, number(p, at + 8, 4)?)
 
     None
-
-// A profile's description, from either of the two forms it has had. Only the plain characters of the
-// longer one are taken: it is for a message.
-private profile_name(p: []const u8) -> Option[string]
-    val d = profile_tag(p, "desc")?
-
-    if has_text(d, 0, "desc") then
-        val text = part(d, 12, number(d, 8, 4)? -| 1)?
-
-        return from_utf8(text) match
-            Ok(s) -> Some(s"'$s'")
-            Err(_) -> None
-
-    if !has_text(d, 0, "mluc") then return None
-
-    val units = part(d, number(d, 24, 4)?, number(d, 20, 4)?)?
-    var out = str_builder()
-
-    for i in 0..<units.len / 2
-        val c = units[i * 2 + 1]
-
-        if units[i * 2] == 0 && c >= 32 && c < 127 then out.push_char(char(c))
-
-    val s = out.finish()
-
-    if s == "" then None else Some(s"'$s'")
-end profile_name
 
 // ## Reading bytes, none of which need be there
 
@@ -581,7 +537,7 @@ private read(b: []const u8, at: usize, n: usize, big: bool) -> Option[usize]
 
     Some(v)
 
-private number(b: []const u8, at: usize, n: usize) -> Option[usize] = read(b, at, n, true)
+private[juicer] number(b: []const u8, at: usize, n: usize) -> Option[usize] = read(b, at, n, true)
 private number_le(b: []const u8, at: usize, n: usize) -> Option[usize] = read(b, at, n, false)
 
 private part(b: []const u8, at: usize, n: usize) -> Option[[]const u8] =
@@ -589,16 +545,6 @@ private part(b: []const u8, at: usize, n: usize) -> Option[[]const u8] =
 
 private has_text(b: []const u8, at: usize, text: string) -> bool = part(b, at, text.len) match
     Some(p) -> p == text.bytes
-    None -> false
-
-// A signed number with sixteen bits after the point.
-private fixed(b: []const u8, at: usize) -> Option[real]
-    val n = number(b, at, 4)?
-
-    Some((if n < 1 << 31 then real(n) else real(n) - 4294967296.0) / 65536.0)
-
-private near(n: Option[usize], wanted: usize, by: usize) -> bool = n match
-    Some(n) -> n + by >= wanted && n <= wanted + by
     None -> false
 
 // A width or a height.

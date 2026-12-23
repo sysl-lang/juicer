@@ -7,7 +7,7 @@
   <article class="juicerchurch-page-wrap juicerchurch-album-wrap">
     <header class="juicerchurch-album-header">
       <p class="juicerchurch-album-back">
-        <a href="{{ if .page.parent }}{{ .page.parent.url }}{{ else }}{{ relURL '/photos/' }}{{ end }}">← All albums</a>
+        <a href="{{ if .page.parent }}{{ .page.parent.url }}{{ else }}{{ relLangURL '/photos/' }}{{ end }}">← All albums</a>
       </p>
       <h1 class="juicerchurch-page-title">{{ .page.title }}</h1>
       {{ if .page.dateLong }}<p class="juicerchurch-album-date">{{ .page.dateLong }}</p>{{ end }}

@@ -735,7 +735,7 @@ alias_case()
 
 @test("ogTags has a page's own words for what its front matter does not give, escaped once")
 og_from_page()
-    val f = site_of("image = \"/img/site.png\"\n")
+    val f = site_of("ogImage = \"/img/og.png\"\nimage = \"/img/site.png\"\n")
 
     defer f.remove()
 
@@ -747,5 +747,5 @@ og_from_page()
 
     has(s, "<meta property=\"og:description\" content=\"The first paragraph &amp; “more”.\" />")
     has(s, "<meta property=\"og:url\" content=\"http://x/post/\" />")
-    has(s, "<meta property=\"og:image\" content=\"http://x/img/site.png\" />")
+    has(s, "<meta property=\"og:image\" content=\"http://x/img/og.png\" />")
 end og_from_page

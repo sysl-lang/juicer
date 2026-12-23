@@ -1,0 +1,138 @@
+module sh.sysl.juicer
+
+import sh.sysl.lcms2
+
+// The way from an image's own colours to sRGB, which every copy of it is in.
+
+/** A conversion to sRGB of pixels with three or four channels. The fourth is left as it is. */
+private[juicer] enum ToSrgb
+    /** Of colours. */
+    Mixed(by: &lcms2.Transform)
+
+    /** Of greys, whose channels are all the same: red, green and blue for each grey there is. */
+    Greys(table: []const u8)
+
+    /** `px` in sRGB. It has `channels` to a pixel: four for an image with transparency, and else three. */
+    apply(self, px: []const u8, channels: usize) -> Result[[]u8, string]
+        val out: []u8 = [0; px.len]
+
+        self match
+            Mixed(by) -> by.apply(px, out).map_err(_.message())?
+            Greys(table) ->
+                var i: usize = 0
+
+                while i + channels <= px.len
+                    val at = usize(px[i]) * 3
+
+                    for c in 0..<3usize do out[i + c] = table[at + c]
+
+                    if channels == 4 then out[i + 3] = px[i + 3]
+
+                    i += channels
+
+        Ok(out)
+    end apply
+end ToSrgb
+
+/** The conversion that an image's pixels need, or nothing where they are sRGB as they are. An error is what
+ * keeps them from being converted, as a sentence about the image.
+ */
+private[juicer] to_srgb(h: ImageHeader) -> Result[Option[ToSrgb], string] = h.colours match
+    Colours.Srgb | Colours.Inks -> Ok(None)
+    Colours.Unclear(why) -> Err(why)
+    Colours.Profile(icc) ->
+        if is_hdr_profile(icc) then return Err(HDR)
+
+        val from = lcms2.open(icc) match
+            Ok(p) -> p
+            Err(e) -> return Err(s"its colour profile cannot be used: ${e.message()}")
+
+        // Between a grey image and a profile for colours there is no contradiction: grey is a colour.
+        if from.space() == lcms2.Gray && !h.grey then return Err("its colour profile is one for grey images, and it is not grey")
+
+        conversion(from, h.alpha).map_err(e -> s"its colour profile${named(from)} cannot be used: ${e.message()}")
+    Colours.Coded(primaries, transfer) ->
+        if transfer == PQ || transfer == HLG then return Err(HDR)
+
+        (primaries_of(primaries), curve_of(transfer)) match
+            (Some((white, p)), Some(curve)) -> from_numbers(white, p, curve, h.alpha)
+            _ -> Err(s"its colours have the codes $primaries and $transfer, which juicer does not know")
+    Colours.Measured(gamma, primaries) -> primaries match
+        Some(p) -> from_numbers(lcms2.Chromaticity(p[0], p[1]), points(p[2], p[3], p[4], p[5], p[6], p[7]), lcms2.Gamma(gamma), h.alpha)
+        None -> from_numbers(lcms2.D65, lcms2.SRGB_PRIMARIES, lcms2.Gamma(gamma), h.alpha)
+end to_srgb
+
+private val HDR = "it is HDR, whose light sRGB has no room for"
+
+private named(p: &lcms2.Profile) -> string
+    val name = p.description()
+
+    if name == "" then "" else s" '$name'"
+
+private from_numbers(white: lcms2.Chromaticity, primaries: lcms2.Primaries, curve: lcms2.Curve, alpha: bool) -> Result[Option[ToSrgb], string] =
+    lcms2.rgb_profile(white, primaries, curve).and_then(p -> conversion(p, alpha))
+        .map_err(e -> s"its colours cannot be converted: ${e.message()}")
+
+private conversion(from: &lcms2.Profile, alpha: bool) -> Result[Option[ToSrgb], lcms2.Error]
+    val web = lcms2.srgb()?
+
+    if from.space() == lcms2.Gray then
+        if from.same_as(lcms2.gray_profile(lcms2.D65, lcms2.Srgb)?)? then return Ok(None)
+
+        val greys: []u8 = [0; 256]
+        val table: []u8 = [0; 768]
+
+        for i in 0..<256usize do greys[i] = u8(i)
+
+        lcms2.transform(from, lcms2.Gray8, web, lcms2.Rgb8)?.apply(greys, table)?
+
+        return Ok(Some(ToSrgb.Greys(table)))
+
+    if from.space() == lcms2.Rgb && from.same_as(web)? then return Ok(None)
+
+    val layout = if alpha then lcms2.Rgba8 else lcms2.Rgb8
+
+    Ok(Some(ToSrgb.Mixed(lcms2.transform(from, layout, web, layout)?)))
+end conversion
+
+// ## The code numbers of ITU-T H.273
+
+private const PQ: int = 16
+private const HLG: int = 18
+
+// Whether a profile has the code of an HDR curve. What else it holds is then for programs that do not know the
+// code, and shows the image darker than it is meant to be.
+private is_hdr_profile(icc: []const u8) -> bool = profile_tag(icc, "cicp").and_then(t -> number(t, 9, 1)) match
+    Some(t) -> t == usize(PQ) || t == usize(HLG)
+    None -> false
+
+// The white and the primaries of a code. 2 is for a file that does not say, which is taken for sRGB.
+private primaries_of(code: int) -> Option[(lcms2.Chromaticity, lcms2.Primaries)]
+    val c_white = lcms2.Chromaticity(0.310, 0.316)
+
+    code match
+        1 | 2 -> Some((lcms2.D65, lcms2.SRGB_PRIMARIES))
+        4 -> Some((c_white, points(0.67, 0.33, 0.21, 0.71, 0.14, 0.08)))
+        5 -> Some((lcms2.D65, points(0.64, 0.33, 0.29, 0.60, 0.15, 0.06)))
+        6 | 7 -> Some((lcms2.D65, points(0.630, 0.340, 0.310, 0.595, 0.155, 0.070)))
+        8 -> Some((c_white, points(0.681, 0.319, 0.243, 0.692, 0.145, 0.049)))
+        9 -> Some((lcms2.D65, points(0.708, 0.292, 0.170, 0.797, 0.131, 0.046)))
+        11 -> Some((lcms2.Chromaticity(0.314, 0.351), lcms2.P3_PRIMARIES))
+        12 -> Some((lcms2.D65, lcms2.P3_PRIMARIES))
+        22 -> Some((lcms2.D65, points(0.630, 0.340, 0.295, 0.605, 0.155, 0.077)))
+        _ -> None
+end primaries_of
+
+private points(rx: f64, ry: f64, gx: f64, gy: f64, bx: f64, by: f64) -> lcms2.Primaries =
+    lcms2.Primaries(lcms2.Chromaticity(rx, ry), lcms2.Chromaticity(gx, gy), lcms2.Chromaticity(bx, by))
+
+// The curve of a code, as a screen shows it. Those of standard video are defined for cameras, and screens for
+// video have the power 2.4 (ITU-R BT.1886).
+private curve_of(code: int) -> Option[lcms2.Curve] = code match
+    1 | 6 | 14 | 15 -> Some(lcms2.Gamma(2.4))
+    4 -> Some(lcms2.Gamma(2.2))
+    5 -> Some(lcms2.Gamma(2.8))
+    7 -> Some(lcms2.Parametric(1.0 / 0.45, 1.0 / 1.1115, 0.1115 / 1.1115, 0.25, 0.0913))
+    8 -> Some(lcms2.Gamma(1.0))
+    2 | 13 -> Some(lcms2.Srgb)
+    _ -> None

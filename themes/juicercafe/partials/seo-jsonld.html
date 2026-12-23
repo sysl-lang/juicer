@@ -18,7 +18,7 @@
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "{{ jsonStr .site.title }}",
-  "url": "{{ relURL '/' }}"{{ if .site.description }},
+  "url": "{{ jsonStr .page.permalink }}"{{ if .site.description }},
   "description": "{{ jsonStr .site.description }}"{{ end }}
 }
 </script>
@@ -28,10 +28,10 @@
   "@context": "https://schema.org",
   "@type": "{{ if .site.business.type }}{{ jsonStr .site.business.type }}{{ else }}LocalBusiness{{ end }}",
   "name": "{{ jsonStr .site.title }}",
-  "url": "{{ relURL '/' }}"{{ if .site.business.phone }},
+  "url": "{{ jsonStr .page.permalink }}"{{ if .site.business.phone }},
   "telephone": "{{ jsonStr .site.business.phone }}"{{ end }}{{ if .site.business.address }},
   "address": "{{ jsonStr .site.business.address }}"{{ end }}{{ if .site.business.image }},
-  "image": "{{ jsonStr .site.business.image }}"{{ end }}
+  "image": "{{ jsonStr (absURL .site.business.image) }}"{{ end }}
 }
 </script>
 {{ end }}
@@ -47,7 +47,7 @@
   "datePublished": "{{ jsonStr .page.dateISO }}"{{ if .page.summary }},
   "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.author }}{{ if .page.author.name }},
   "author": { "@type": "Person", "name": "{{ jsonStr .page.author.name }}" }{{ end }}{{ end }}{{ if .page.image }},
-  "image": "{{ jsonStr .page.image }}"{{ end }},
+  "image": "{{ jsonStr (absURL .page.image) }}"{{ end }},
   "mainEntityOfPage": "{{ jsonStr .page.permalink }}"
 }
 </script>

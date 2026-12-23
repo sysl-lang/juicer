@@ -158,7 +158,7 @@ gallery_photo_card()
 
     defer f.remove()
 
-    f.write("layouts/_default/cards.html", "{{ partial 'photo-card' '/img/a.jpg' }}{{ partial 'photo-card' {src: '/img/b.jpg', caption: 'B'} }}")
+    f.write("layouts/_default/cards.html", "{{ define content }}{{ partial 'photo-card' '/img/a.jpg' }}{{ partial 'photo-card' {src: '/img/b.jpg', caption: 'B'} }}{{ end }}")
     f.write("content/a.md", "---\ntitle: A\nlayout: cards\n---\n")
     built(f)
     has(f.out("a/index.html"), "href=\"/sub/img/a.jpg\"")

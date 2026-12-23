@@ -12,7 +12,7 @@
     {{ partial 'topbar' . }}
     <main class="juicerblog-main">
       <header class="juicerblog-author-header">
-        {{ if .author.avatar }}<img class="juicerblog-author-avatar juicerblog-author-avatar-lg" src="{{ .author.avatar }}" alt="{{ .author.name }}">{{ end }}
+        {{ if .author.avatar }}<img class="juicerblog-author-avatar juicerblog-author-avatar-lg" src="{{ relURL .author.avatar }}" alt="{{ .author.name }}">{{ end }}
         <div>
           <h1 class="juicerblog-author-name-lg">{{ if .author.name }}{{ .author.name }}{{ else }}{{ .author.id }}{{ end }}</h1>
           {{ if .author.bio }}<p class="juicerblog-author-bio-lg">{{ .author.bio }}</p>{{ end }}

@@ -9,11 +9,11 @@
   "@context": "https://schema.org",
   "@type": "PodcastSeries",
   "name": "{{ jsonStr .site.title }}",
-  "url": "{{ relURL '/' }}"{{ if .site.description }},
+  "url": "{{ jsonStr .page.permalink }}"{{ if .site.description }},
   "description": "{{ jsonStr .site.description }}"{{ end }}{{ if .site.juicerpodcast.cover }},
-  "image": "{{ jsonStr .site.juicerpodcast.cover }}"{{ end }}{{ if .site.author }},
-  "author": { "@type": "Person", "name": "{{ jsonStr .site.author }}" }{{ end }},
-  "webFeed": "{{ relURL '/feed.xml' }}"
+  "image": "{{ jsonStr (absURL .site.juicerpodcast.cover) }}"{{ end }}{{ if .site.author }},
+  "author": { "@type": "Person", "name": "{{ jsonStr .site.author }}" }{{ end }}{{ if .site.feedURL }},
+  "webFeed": "{{ jsonStr (absURL .site.feedURL) }}"{{ end }}
 }
 </script>
 {{ else }}{{ if .page.audio }}
@@ -24,18 +24,18 @@
   "name": "{{ jsonStr .page.title }}",
   "url": "{{ jsonStr .page.permalink }}"{{ if .page.summary }},
   "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.image }},
-  "image": "{{ jsonStr .page.image }}"{{ end }}{{ if .page.dateISO }},
+  "image": "{{ jsonStr (absURL .page.image) }}"{{ end }}{{ if .page.dateISO }},
   "datePublished": "{{ jsonStr .page.dateISO }}"{{ end }}{{ if .page.duration }},
   "duration": "{{ jsonStr .page.duration }}"{{ end }},
   "associatedMedia": {
     "@type": "MediaObject",
-    "contentUrl": "{{ jsonStr .page.audio }}"{{ if .page.audioType }},
+    "contentUrl": "{{ jsonStr (absURL .page.audio) }}"{{ if .page.audioType }},
     "encodingFormat": "{{ jsonStr .page.audioType }}"{{ end }}
   },
   "partOfSeries": {
     "@type": "PodcastSeries",
     "name": "{{ jsonStr .site.title }}",
-    "url": "{{ relURL '/' }}"
+    "url": "{{ jsonStr (absLangURL '/') }}"
   }
 }
 </script>
