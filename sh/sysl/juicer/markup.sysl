@@ -61,6 +61,15 @@ struct Markup
         shift_headings(doc, shift)
         doc
 
+    /** Read Markdown that is part of a page, whose link reference definitions are `around`, by label. Its own
+     * come before those.
+     */
+    parse_among(self, text: string, shift: int, around: Map[string, LinkRef]) -> Doc
+        val doc = self.parse(text, shift)
+        val more = written_definitions(around, doc.refs)
+
+        if more == "" then doc else self.parse(more + "\n" + text, shift)
+
     /** A document as HTML, its code highlighted, with no blank space at either end. */
     html(self, doc: Doc) -> string
         var opts = commonmark_html()
@@ -248,6 +257,38 @@ rewrite_links(doc: Doc, f: &Fn(Destination) -> string)
             Image(dest, title) -> doc.set_kind(n, Image(f(Destination(dest, doc.span(n).start, true)), title))
             _ -> ()
 
+/** These link reference definitions as Markdown, one to a line, without those whose label `own` has. */
+private written_definitions(refs: Map[string, LinkRef], own: Map[string, LinkRef]) -> string
+    var out = str_builder()
+
+    for (label, r) in refs
+        if own.has(label) then continue
+
+        out.push(s"[$label]: <${in_definition(r.dest)}>")
+
+        if r.title != "" then out.push(s" \"${in_definition(r.title)}\"")
+
+        out.push("\n")
+
+    out.finish()
+end written_definitions
+
+/** Text for between the angle brackets or the quotation marks of a definition, which it does not end. */
+private in_definition(text: string) -> string
+    var out = str_builder()
+
+    for c in text.chars
+        c match
+            '\\' | '<' | '>' | '"' | '&' ->
+                out.push("\\")
+                out.push_char(c)
+            '\n' -> out.push("&#10;")
+            '\r' -> out.push("&#13;")
+            _ -> out.push_char(c)
+
+    out.finish()
+end in_definition
+
 // ---- The table of contents
 
 /** A heading in a page's table of contents, and the deeper headings that follow it.
@@ -400,7 +441,7 @@ private summary_part(k: Kind) -> Part = k match
     _ -> Whole(k)
 
 /** The words of a summary as an author writes it, which is Markdown that may hold HTML. */
-summary_text(summary: string) -> string = html_text(inline_html(summary, written -> written))
+summary_text(summary: string) -> string = html_text(inline_html(summary, map(), link -> link.written))
 
 /** HTML that Markdown leaves as it is: what in its text would be markup there is written as character
  * references. A page's `summary` is the author's Markdown where front matter has it and HTML
@@ -447,25 +488,27 @@ private is_markup(html: string, at: usize) -> bool
 end is_markup
 
 /** Markdown as HTML that goes inside a line, such as in a `<span>`: code, emphasis, struck-out text,
- * links, images and the author's own HTML. `href` answers what each link or image it has leads to.
+ * links, images and the author's own HTML. `around` is the link reference definitions it may use, by label,
+ * and `href` answers what each link or image it has leads to.
  *
  * It is one run of text, whatever it holds. Paragraphs are joined by a space, the tags of blocks are left
  * out and what is in them stays, and no line of it begins a list, a heading or any other block. Words
  * without markup are as they are written: no quotation mark is turned, and no emoji or address found.
  */
-inline_html(text: string, href: &Fn(string) -> string) -> string
+inline_html(text: string, around: Map[string, LinkRef], href: &Fn(Destination) -> string) -> string
     val r = registry()
 
     r.add(strikethrough())
 
     // Nothing that follows a comma begins a block, and after a space any emphasis can open.
     val lead = ", "
+    val before = written_definitions(around, map())
     val runs: Buf[string] = buf()
 
     for words in paragraphs(text)
-        val doc = parse_with(lead + words, ParseOptions(r))
+        val doc = parse_with(before + "\n" + lead + words, ParseOptions(r))
 
-        rewrite_links(doc, link -> href(link.written))
+        rewrite_links(doc, href)
 
         val html = to_html(doc).trim()
 

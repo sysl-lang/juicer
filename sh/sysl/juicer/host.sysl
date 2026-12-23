@@ -13,9 +13,9 @@ import sysl.text.{Search, StrBuilder, str_builder}
 // that are juicer's rather than the template language's.
 
 /** Markdown in, HTML out, as the site's pages are rendered: with its options, its highlighting and
- * its links resolved.
+ * its links resolved. With it goes the shortcode whose template asks, if it is one's.
  */
-type Markdown = &Fn(string) -> string
+type Markdown = &Fn(string, Option[&Call]) -> string
 
 /** What renders a site's templates. Each template is read and parsed when it is first wanted, and
  * once. Every mistake in one is a `BuildError` at its place in the template's own file.
@@ -43,6 +43,10 @@ struct Host
     // The directory of the page being rendered, or "", in the same way.
     private beside: Buf[string]
 
+    // The shortcode whose template is being rendered, in one element, or none. A partial that the template
+    // includes is a part of it.
+    private calling: Buf[&Call]
+
     /** `t` rendered against `data`, whose `__lang` is the language of `i18n` and `relLangURL` where they are
      * not told one, and the default language where it is absent. Its `__bundleSrc` is the directory in
      * which `imageDims`, `imageVariants` and `srcset` look first.
@@ -50,6 +54,16 @@ struct Host
     render(self, t: squiggly.Template, data: squiggly.Value) -> Result[string, BuildError]
         self.speak(data)
         self.outcome(self.engine.render(t, data))
+
+    /** The template `t` of a shortcode rendered for `call`. What it has `markdownify` and `inlinify` render is
+     * part of the page that calls it.
+     */
+    render_shortcode(self, call: &Call, t: squiggly.Template, data: squiggly.Value) -> Result[string, BuildError]
+        self.calling.push(call)
+
+        defer _ = self.calling.pop()
+
+        self.render(t, data)
 
     /** A page rendered: the page's own layout, inside the base layout where there are both. The base
      * layout's blocks are then those the page's layout defines.
@@ -187,6 +201,7 @@ host_for(site: Site, markdown: Markdown, inline: Markdown, destination: string,
 
     beside.push("")
 
+    val calling: Buf[&Call] = buf()
     val partials = site.partials
     var e = squiggly.engine()
 
@@ -198,10 +213,10 @@ host_for(site: Site, markdown: Markdown, inline: Markdown, destination: string,
                 unread.push(why)
                 Some(Err(unreadable(t.path))))
 
-    define_functions(e, site.config, strings, speaking, markdown, inline)
+    define_functions(e, site.config, strings, speaking, calling, markdown, inline)
     define_asset(e, assets.urls)
     define_images(e, images, beside, unread)
-    Ok(Host(site, strings, images, e, parsed, unread, speaking, beside))
+    Ok(Host(site, strings, images, e, parsed, unread, speaking, beside, calling))
 end host_for
 
 /** The error for a template that does not parse or will not render, where the mistake is. */
@@ -277,9 +292,10 @@ end add_strings
 // ## Functions
 
 private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.Value, speaking: Buf[string],
-                         markdown: Markdown, inline: Markdown)
+                         calling: Buf[&Call], markdown: Markdown, inline: Markdown)
     val at = address(config.base_url)
     val default = config.default_language
+    val caller = () -> if calling.is_empty() then None else Some(calling[calling.len() - 1])
 
     // The language and the other argument of a function whose language may be left out, being then that of
     // the page the template is for.
@@ -298,8 +314,8 @@ private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.V
 
         Ok(squiggly.Str(at.url_of(in_language(config, language, url)))))
 
-    e.define("markdownify", 1, 1, (_, a) -> Ok(squiggly.Str(in_one_piece(markdown(text_arg(a[0])?).trim()))))
-    e.define("inlinify", 1, 1, (_, a) -> Ok(squiggly.Str(inline(text_arg(a[0])?))))
+    e.define("markdownify", 1, 1, (_, a) -> Ok(squiggly.Str(in_one_piece(markdown(text_arg(a[0])?, caller()).trim()))))
+    e.define("inlinify", 1, 1, (_, a) -> Ok(squiggly.Str(inline(text_arg(a[0])?, caller()))))
     e.define("plainify", 1, 1, (_, a) -> Ok(squiggly.Str(summary_text(text_arg(a[0])?))))
     e.define("unlink", 1, 1, (_, a) -> Ok(squiggly.Str(unlinked(text_arg(a[0])?))))
 

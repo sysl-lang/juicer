@@ -1,0 +1,241 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.text.Search
+
+// Links in what a shortcode's template renders: they are what they would be in the page around the call.
+
+// A site whose pages under `guide/` are `start.md`, with this body, and `02-next.md`. Its shortcodes put
+// their body in the page in each of the ways there are.
+private site_with(body: string, settings: string = "", layout: string = "{{ .content }}") -> Fixture
+    val f = fixture()
+
+    // A file of its own, so that it may set again what the site's sets.
+    f.write("zz.toml", settings)
+    f.write("layouts/_default/folder.html", layout)
+    f.write("layouts/_default/file.html", layout)
+    f.write("shortcodes/tip.html", "<div class=\"tip\">{{ markdownify .content }}</div>")
+    f.write("shortcodes/mark.html", "<mark>{{ inlinify .content }}</mark>")
+    f.write("shortcodes/plain.html", "<div>\n\n{{ .content }}\n\n</div>")
+    f.write("shortcodes/say.html", "<b>{{ markdownify .text }}</b>")
+    f.write("shortcodes/first.html", "<b>{{ inlinify .args[0] }}</b>")
+    f.write("shortcodes/outer.html", "<section>{{ partial 'inner' .content }}</section>")
+    f.write("partials/inner.html", "{{ markdownify . }}")
+    page(f, "about.md", "About")
+    page(f, "guide/_index.md", "Guide")
+    page(f, "guide/02-next.md", "Next")
+    page(f, "guide/start.md", "Start", body)
+    f
+end site_with
+
+private page(f: Fixture, rel: string, title: string, body: string = "") =
+    f.write(s"content/$rel", s"---\ntitle: $title\n---\n\n$body\n")
+
+// `guide/start.md` with this body, as it is built.
+private start(body: string, settings: string = "") -> string
+    val f = site_with(body, settings)
+
+    defer f.remove()
+
+    val said = f.build()
+
+    if said == "built" then f.out("guide/start/index.html") else said
+
+// What building the site warns of, the files named from the site's directory, one to a line.
+private warned(f: Fixture) -> string
+    val warnings: Buf[string] = buf()
+    val out: Buf[string] = buf()
+
+    assert_eq(f.build(warnings = warnings), "built")
+
+    for w in warnings do out.push(w[w.index_of("content/").unwrap_or(0)..<w.len])
+
+    out.join("\n")
+
+private warned_by(body: string) -> string
+    val f = site_with(body)
+
+    defer f.remove()
+
+    warned(f)
+
+private has(text: string, part: string) = assert(text.contains(part), s"'$part' should be in:\n$text")
+
+private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' should not be in:\n$text")
+
+// ## Where they lead
+
+@test("a relative link in the body of a shortcode is the page's address, however the template renders the body")
+body_links()
+    for (open, close) in [("[= tip =]", "[= /tip =]"), ("[= mark =]", "[= /mark =]"), ("[= plain =]", "[= /plain =]"),
+                          ("[= outer =]", "[= /outer =]"), ("[~ plain ~]", "[~ /plain ~]"), ("[~ tip ~]", "[~ /tip ~]"),
+                          ("[= tip =]\n[= tip =]", "[= /tip =]\n[= /tip =]"), ("[= tip =]\n[= plain =]", "[= /plain =]\n[= /tip =]"),
+                          ("[= tip =]\n[~ plain ~]", "[~ /plain ~]\n[= /tip =]"), ("[~ plain ~]\n[= tip =]", "[= /tip =]\n[~ /plain ~]")]
+        val html = start(s"$open\n\nSee [the next page](02-next.md).\n\n$close")
+
+        has(html, "See <a href=\"/guide/next/\">the next page</a>.")
+
+@test("a link in a body has all that one outside it has")
+kinds_of_link()
+    for (dest, leads) in [("02-next.md#part", "/d/guide/next/#part"), ("02-next.md?q#part", "/d/guide/next/?q#part"),
+                          ("next/", "/d/guide/next/"), ("../about.md", "/d/about/"), ("_index.md", "/d/guide/"),
+                          (".", "/d/guide/"), ("/about/", "/d/about/"), ("#here", "#here"), ("?q", "?q"),
+                          ("https://e.com/a.md", "https://e.com/a.md"), ("mailto:a@e.com", "mailto:a@e.com")]
+        val outside = start(s"[x]($dest)", "baseURL = \"http://x/d\"\n")
+
+        assert_eq(outside, s"<p><a href=\"$leads\">x</a></p>")
+
+        for name in ["tip", "mark", "plain"]
+            has(start(s"[= $name =]\n[x]($dest)\n[= /$name =]", "baseURL = \"http://x/d\"\n"), s"<a href=\"$leads\">x</a>")
+end kinds_of_link
+
+@test("an image in a body is the file beside the page")
+body_images()
+    val f = site_with("[= tip =]\n![a](my%20pic.png) ![b](gone.png)\n[= /tip =]")
+
+    defer f.remove()
+
+    f.write("content/guide/my pic.png", "png")
+    assert_eq(warned(f), "content/guide/start.md:5: the image 'gone.png' leads to '/guide/gone.png', where the site has nothing")
+    has(f.out("guide/start/index.html"), "src=\"/guide/my%20pic.png\"")
+    has(f.out("guide/start/index.html"), "src=\"/guide/gone.png\"")
+end body_images
+
+@test("a link in a body is to the page in the reader's language, and to the default one's where there is none")
+body_languages()
+    val f = site_with("x", "languages = [\"en\", \"fr\"]\ndefaultLanguage = \"en\"\n")
+
+    defer f.remove()
+
+    page(f, "en/a.md", "A")
+    page(f, "en/b.md", "B")
+    page(f, "fr/a.md", "A")
+    page(f, "fr/c.md", "C", "[= tip =]\n[a](a.md) [a](/a/) [b](b.md) [en](../en/a.md)\n[= /tip =]")
+    assert_eq(warned(f), "")
+
+    val html = f.out("fr/c/index.html")
+
+    has(html, "<a href=\"/fr/a/\">a</a> <a href=\"/fr/a/\">a</a>")
+    has(html, ">b</a>")
+    lacks(html, ".md")
+end body_languages
+
+@test("an argument that a shortcode renders is the page's Markdown, in a deferred one too")
+argument_links()
+    has(start("[= say text=\"[x](02-next.md)\" /=]"), "href=\"/guide/next/\"")
+    has(start("[= first \"[x](02-next.md)\" /=]"), "href=\"/guide/next/\"")
+    has(start("[~ say text=\"[x](02-next.md)\" /~]"), "href=\"/guide/next/\"")
+    has(start("[~ first \"[x](02-next.md)\" /~]"), "href=\"/guide/next/\"")
+
+@test("what a deferred shortcode renders of the site's or another page's is from the top of the site")
+deferred_links()
+    val f = site_with("[~ list /~]", "words = \"[w](about/)\"\n")
+
+    defer f.remove()
+
+    f.write("shortcodes/list.html", "{{ inlinify .site.words }}{{ for p <- .site.pages }}{{ inlinify p.summary }}{{ end }}")
+    f.write("content/about.md", "---\ntitle: About\nsummary: '[s](guide/next/)'\n---\n")
+    assert_eq(warned(f), "")
+    has(f.out("guide/start/index.html"), "<a href=\"/about/\">w</a>")
+    has(f.out("guide/start/index.html"), "<a href=\"/guide/next/\">s</a>")
+end deferred_links
+
+@test("a link in what a layout renders is from the top of the site, on a page that has shortcodes too")
+layout_links()
+    val f = site_with("[= tip =]\n[x](02-next.md)\n[= /tip =]\n\n[~ say text=\"[y](02-next.md)\" /~]",
+                      layout = "{{ .content }}{{ markdownify '[z](about/)' }}")
+
+    defer f.remove()
+
+    assert_eq(warned(f), "")
+    has(f.out("guide/start/index.html"), "<a href=\"/about/\">z</a>")
+end layout_links
+
+@test("a link that a template writes as HTML, or an author does in a body, stays as it is")
+html_links()
+    val f = site_with("[= card =]\n<a href=\"02-next.md\">own</a>\n[= /card =]")
+
+    defer f.remove()
+
+    f.write("shortcodes/card.html", "<a href=\"about.md\">t</a>{{ markdownify .content }}")
+    assert_eq(warned(f), "")
+    has(f.out("guide/start/index.html"), "<a href=\"about.md\">t</a>")
+    has(f.out("guide/start/index.html"), "<a href=\"02-next.md\">own</a>")
+end html_links
+
+// ## Reference links
+
+@test("a reference link in a body finds its definition in the body or anywhere in the page")
+reference_links()
+    for name in ["tip", "plain"]
+        has(start(s"[= $name =]\nSee [x][n] and [n].\n\n[n]: 02-next.md#a 'T'\n[= /$name =]"),
+            "See <a href=\"/guide/next/#a\" title=\"T\">x</a> and <a href=\"/guide/next/#a\" title=\"T\">n</a>.")
+
+    for name in ["tip", "plain", "mark"]
+        has(start(s"[= $name =]\nSee [x][N].\n[= /$name =]\n\nText.\n\n[n]: 02-next.md#a 'T'"),
+            "See <a href=\"/guide/next/#a\" title=\"T\">x</a>.")
+
+    has(start("[~ say text=\"[x][n]\" /~]\n\n[n]: 02-next.md"), "<a href=\"/guide/next/\">x</a>")
+end reference_links
+
+@test("a body's own definition is used before the page's, and one that is not there leaves the text")
+own_definitions()
+    has(start("[n]: ../about.md\n\n[= tip =]\n[x][n]\n\n[n]: 02-next.md\n[= /tip =]"), "<a href=\"/guide/next/\">x</a>")
+    has(start("[n]: ../about.md\n\n[= tip =]\n[x][m]\n[= /tip =]"), "<p>[x][m]</p>")
+    has(start("[= tip =]\n[^1]\n[= /tip =]\n\n[^1]\n\n[^1]: words"), "<p>[^1]</p>")
+
+@test("a definition reaches a body with whatever is in its address and its title")
+odd_definitions()
+    has(start("[= tip =]\n[x][a \\] b]\n[= /tip =]\n\n[a \\] b]: <https://e.com/(a b\\>\\\\&amp;c> \"say \\\"&lt;hi&gt;\\\"\nthere\""),
+        "<a href=\"https://e.com/(a%20b%3E%5C&amp;c\" title=\"say &quot;&lt;hi&gt;&quot;\nthere\">x</a>")
+
+// ## Those that lead nowhere
+
+@test("a link in a body that leads nowhere is a warning at the line of the call")
+broken_body_links()
+    for name in ["tip", "mark", "plain", "outer"]
+        assert_eq(warned_by(s"One.\n\n[= $name =]\n\n[x](gone.md#p)\n\n[= /$name =]"),
+                  "content/guide/start.md:7: the link to 'gone.md#p' leads to '/guide/gone.md', where the site has nothing")
+
+    assert_eq(warned_by("[= say text=\"[x](/gone/)\" /=]"),
+              "content/guide/start.md:5: the link to '/gone/' leads to '/gone/', where the site has nothing")
+end broken_body_links
+
+@test("in a shortcode within another the line is that of the one whose template renders the link")
+nested_lines()
+    assert_eq(warned_by("[= tip =]\n\n[= tip =]\n[x](gone.md)\n[= /tip =]\n\n[y](lost.md)\n\n[= /tip =]"),
+              "content/guide/start.md:5: the link to 'lost.md' leads to '/guide/lost.md', where the site has nothing\n" +
+              "content/guide/start.md:7: the link to 'gone.md' leads to '/guide/gone.md', where the site has nothing")
+
+@test("warnings are in the order of the page's lines, and a link that is rendered twice is reported once")
+warning_order()
+    val f = site_with("[a](a.md)\n\n[= twice =][b](b.md)[= /twice =]\n\n[~ say text=\"[c](c.md)\" /~] and\n\n[d](d.md)\n")
+
+    defer f.remove()
+
+    f.write("shortcodes/twice.html", "{{ inlinify .content }}{{ inlinify .content }}")
+
+    var lines = ""
+
+    for (n, name) in [(5, "a"), (7, "b"), (9, "c"), (11, "d")]
+        lines += s"content/guide/start.md:$n: the link to '$name.md' leads to '/guide/$name.md', where the site has nothing\n"
+
+    assert_eq(warned(f) + "\n", lines)
+end warning_order
+
+// ## Backlinks
+
+@test("a page that is linked to from a body or an argument has the page as a backlink, once")
+body_backlinks()
+    val back = "{{ for b <- .page.backlinks }}{{ b.url }};{{ end }}"
+
+    for body in ["[= tip =]\n[x](02-next.md)\n[= /tip =]\n\n[y](02-next.md)", "[~ say text=\"[x](02-next.md)\" /~] [y](../about.md)"]
+        val f = site_with(body, layout = back)
+
+        defer f.remove()
+
+        page(f, "z.md", "Z", "[= tip =]\n[x](guide/02-next.md)\n[= /tip =]")
+        assert_eq(f.build(), "built")
+        assert_eq(f.out("guide/next/index.html"), "/guide/start/;/z/;")
+end body_backlinks
