@@ -41,7 +41,7 @@ this repository writes. Versions are the packages' latest tags.
 | Aliases, sitemap, robots, Atom feeds, `search.json`, `404.html` | `SiteBuild.scala` | new |
 | Sass, esbuild and copied assets, fingerprinting | `AssetPipeline.scala`, `AssetBuilderBackend.scala` | `sysl.process.capture`, new |
 | Image dimensions from headers | `ImageDimensions.scala` | `probe` in stb 0.2.3 and libwebp 0.1.4 |
-| Image variants, cached by content hash | `ImageVariants.scala`, `ImageVariantGenerator.scala` | stb 0.2.3 (decode, resize, JPEG, PNG), libwebp 0.1.4, libavif 0.1.0 |
+| Image variants, cached by content hash | `ImageVariants.scala`, `ImageVariantGenerator.scala` | stb 0.2.3 (decode, resize, JPEG, PNG), libwebp 0.1.4, libavif 0.2.0, lcms2 0.1.0 (colours) |
 | Development server | `serve.scala` | GAP 1: httpd is not a library |
 | Live reload: watch, debounce, rebuild, long-poll | `serve.scala` | kairos 0.1.21 `uv.watch`; Linux is gap 2 |
 | `theme add`, `theme upgrade` through `git` | `ThemeCommands.scala` | `sysl.process`, `sysl.fs.copy_dir_all`, new |
@@ -83,7 +83,8 @@ Each is fixed in the repository named, not worked around here.
 | 12 | One grammar cannot include another | With highlighter 0.3.1, `{"scopeName":"text.html","patterns":[{"include":"source.css"}]}` left its CSS uncoloured, with no warning | highlighter | nothing: fixed in highlighter 0.4.0, which juicer uses |
 | 13 | A template's number cannot keep the text it was written as | `Value` has `Int(n: long)` and `Real(x: real)` only, so `version: 1.10` prints as `1.1`, `code: 007` as `7`, and `9223372036854775808` without its last digits. Holding the text as a `Str` would print it, and stop it comparing and calculating as a number | squiggly | nothing: fixed in squiggly 0.3.0, which juicer uses |
 | 14 | A TOML number loses the text it was written as | `version = 1.10` is `Float(x: 1.1)`; `Value` has no text beside it, as yaml 0.2.0's has | toml | nothing: fixed by `Node.text` in toml 0.3.0, which juicer uses |
-| 15 | An image that is not sRGB cannot be converted to it | stb and libwebp give the samples as they are and drop the ICC profile, so a copy of a Display P3 photo would show paler colours. juicer reads the profile's name from the header, makes no copies and says `the image's colours are Display P3, and copies would lose them, so it is used as it is` | a new package for colours | copies of such images |
+| 15 | An image that is not sRGB cannot be converted to it | stb and libwebp give the samples as they are and drop the ICC profile, so a copy of a Display P3 photo would show paler colours. juicer reads the profile's name from the header, makes no copies and says `the image's colours are Display P3, and copies would lose them, so it is used as it is` | a new package for colours | nothing: fixed by the package lcms2 0.1.0, with which juicer converts such images to sRGB (P1) |
+| 16 | The inks of a CMYK JPEG cannot be read | stb's `decode` has `Channels` for one to four channels of grey and RGB, and stb_image multiplies the inks into RGB before it answers (`stbi__blinn_8x8` in `load_jpeg_image`), so a CMYK profile has nothing to be applied to. Without Adobe's mark it reads the inks as YCbCr, which gives wrong colours and no error | stb, or a binding of libjpeg-turbo | copies of CMYK JPEGs with a profile, which are used as they are with a warning (P7) |
 
 What httpd owes: an importable module; a handler that receives the request (method, path, query) and
 answers a status, headers and body; a handler that may wait, for the long-poll; and an "address in
@@ -255,6 +256,7 @@ sh/sysl/juicer/
     assets.sysl           Sass, esbuild, fingerprints
     images.sysl           dimensions and variants
     image_header.sysl     size, orientation, animation and colours from an image's header
+    image_colours.sysl    the way from an image's colours to sRGB
     serve.sysl            server, watcher, live reload
     themes.sysl           theme add and upgrade
 themes/                   the official themes, decision 5
@@ -457,7 +459,23 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | M13 | The quality of AVIF is four fifths of the `quality` set | At the same number AVIF looks better and is larger than it need be | A setting for each format |
 | M14 | An image of more than 268,435,456 pixels has no copies, with a warning | Its samples take a gigabyte | – |
 | M15 | GIF and SVG are used as they are | A copy would lose the animation, and SVG has no size to change | – |
-| M16 | An image that is not sRGB has no copies, with a warning, until gap 15 is closed | Its colours would change | Copies with the wrong colours |
+| M16 | An image that is not sRGB is converted (P1); this was a warning until gap 15 was closed | – | – |
+
+<!-- colour -->
+| P1 | Every copy is in sRGB, those in AVIF too. The pixels are converted before they are made smaller | Every format and browser shows it alike, and no profile has to be carried. A screen with more colours shows them in the original, which is still the largest copy in its own format | Display P3 in AVIF, whose copies would then differ from the WebP ones beside them |
+| P2 | An image whose profile shows sRGB's colours, by `same_as`, is not converted, whatever the profile is called. One with sRGB's primaries and a plain gamma of 2.2 is | It is 6 away in CIE Lab in the darks, where 1 can be seen | Taking it for sRGB, as juicer did |
+| P3 | In a PNG, `cICP` goes before `iCCP`, that before `sRGB`, and that before `gAMA` with `cHRM` (PNG, third edition, table 1). `cHRM` without `gAMA` is ignored, and `gAMA` alone, within a twentieth of 1/2.2, is sRGB | The specification does not say what one of the two alone means; this is what Chrome 159 does | – |
+| P4 | The curves of video (codes 1, 6, 14 and 15) are the power 2.4 in a PNG and sRGB's in an AVIF | Chrome shows them so. In AVIF they come mostly from programs for video that were given an sRGB image | One rule for both, with copies that differ from the image in one of them |
+| P5 | An HDR image (PQ or HLG, by its codes or by those in its profile) is used as it is, with a warning | Its brightest light has no place in sRGB, and which of the ways to fit it in is right depends on the picture | A tone curve of juicer's own |
+| P6 | A profile that is broken, or for another kind of pixel, a colour code that is not known, and a `cICP` that a PNG cannot have are warnings, and the image is used as it is. A profile for colours on a grey image is followed | The colours of a copy would be a guess, and the browser makes its own of the original | An error, which would stop a site for one photo |
+| P7 | A CMYK JPEG with Adobe's mark and no profile has copies in the colours browsers show, each ink times black. With a profile, or without the mark, it is used as it is, with a warning | The decoder does not give the inks (gap 16) | Leaving out the profile, whose colours are far from these |
+| P8 | A grey profile is followed, also where Chrome does not (it ignores one in a PNG) | It says what the numbers mean, and macOS follows it | – |
+| P9 | PNG and AVIF copies say that they are sRGB, in 13 bytes and in the codes AVIF has anyway. JPEG and WebP copies say nothing | They could only with a profile, and are taken for sRGB without one | – |
+| P10 | A cropped AVIF has the size of the part shown, and its own-size copy in AVIF is made anew | Chrome 159 ignores the crop and shows all of the file, so the file itself would be out of shape at that size | The file itself, as for other images |
+| P11 | Images are made smaller in linear light and with premultiplied alpha, as before | Half black and half white pixels keep their light: 0.266 before and after, against 0.108 when the numbers are averaged, which showed as a grey far too dark. On a photo the two differ by 1% in light. It takes 19 ms against 14 for 12 megapixels | Averaging the numbers |
+| P12 | A copy's name holds a hash of the image, the format, the quality and `RECIPE`, a number that goes up when copies come out differently. It is 2 now, so all copies are made again once | None made before is taken for one made now | The version of juicer, which would make all copies again at each release |
+| P13 | An image is decoded and converted once, and up to four of its copies are made at once | Ten Display P3 photos of 12 megapixels take 9 to 10 s and not 16 to 19, with the same files | All images at once: templates ask for one at a time and an error belongs to the one that asked, so the work would have to be put off until the pages are done |
+| P14 | A build holds a lock on a file in its `.juicer-build…` directory, and the next one that writes a site removes each such directory whose lock is free | The system frees the lock however a build ends, also by `kill -9`, and a build of `serve` that is running keeps its own | Going by age, or by a process number, which another program may have by then |
 
 <!-- outputs -->
 | O1 | A static file or a template of the site's or a theme's at the place of a generated file is used instead of it, in silence | It was put there on purpose | The Scala juicer writes its own over it, except `robots.txt` with `robots = false` |

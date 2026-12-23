@@ -317,14 +317,14 @@ end copies_at_destination
 
 @test("what is to be said of an image is among the build's warnings, once, and also where the build fails")
 image_warnings()
-    val f = laid_out(COPIES, "{{ srcset '/c.avif' 'webp' }}")
+    val f = laid_out(COPIES, "{{ srcset '/c.png' 'webp' }}")
 
     defer f.remove()
 
-    place(f, "static/c.avif", sample("cropped.avif"))
+    place(f, "static/c.png", with_chunk(png_of(16, 16), "cICP", [9, 16, 0, 1]))
     f.write("content/a.md", "A")
 
-    val want = s"${f.named("static/c.avif")}: the image is cropped, which cannot be read yet, so it has no size and no copies"
+    val want = s"${f.named("static/c.png")}: the image has no smaller copies: it is HDR, whose light sRGB has no room for. It is used as it is"
 
     assert_eq(warned(f), want)
     f.write("content/bad.md", "---\ntitle: Bad\nlayout: gone\n---\n")

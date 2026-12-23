@@ -14,8 +14,8 @@ in.
 
 ## Building
 
-It needs sysl 0.22.0 or later, and libyaml, libuv, libwebp and libavif (`brew install libyaml libuv webp
-libavif`, or Debian's `libyaml-dev libuv1-dev libwebp-dev libavif-dev`).
+It needs sysl 0.22.0 or later, and libyaml, libuv, libwebp, libavif and Little CMS (`brew install libyaml
+libuv webp libavif little-cms2`, or Debian's `libyaml-dev libuv1-dev libwebp-dev libavif-dev liblcms2-dev`).
 
 ```
 sysl build .
@@ -78,6 +78,10 @@ quality = 78
 `{{ srcset 'photo.jpg' 'webp' }}` is what goes into a `srcset`, `imageVariants` has every copy and
 `imageDims` the size. A bare name is of a file beside the page, or at the top of the site. The copies are kept in `.image-cache` in
 the destination and made once; the next build that succeeds removes those that nothing uses any more.
+
+Copies are in sRGB, whatever colours the image is in, so a phone's Display P3 photo keeps its colours in them. An
+image whose colours cannot be converted, such as an HDR one or a CMYK one with a profile, is used as it is, with
+a warning.
 
 A site in several languages has the pages of each in a directory of the content:
 
