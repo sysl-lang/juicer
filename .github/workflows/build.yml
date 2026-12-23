@@ -10,64 +10,28 @@ permissions:
   contents: read
 
 jobs:
-  build:
-    name: ${{ matrix.platform }}
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          # A program runs on the macOS it was built on and later ones, so this is the oldest that Homebrew
-          # supports fully.
-          - { platform: macos-arm64, runner: macos-15 }
-          # A program runs with the C library it was linked with and later ones, so this is the oldest Ubuntu
-          # that has the libraries juicer needs. The `tarball` job shows on which systems it runs.
-          - { platform: linux-arm64, runner: ubuntu-24.04-arm }
-    steps:
-      - uses: actions/checkout@v7
+  # A program runs with the C library it was linked with and later ones, so this is the oldest Ubuntu that
+  # has the libraries juicer needs. The `tarball` job shows on which systems it runs.
+  linux-arm64:
+    uses: ./.github/workflows/package.yml
+    with:
+      platform: linux-arm64
+      runner: ubuntu-24.04-arm
 
-      - uses: ./.github/actions/toolchain
-
-      # Two of the tests run the real programs, and pass over themselves where these are missing.
-      - name: Install sass and esbuild
-        run: npm install --global sass esbuild
-
-      - name: Check the third-party notices
-        run: packaging/check-notices.sh
-
-      - name: Build
-        run: sysl build .
-
-      - name: Test
-        run: sysl test .
-
-      - name: Pack
-        run: packaging/package.sh "${{ matrix.platform }}" dist
-
-      - name: Show what the program needs
-        run: |
-          if [ "$RUNNER_OS" = macOS ]; then
-            otool -L juicer
-            vtool -show-build juicer
-          else
-            objdump -p juicer | grep -E 'NEEDED|GLIBC_'
-          fi
-
-      - name: Try the package
-        run: packaging/smoke.sh dist/juicer-*.tar.gz
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: juicer-${{ matrix.platform }}
-          path: dist/juicer-*
-          if-no-files-found: error
+  # A program runs on the macOS it was built on and later ones, so this is the oldest that Homebrew
+  # supports fully. A job of its own, because GitHub has few machines for macOS and what needs the Linux
+  # package alone should not wait for one.
+  macos-arm64:
+    uses: ./.github/workflows/package.yml
+    with:
+      platform: macos-arm64
+      runner: macos-15
 
   # The way of installing that docs/content/en/getting-started/installation.md gives, with the libraries
   # it names and nothing else, on each system it names.
   tarball:
     name: tarball on ${{ matrix.system }}
-    needs: build
+    needs: linux-arm64
     runs-on: ubuntu-26.04-arm
     container: ${{ matrix.system }}
     timeout-minutes: 15
@@ -97,7 +61,7 @@ jobs:
   # All of juicer.build, by the package just built, as a release publishes it. It fails on a warning and on
   # a link that leads to nothing. Release deploys the artifact; from a push it is there to be looked at.
   site:
-    needs: build
+    needs: linux-arm64
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 15
     steps:
@@ -114,7 +78,7 @@ jobs:
 
   formula:
     name: formula on ${{ matrix.runner }}
-    needs: build
+    needs: [linux-arm64, macos-arm64]
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 30
     strategy:
