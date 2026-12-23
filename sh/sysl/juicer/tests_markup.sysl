@@ -152,7 +152,7 @@ shifts_nested_headings()
 
 private shift_for(v: squiggly.Value) -> (int, string)
     val warnings: Buf[string] = buf()
-    val got = Markup(2, new_grammars()).page_shift(front("headingShift", v), "a.md", warnings)
+    val got = Markup(2, new_grammars()).page_shift(front("headingShift", v), no_places("a.md"), warnings)
 
     (got, warnings.join("|"))
 
@@ -178,7 +178,7 @@ page_shift_mistyped()
 page_shift_absent()
     val warnings: Buf[string] = buf()
 
-    assert_eq(Markup(2, new_grammars()).page_shift(squiggly.new_obj(), "a.md", warnings), 2)
+    assert_eq(Markup(2, new_grammars()).page_shift(squiggly.new_obj(), no_places("a.md"), warnings), 2)
     assert_eq(shift_for(squiggly.Null), (2, ""))
     assert_eq(warnings.len(), 0)
 
@@ -250,7 +250,7 @@ heading_without_id()
 private slug_warning(v: squiggly.Value) -> string
     val warnings: Buf[string] = buf()
 
-    check_slug_style(front("slugStyle", v), "a.md", warnings)
+    check_slug_style(front("slugStyle", v), no_places("a.md"), warnings)
     warnings.join("|")
 
 @test("a page asking for another slugStyle is warned that anchors follow GitHub")
@@ -263,11 +263,25 @@ page_slug_style()
     assert_eq(slug_warning(squiggly.Str("github")), "")
     assert_eq(slug_warning(squiggly.Null), "")
 
+@test("a warning about a page's setting names its line, or only the page where the setting is inherited")
+page_setting_lines()
+    val warnings: Buf[string] = buf()
+    val d = divide("a.md", "---\ntitle: A\nheadingShift: two\nslugStyle: juicer\n---\n").expect("front matter")
+
+    _ = Markup(2, new_grammars()).page_shift(d.front, d.places, warnings)
+    check_slug_style(d.front, d.places, warnings)
+    check_slug_style(front("slugStyle", squiggly.Str("juicer")),
+                     divide("b.md", "---\ntitle: B\n---\n").expect("front matter").places, warnings)
+    assert_eq(warnings.len(), 3)
+    assert(warnings[0].starts_with("a.md:3: 'headingShift'"), warnings[0])
+    assert(warnings[1].starts_with("a.md:4: 'slugStyle'"), warnings[1])
+    assert(warnings[2].starts_with("b.md: 'slugStyle'"), warnings[2])
+
 @test("a page that says nothing of slugStyle is not warned")
 page_slug_style_absent()
     val warnings: Buf[string] = buf()
 
-    check_slug_style(squiggly.new_obj(), "a.md", warnings)
+    check_slug_style(squiggly.new_obj(), no_places("a.md"), warnings)
     assert_eq(warnings.len(), 0)
 
 // ---- The table of contents

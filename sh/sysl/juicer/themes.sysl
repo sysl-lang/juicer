@@ -180,10 +180,10 @@ private missing_parents(c: Config, name: string) -> Result[Buf[string], BuildErr
 
     if !sysl.fs.exists(file) then return Ok(out)
 
-    for e in read_toml(file, read_source(file)?)?
-        if e.key == "inherits" then
-            for p in strings_in(e.value).unwrap_or([])
-                if !is_dir(installed_at(c, p)) then out.push(p)
+    read_toml(file, read_source(file)?)?.root.get("inherits") match
+        Some(n) ->
+            for p in strings_in(n).unwrap_or([]) do if !is_dir(installed_at(c, p)) then out.push(p)
+        None -> ()
 
     Ok(out)
 end missing_parents
@@ -284,13 +284,15 @@ private recorded_origin(theme: string) -> Result[Option[Origin], BuildError]
     var git_ref: Option[string] = None
     var subdir: Option[string] = None
 
-    for e in read_toml(file, read_source(file)?)?
-        val text = e.value.as_str()
+    val record = read_toml(file, read_source(file)?)?
 
-        if ["url", "ref", "subdir"].contains(e.key) && text.is_none() then
-            return Err(mistake_in(file, s"'${e.key}' must be a string"))
+    for f in record.root.fields
+        val text = f.node.value.as_str()
 
-        e.key match
+        if ["url", "ref", "subdir"].contains(f.key) && text.is_none() then
+            return Err(record.wrong(f.node, s"'${f.key}' must be a string"))
+
+        f.key match
             "url" -> url = text
             "ref" -> git_ref = text
             "subdir" -> subdir = text

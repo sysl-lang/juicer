@@ -65,6 +65,9 @@ struct Page
 
     front: squiggly.Value
 
+    /** Where the front matter's settings are written, for reporting one that is wrong. */
+    places: FrontPlaces
+
     /** The Markdown, and the line of the file it begins on. */
     body: string
     body_line: usize
@@ -191,6 +194,7 @@ private read_page(config: Config, folder: Folder, section: []string, name: strin
         name = if index then base else clean_name(base, config.strip_prefix),
         is_index = index,
         front = divided.front,
+        places = divided.places,
         body = divided.body,
         body_line = divided.body_line))
 end read_page
@@ -398,33 +402,44 @@ theme_chain(config: Config, warnings: Buf[string]) -> Result[[]Theme, BuildError
         if is_dir(root) then
             add_theme(config, name, [], out)?
         else
-            warnings.push(s"the theme '$name' is not installed: there is no directory $root")
+            val why = s"the theme '$name' is not installed: there is no directory $root"
+            val settings = config.settings
+
+            warnings.push((settings.node("theme") match
+                Some(n) -> settings.wrong_at("theme", part_named(n, name), why)
+                None -> mistake(why)).to_string())
 
     Ok(out.into_view())
 end theme_chain
 
-/** `path` is the chain of themes that led to this one. */
+/** Add a theme that is there, and what it inherits. `path` is the chain of themes that led to it. */
 private add_theme(config: Config, name: string, path: []const string, out: Buf[Theme]) -> Result[unit, BuildError]
+    for t in out do if t.name == name then return Ok(())
+
+    val root = theme_root(config, name)
     val here: Buf[string] = buf()
 
     here.extend(path)
     here.push(name)
-
-    val root = theme_root(config, name)
-
-    if path.contains(name) then
-        val asker = theme_file(theme_root(config, path[path.len - 1]))
-
-        return Err(mistake_in(asker, s"theme cycle: ${here.join(" → ")}"))
-
-    for t in out do if t.name == name then return Ok(())
-
     out.push(Theme(name, root))
 
-    for parent in inherited(root)?
+    val file = theme_file(root)
+
+    if !sysl.fs.exists(file) then return Ok(())
+
+    val about = read_toml(file, read_source(file)?)?
+    val parents = about.root.get("inherits") match
+        Some(n) -> n
+        None -> return Ok(())
+
+    for parent in strings_in(parents).map_err(part -> about.wrong(part, s"'inherits' must be $STRINGS"))?
+        val wrong = (message: string) -> about.wrong(part_named(parents, parent), message)
+
+        if here.contains(parent) then
+            return Err(wrong(s"theme cycle: ${here.join(" → ")} → $parent"))
+
         if !is_dir(theme_root(config, parent)) then
-            return Err(mistake_in(theme_file(root),
-                                  s"theme '$name' inherits '$parent', which is not installed: there is no directory ${theme_root(config, parent)}"))
+            return Err(wrong(s"theme '$name' inherits '$parent', which is not installed: there is no directory ${theme_root(config, parent)}"))
 
         add_theme(config, parent, here.view(), out)?
 
@@ -434,21 +449,6 @@ end add_theme
 private theme_root(config: Config, name: string) -> string = config.at(join(config.theme_dir, name))
 
 private theme_file(root: string) -> string = join(root, "theme.toml")
-
-/** The themes a theme's `theme.toml` says it inherits; none where it has no such file. */
-private inherited(root: string) -> Result[[]string, BuildError]
-    val file = theme_file(root)
-
-    if !sysl.fs.exists(file) then return Ok([])
-
-    for e in read_toml(file, read_source(file)?)?
-        if e.key == "inherits" then
-            return strings_in(e.value) match
-                Some(names) -> Ok(names)
-                None -> Err(mistake_in(file, "'inherits' must be a string or an array of strings"))
-
-    Ok([])
-end inherited
 
 // ## Walking
 
