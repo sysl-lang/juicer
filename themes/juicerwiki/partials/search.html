@@ -1,7 +1,7 @@
 <!-- Search modal — full-screen overlay with an input + results list.
      Opens on click of the topbar trigger or Cmd/Ctrl-K. Fetches
-     /search.json lazily on first open. Filters by substring match
-     against title + body content. -->
+     search.json lazily on first open. Filters by substring match
+     against title + body content, in the language of the page. -->
 <div class="juicerwiki-search-modal" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-label="Search">
   <div class="juicerwiki-search-modal-inner">
     <div class="juicerwiki-search-box">
@@ -43,7 +43,13 @@
       loading = true;
       fetch('{{ relURL '/search.json' }}', { cache: 'no-store' })
         .then(function (r) { return r.json(); })
-        .then(function (data) { index = data; runQuery(); })
+        .then(function (data) {
+          // A page in another language than the reader's is left out. Pages of a
+          // site with one language say none, and neither do those outside them all.
+          var here = document.documentElement.lang;
+          index = data.filter(function (e) { return !e.lang || e.lang === here; });
+          runQuery();
+        })
         .catch(function () { loading = false; });
     }
     function runQuery() {

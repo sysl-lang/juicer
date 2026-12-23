@@ -506,3 +506,8 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | T7 | A `button` whose address begins with `/` is given the site's base path | It led out of a site that is not at the top of its host | – |
 | T8 | A theme links to tags with `relLangURL` and `slugify`, in `juicerblog`, `juicercook`, `juicerpodcast` and `juicerwiki` | Each language has its own tags (C13) | – |
 | T9 | The search of `juicerdocs` shows the pages of the reader's language and those in none | – | Pages of every language, the reader's first |
+
+<!-- themes-books -->
+| TB1 | `juicerstudy` shows GitHub's alerts as plain text under their title, without a style of their own | The Scala juicer's version has no style for them either, and the pages come out the same to the pixel | The look of its `note` and `tip` shortcodes, which would change the pages of every site that has alerts |
+| TB2 | The searches of `juicerstudy` and `juicerwiki` show the pages of the reader's language and those in none, and the name of the site leads to the home page of that language | As in `juicerdocs` (T9) | – |
+| TB3 | A template has `.toc.headings`, the same list as `.tocList` | The documentation names it, and a site's own layouts may use it | Leaving it out, which shows an empty list without a word |
