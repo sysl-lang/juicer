@@ -57,12 +57,12 @@ site  >  juicerdocs  >  juicercommon
 
 Ainsi un `partials/seo.html` dans votre site l'emporte sur celui de `juicerdocs`,
 qui l'emporte sur celui de `juicercommon`. Déposez votre propre
-`partials/note.html` dans `juicerdocs/` et il supplante le shortcode partagé sans
+`shortcodes/note.html` dans `juicerdocs/` et il supplante le shortcode partagé sans
 toucher à `juicercommon`.
 
 L'héritage se compose avec le **tableau** de thèmes au niveau du site. Les deux
-sont résolus dans la même chaîne — le tableau d'abord, puis les `inherits` de
-chaque entrée :
+sont résolus dans la même chaîne — chaque entrée du tableau, suivie aussitôt de ce
+dont elle hérite :
 
 ```toml
 # site.toml
@@ -108,21 +108,21 @@ Un thème qui liste un thème inexistant dans `inherits` fait échouer la
 construction avec un message clair :
 
 ```
-theme 'juicerdocs' inherits unknown theme 'typo' — no directory at …
+themes/juicerdocs/theme.toml:1: theme 'juicerdocs' inherits 'typo', which is not installed: there is no directory themes/typo
 ```
 
 Un **cycle** — `A` hérite de `B` qui hérite de `A` — échoue aussi, avec le chemin
 tracé pour que vous voyiez où il se referme :
 
 ```
-theme cycle: themeA → themeB → themeA
+themes/themeB/theme.toml:1: theme cycle: themeA → themeB → themeA
 ```
 [= /warning =]
 
 Un thème manquant nommé au **niveau du site** (dans le `theme` de `site.toml`) est
-traité avec indulgence — il est simplement ignoré — conformément au comportement
-de longue date de juicer. Seuls les liens `inherits` sont validés strictement,
-parce qu'un auteur de thème contrôle ses propres dépendances.
+traité avec indulgence — il est laissé de côté, avec un avertissement. Seuls les
+liens `inherits` sont validés strictement, parce qu'un auteur de thème contrôle ses
+propres dépendances.
 
 ## Pas de theme.toml ?
 
@@ -130,7 +130,7 @@ Un thème sans `theme.toml` n'hérite de rien — c'est exactement équivalent �
 `inherits = []`.
 
 [= tip =]
-`theme.toml` comprend actuellement une seule clé, `inherits`. C'est le seul
+`theme.toml` a une seule clé, `inherits`. C'est le seul
 endroit où les thèmes déclarent leurs dépendances, donc un thème se décrit
 lui-même — vous pouvez lire son `theme.toml` et connaître toute la chaîne qu'il
 attend.

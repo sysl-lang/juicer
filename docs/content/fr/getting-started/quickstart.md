@@ -21,11 +21,11 @@ author  = "You"
 baseURL = "http://localhost:8080"
 ```
 
-C'est le minimum. Juicer superpose ceci par-dessus la configuration de référence `standard` (les thèmes vont dans `themes/`, le contenu dans `content/`, etc.) — voir [Configuration](/reference/config/) pour l'ensemble complet.
+C'est le minimum. Juicer superpose ceci par-dessus la configuration de référence `standard` (les thèmes vont dans `themes/`, le contenu dans `content/`, etc.) — voir [Configuration](/fr/reference/config/) pour l'ensemble complet.
 
 ## 3. Écrire un gabarit
 
-Juicer a besoin d'au moins un gabarit *file* (pour les pages individuelles) et d'un gabarit *folder* (pour les index de section). Ils vivent sous `layouts/_default/` :
+Juicer utilise un gabarit *file* pour les pages individuelles et un gabarit *folder* pour les index de section. Ils vivent sous `layouts/_default/` :
 
 ```bash
 mkdir -p layouts/_default
@@ -43,12 +43,12 @@ mkdir -p layouts/_default
 </html>
 ```
 
-`layouts/_default/file.html` :
-```squiggly
-{{ partial 'folder' . }}
+`layouts/_default/file.html` peut être le même, pour commencer :
+```bash
+cp layouts/_default/folder.html layouts/_default/file.html
 ```
 
-(Ce second gabarit délègue simplement à `folder.html` — pour un site d'une seule page, les deux gabarits peuvent produire le même rendu.)
+(La page de ce site est un index de section, elle est donc rendue avec `folder.html`. `file.html` sert aux pages que vous ajouterez à côté, comme `content/about.md`.)
 
 ## 4. Écrire du contenu
 
@@ -81,6 +81,6 @@ Ouvrez <http://localhost:8080>. Vous devriez voir votre page.
 - Juicer a parcouru l'arborescence `content/`, repérant les fichiers markdown et analysant leur frontmatter YAML.
 - Pour chaque fichier de contenu, il a choisi un gabarit (`folder.html` pour `_index.md`, `file.html` pour le reste) et l'a rendu.
 - La sortie est allée dans `public/` — `_index.md` est devenu `public/index.html`.
-- Un `sitemap.xml` et un `search.json` ont aussi été produits automatiquement.
+- Un `sitemap.xml`, un `robots.txt`, un `search.json` et un flux, `feed.xml`, ont aussi été produits automatiquement.
 
-Passez aux [Concepts](/concepts/) pour voir le rôle de chacune de ces pièces.
+Passez aux [Concepts](/fr/concepts/) pour voir le rôle de chacune de ces pièces.

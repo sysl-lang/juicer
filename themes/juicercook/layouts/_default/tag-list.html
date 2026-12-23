@@ -22,23 +22,7 @@
   </script>
 
   <link rel="stylesheet" href="{{ relURL '/juicercook.css' }}">
-
-  {{ if .site.juicercook }}
-  <style>
-    :root {
-      {{ if .site.juicercook.brand }}--brand: {{ .site.juicercook.brand }};{{ end }}
-      {{ if .site.juicercook.brandStrong }}--brand-strong: {{ .site.juicercook.brandStrong }};{{ end }}
-      {{ if .site.juicercook.brandSoft }}--brand-soft: {{ .site.juicercook.brandSoft }};{{ end }}
-      {{ if .site.juicercook.accent }}--accent: {{ .site.juicercook.accent }};{{ end }}
-      {{ if .site.juicercook.fontSans }}--font-sans: {{ .site.juicercook.fontSans }};{{ end }}
-      {{ if .site.juicercook.fontSerif }}--font-serif: {{ .site.juicercook.fontSerif }};{{ end }}
-    }
-    [data-theme="dark"] {
-      {{ if .site.juicercook.brandDark }}--brand: {{ .site.juicercook.brandDark }};{{ end }}
-      {{ if .site.juicercook.accentDark }}--accent: {{ .site.juicercook.accentDark }};{{ end }}
-    }
-  </style>
-  {{ end }}
+  {{ partial 'site-style' {site: .site, own: .site.juicercook} }}
 </head>
 <body>
   <div class="juicercook-page">

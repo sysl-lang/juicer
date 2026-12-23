@@ -1,34 +1,36 @@
 ---
 title: Shortcodes
-summary: Chaque shortcode fourni avec le thème juicerdocs, avec des exemples copiables-collables.
+summary: Chaque shortcode que partagent les thèmes fournis, avec des exemples copiables-collables.
 weight: 60
 ---
 
 Les [shortcodes](/fr/concepts/shortcodes/) sont des gabarits invoqués depuis
-l'intérieur du markdown avec la syntaxe `\[= name =]`. Le thème juicerdocs en
-livre 16, couvrant les encadrés, les blocs de documentation structurés, les
+l'intérieur du markdown avec la syntaxe `\[= name =]`. Les thèmes fournis en
+partagent 16, couvrant les encadrés, les blocs de documentation structurés, les
 intégrations et les atomes en ligne. Cette page est le catalogue — une entrée par
 shortcode avec la syntaxe exacte, le rendu visuel et les arguments qu'il accepte.
 
 [= note =]
-**Ce sont les shortcodes de juicerdocs.** Ils résident sous
-`themes/juicerdocs/shortcodes/`. Si vous utilisez un autre thème, vous
-n'obtiendrez pas cet ensemble — apportez le vôtre, copiez-en individuellement dans
-`<src>/shortcodes/`, ou incluez `juicerdocs` dans votre chaîne de thèmes. Voir
+**Ils ont l'aspect montré ici dans trois thèmes.** Les gabarits résident sous
+`themes/juicercommon/shortcodes/`, si bien que chaque thème fourni les possède, mais
+seuls juicerdocs, juicerapi et juicerstudy les mettent en forme. Dans un autre thème,
+ils donnent du HTML ordinaire avec des classes `juicer-…`, qu'une
+[feuille de style à vous](/fr/reference/theming/) peut habiller. Un thème qui
+n'hérite pas de `juicercommon` n'en a aucun. Voir
 [Concepts → Shortcodes](/fr/concepts/shortcodes/) pour les conventions d'appel et
 comment rédiger les vôtres.
 [= /note =]
 
 [= tip =]
 **Échappement dans cette page.** Les exemples en bloc de code ci-dessous utilisent
-`\[=` (préfixé d'une barre oblique inverse) pour que le préprocesseur laisse la
+`\\[=` (préfixé d'une barre oblique inverse) pour que le préprocesseur laisse la
 syntaxe de shortcode littérale en place plutôt que de l'étendre. Quand vous écrivez
 des shortcodes dans votre propre contenu, retirez la barre oblique inverse.
 [= /tip =]
 
 ## Encadrés
 
-Cinq variantes d'admonition, chacune un shortcode apparié qui enveloppe un corps
+Quatre variantes d'admonition, chacune un shortcode apparié qui enveloppe un corps
 markdown. Elles partagent leur style : un fond teinté, une petite icône, un
 rembourrage généreux.
 
@@ -90,13 +92,13 @@ opérations destructrices, mises en garde de sécurité, options irréversibles.
 ```markdown
 \[= danger =]
 Never expose a shortcode that takes user input straight into HTML.
-Run it through `markdownify` or escape it explicitly.
+Run it through `htmlEscape`; `markdownify` lets HTML through.
 \[= /danger =]
 ```
 
 [= danger =]
 N'exposez jamais directement dans le HTML un shortcode qui prend une entrée
-utilisateur. Passez-la par `markdownify` ou échappez-la explicitement.
+utilisateur. Passez-la par `htmlEscape` ; `markdownify` laisse passer le HTML.
 [= /danger =]
 
 ### Choisir le bon encadré
@@ -115,7 +117,7 @@ l'étape`) sont auto-numérotés ; le corps de chaque étape est du markdown ord
 \[= steps =]
 ## Install Juicer
 
-Clone the repo and verify with `juicer --help`.
+Run `brew install sysl-lang/tap/juicer` and verify with `juicer --help`.
 
 ## Make a site directory
 
@@ -130,7 +132,7 @@ Run `juicer serve -s .` and open <http://localhost:8080>.
 [= steps =]
 ## Installer Juicer
 
-Clonez le dépôt et vérifiez avec `juicer --help`.
+Lancez `brew install sysl-lang/tap/juicer` et vérifiez avec `juicer --help`.
 
 ## Créer un répertoire de site
 
@@ -148,30 +150,21 @@ prend un libellé comme argument positionnel et un corps markdown.
 
 ```markdown
 \[= tabs =]
-\[= tab "JVM" =]
-juicer build -s docs
+\[= tab "Homebrew" =]
+`brew install sysl-lang/tap/juicer`
 \[= /tab =]
-\[= tab "Native" =]
-juicer build -s docs
+\[= tab "From source" =]
+`sysl build .` in a clone of the repository
 \[= /tab =]
 \[= /tabs =]
 ```
 
 [= tabs =]
-[= tab "JVM" =]
-```bash
-juicer build -s docs
-```
+[= tab "Homebrew" =]
+`brew install sysl-lang/tap/juicer`
 [= /tab =]
-[= tab "Native" =]
-```bash
-juicer build -s docs
-```
-[= /tab =]
-[= tab "Node" =]
-```bash
-node ./juicer-cli.js build -s docs
-```
+[= tab "Depuis les sources" =]
+`sysl build .` dans un clone du dépôt
 [= /tab =]
 [= /tabs =]
 
@@ -254,7 +247,7 @@ Marquez vos pages alpha avec [= badge "alpha" /=] pour que les lecteurs le sache
 
 Un lien stylé qui ressemble à un bouton. Le premier argument positionnel est le
 libellé ; `href` est l'URL ; définir `primary="true"` bascule vers la variante
-primaire pleine. Enveloppez-en un ou plusieurs dans `\[= buttons =]` pour un groupe en ligne.
+primaire pleine, et `icon` met un ou deux caractères, tel un emoji, devant le libellé. Enveloppez-en un ou plusieurs dans `\[= buttons =]` pour un groupe en ligne.
 
 ```markdown
 \[= buttons =]
@@ -273,8 +266,11 @@ primaire pleine. Enveloppez-en un ou plusieurs dans `\[= buttons =]` pour un gro
 ### `\[= figure "/img/foo.png" alt="..." caption="..." /=]`
 
 Une `<figure>` avec une image et une légende optionnelle. Le premier argument
-positionnel est l'URL de l'image. Arguments nommés : `alt` (texte d'accessibilité),
-`caption` (légende visible sous l'image).
+positionnel est l'URL de l'image, qui peut être donnée par `src`. Arguments nommés :
+`alt` (texte d'accessibilité ; la légende s'il manque), `caption` (légende visible
+sous l'image). Sur un site où `[images]` est activé, la figure propose au navigateur
+les copies réduites de l'image, et `sizes` dit sur quelle largeur elle est montrée
+(défaut `(min-width: 56rem) 56rem, 100vw`).
 
 ```markdown
 \[= figure "/img/diagram.svg" alt="Build pipeline diagram" caption="The juicer build pipeline" /=]
@@ -320,7 +316,7 @@ Pour consultation rapide :
 | `badge`        | auto-fermant | `args[0]` = texte de libellé               | Pilule / étiquette |
 | `button`       | auto-fermant | `args[0]` = libellé, `href`, `primary`, `icon` | Lien stylé |
 | `buttons`      | paire        | un ou plusieurs enfants `button`           | Groupe de boutons |
-| `figure`       | auto-fermant | `args[0]` = src, `alt`, `caption`          | Image avec légende |
+| `figure`       | auto-fermant | `args[0]` ou `src`, `alt`, `caption`, `sizes` | Image avec légende |
 | `github`       | auto-fermant | `args[0]` = `owner/repo`                   | Carte de dépôt GitHub |
 | `youtube`      | auto-fermant | `args[0]` = ID de vidéo                    | Intégration respectueuse de la vie privée |
 
@@ -362,7 +358,7 @@ produisant `<aside>…</aside>` traverse correctement l'analyseur markdown parce
 l'analyseur voit du HTML brut dans l'entrée.
 
 Ce que cette phase **ne peut pas** faire, c'est atteindre `.page.pages`,
-`.page.subsections`, `.section.*`, ou tout champ de `.site.*` — ces enregistrements
+`.page.subsections`, ou tout champ de `.site.*` — ces enregistrements
 n'existent pas encore pendant la passe markdown. Tenter de rendre un gabarit de
 shortcode qui dit `{{ for p <- .page.pages }}` depuis `\[= … =]` produit
 silencieusement une liste vide.
@@ -392,7 +388,7 @@ d'un shortcode `\[~`, le gabarit voit :
 [= warning =]
 **Les shortcodes différés émettent du HTML, pas du markdown.** Ils s'exécutent sur
 le corps HTML déjà rendu. Si votre gabarit veut rendre une sortie markdown,
-passez-la explicitement par `\{\{ markdownify ... \}\}`.
+passez-la explicitement par `{{ markdownify … }}`.
 [= /warning =]
 
 [= note =]

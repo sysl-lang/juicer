@@ -115,7 +115,7 @@ juicer serve -s docs -F
 `--future` and `--drafts` are independent flags. A post with `draft: true` *and* a future `date` requires both flags to render.
 
 [= note =]
-The future-skip rule only applies to pages with a `date:` in their frontmatter. A page without one is never future-skipped, whatever its file's modification time is.
+The future-skip rule only applies to pages with a `date:` in their frontmatter. A page without one is never future-skipped, whatever its file's modification time is. Nor are the pages of the events section (`eventsSection`, `events` by default): their dates say when something happens.
 [= /note =]
 
 ## Summaries

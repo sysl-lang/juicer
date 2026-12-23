@@ -8,37 +8,4 @@
 {{ partial 'dark-mode-init' . }}
 
 <link rel="stylesheet" href="{{ relURL '/juicerportfolio.css' }}">
-
-<!-- Site-supplied stylesheets, loaded AFTER the bundled theme CSS so
-     they can override anything. Drop your file in static/site.css and
-     set `customCSS = ["site.css"]` in site.toml; the list takes any
-     number of paths in the order to load them. -->
-{{ if .site.customCSS }}{{ for css <- .site.customCSS }}<link rel="stylesheet" href="{{ relURL css }}">
-{{ end }}{{ end }}
-
-<!-- Per-site palette overrides emitted from site.toml [juicerportfolio].
-     Light tokens land on :root; the *Dark variants land on
-     [data-theme="dark"] so they cleanly override the theme's hardcoded
-     dark palette without leaking into light mode. -->
-{{ if .site.juicerportfolio }}
-<style>
-  :root {
-    {{ if .site.juicerportfolio.brand }}--brand: {{ .site.juicerportfolio.brand }};{{ end }}
-    {{ if .site.juicerportfolio.brandStrong }}--brand-strong: {{ .site.juicerportfolio.brandStrong }};{{ end }}
-    {{ if .site.juicerportfolio.brandSoft }}--brand-soft: {{ .site.juicerportfolio.brandSoft }};{{ end }}
-    {{ if .site.juicerportfolio.accent }}--accent: {{ .site.juicerportfolio.accent }};{{ end }}
-    {{ if .site.juicerportfolio.fontSans }}--font-sans: {{ .site.juicerportfolio.fontSans }};{{ end }}
-    {{ if .site.juicerportfolio.fontSerif }}--font-serif: {{ .site.juicerportfolio.fontSerif }};{{ end }}
-    {{ if .site.juicerportfolio.fontMono }}--font-mono: {{ .site.juicerportfolio.fontMono }};{{ end }}
-    {{ if .site.juicerportfolio.measure }}--measure: {{ .site.juicerportfolio.measure }};{{ end }}
-    {{ if .site.juicerportfolio.gutter }}--gutter: {{ .site.juicerportfolio.gutter }};{{ end }}
-    {{ if .site.juicerportfolio.radiusLg }}--radius-lg: {{ .site.juicerportfolio.radiusLg }};{{ end }}
-  }
-  [data-theme="dark"] {
-    {{ if .site.juicerportfolio.brandDark }}--brand: {{ .site.juicerportfolio.brandDark }};{{ end }}
-    {{ if .site.juicerportfolio.brandStrongDark }}--brand-strong: {{ .site.juicerportfolio.brandStrongDark }};{{ end }}
-    {{ if .site.juicerportfolio.brandSoftDark }}--brand-soft: {{ .site.juicerportfolio.brandSoftDark }};{{ end }}
-    {{ if .site.juicerportfolio.accentDark }}--accent: {{ .site.juicerportfolio.accentDark }};{{ end }}
-  }
-</style>
-{{ end }}
+{{ partial 'site-style' {site: .site, own: .site.juicerportfolio} }}

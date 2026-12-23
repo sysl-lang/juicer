@@ -7,7 +7,7 @@ weight: 30
 Un thème juicer est un répertoire sous `themes/<name>/` ayant la même forme qu'un site :
 
 [= filetree =]
-themes/juicerdocs/
+themes/my-theme/
 ├── layouts/
 │   └── _default/
 │       ├── baseof.html
@@ -53,6 +53,9 @@ Les répertoires de thèmes résident sous `themes/` parce que c'est la valeur p
 | `partials/`  | Fragments de gabarit réutilisables — appelés via `{{ partial 'name' . }}` |
 | `shortcodes/`| Gabarits appelables depuis le markdown — invoqués via `\[= name =]…\[= /name =]` |
 | `static/`    | Fichiers copiés tels quels dans l'arborescence de sortie |
+| `data/`      | Fichiers de données, que les gabarits lisent via `.site.data` |
+| `i18n/`      | Les mots du thème lui-même dans chaque langue — voir [Internationalisation](/fr/concepts/i18n/) |
+| `grammars/`  | Grammaires TextMate pour colorer davantage de langages |
 
 Les thèmes ne fournissent **pas** de contenu (aucun répertoire `content/` à l'intérieur d'un thème n'est jamais lu), ni n'obtiennent de « autres gabarits » de premier niveau rendus (les gabarits HTML hors de ces répertoires sont toujours relatifs au site de l'utilisateur).
 
@@ -89,31 +92,44 @@ Utilisez les layouts pour : le véritable squelette `<html>` et les règles stru
 
 ## Thèmes fournis
 
-Onze thèmes sont livrés dans le dépôt juicer, chacun ajusté pour une forme de
+Douze thèmes sont livrés dans le dépôt juicer, chacun ajusté pour une forme de
 site différente. Choisissez le plus proche et supplantez les fichiers individuels depuis vos propres
 `layouts/` ou `static/` :
 
 | Thème              | Où il réside                    | À quoi il sert |
 |--------------------|---------------------------------|----------------|
 | `juicerdocs`       | `themes/juicerdocs/`       | Sites de documentation — navigation latérale, rail « Sur cette page », shortcodes d'encadrés. Propulse ce site. |
-| `juicerblog`       | `themes/juicerblog/`       | Blogues — listes d'articles avec pagination, archives par mot-clé/catégorie/année, navigation de série, signatures d'auteur, coloration syntaxique côté serveur. |
+| `juicerblog`       | `themes/juicerblog/`       | Blogues — listes d'articles avec pagination, archives par mot-clé/auteur/date, navigation de série, signatures d'auteur, coloration syntaxique côté serveur. |
 | `juicerstudy`      | `themes/juicerstudy/`      | Prose longue — essais, notes d'étude, journaux de lecture, notes de cours. Colonne de lecture avec empattement, KaTeX optionnel, sans date par défaut. |
 | `juicerlanding`    | `themes/juicerlanding/`    | Pages d'atterrissage produit / SaaS — pile de sections d'une seule page (héros, fonctionnalités, tarifs, témoignages, FAQ) entièrement pilotée depuis `site.toml`. |
 | `juicerportfolio`  | `themes/juicerportfolio/`  | Portfolios de designers / studios — grille de projets axée image, héros par projet + barre latérale de métadonnées + galerie. |
-| `juicergallery`    | `themes/juicergallery/`    | Galeries photo — albums en mosaïque/grille, cartes photo prêtes pour la lightbox, légendes EXIF légères. |
+| `juicergallery`    | `themes/juicergallery/`    | Galeries photo — albums en mosaïque/grille, cartes photo qui ouvrent l'image entière, légendes. |
 | `juicercafe`       | `themes/juicercafe/`       | Cafés, petites entreprises, restaurants — widget d'horaires, sections de menu, albums photo, liste d'événements. |
 | `juicercook`       | `themes/juicercook/`       | Sites de recettes — JSON-LD Recipe, fiches recettes, disposition ingrédients/étapes, feuille de style adaptée à l'impression. |
 | `juicerchurch`     | `themes/juicerchurch/`     | Églises, ministères — archive de sermons, grille de calendrier d'événements récurrents, section ministères, albums photo. |
 | `juicerpodcast`    | `themes/juicerpodcast/`    | Balados — liste d'épisodes, lecteur par épisode + notes d'émission, liens d'abonnement RSS. |
 | `juicerwiki`       | `themes/juicerwiki/`       | Wikis personnels / jardins numériques — rétroliens, nuage de mots-clés, recherche de style wiki. |
+| `juicerapi`        | `themes/juicerapi/`        | Référence d'API générée — en-têtes de module, index de symboles, blocs de signature, tableaux de paramètres. Posé sur `juicerdocs` plutôt qu'autonome. |
 
-Ces onze héritent tous d'un douzième thème, caché : **`juicercommon`**, la
-base partagée qui contient les partials, shortcodes et scripts que chaque thème
-a en commun (le bloc `seo`, les scripts d'initialisation/bascule du mode sombre, et les
+Ces douze héritent tous d'un treizième thème, caché : **`juicercommon`**, la
+base partagée qui contient les partials, shortcodes et scripts que les thèmes
+ont en commun (le bloc `seo`, les scripts d'initialisation/bascule du mode sombre, et les
 shortcodes note/tip/warning/tabs/github/…). Vous ne sélectionnez jamais `juicercommon`
-directement — le `theme.toml` de chaque thème le liste sous `inherits`. Voir
-[L'héritage de thèmes](/fr/concepts/theme-inheritance/) pour le fonctionnement de cette
-résolution.
+directement — le `theme.toml` de chaque thème le liste sous `inherits`, ou liste un thème
+qui le fait. Voir [L'héritage de thèmes](/fr/concepts/theme-inheritance/) pour le
+fonctionnement de cette résolution.
+
+Les shortcodes fonctionnent dans les douze, et `juicerdocs`, `juicerstudy` et
+`juicerapi` ont les styles qui vont avec. Dans les autres, ils sont du HTML nu : donnez
+une apparence à leurs classes `.juicer-…` dans [une feuille de style à vous](/fr/reference/theming/).
+
+**`juicerapi` est le seul qui hérite sur deux niveaux**, et c'est un motif à copier
+plutôt qu'une curiosité. Son `theme.toml` nomme `juicerdocs`, qui nomme `juicercommon` :
+la chaîne a donc trois maillons — et juicerapi ne livre ni palette, ni polices, ni
+espacements à lui, seulement ce qu'il faut pour une forme de page. C'est ainsi qu'on
+ajoute une *section* à un site sans lui ajouter une seconde apparence : hériter du thème
+déjà utilisé et supplanter le peu qui diffère. Un thème qui réécrit l'habillage, au
+contraire, finit par donner deux parties d'un même site qui semblent sans rapport.
 
 Chaque thème a sa propre section sous [Thèmes](/fr/themes/) (liée depuis la
 barre latérale) avec un aperçu « ce qu'il y a dans la boîte » et une page de
@@ -121,6 +137,7 @@ configuration qui catalogue chaque jeton `[juicerXxx]`, chaque clé d'habillage 
 premier niveau et chaque convention de frontmatter par page.
 
 Un site de démonstration fonctionnel réside sous `docs/demos/` pour chaque thème fourni
+sauf `juicerdocs`, dont la démonstration est cette documentation, dans `docs/`
 — par exemple, `docs/demos/juicerblog/` reflète la matrice de fonctionnalités de
 `juicerblog`, et `docs/demos/juicerlanding/` exerce chaque bloc de section de
 `juicerlanding`. Le pipeline de déploiement construit chaque démo dans
@@ -135,10 +152,10 @@ juicer serve -s docs/demos/juicerportfolio
 ## Construire le vôtre
 
 Lire n'importe quel thème fourni de bout en bout est une visite rapide des
-conventions. `juicerdocs` est la démonstration la plus complète de chaque primitive
-de thème (layouts, partials, shortcodes, static) ; `juicerblog` est le
-plus petit thème qui touche aux fonctionnalités du moteur propres au blogue ;
-`juicerlanding` est la démonstration la plus nette d'une page pilotée par le frontmatter qui
+conventions. `juicerdocs` montre le plus de sortes de fichiers qu'un thème peut livrer
+(layouts, partials, mots dans `i18n/`, Sass, fichiers statiques), et ses shortcodes sont
+dans `juicercommon` ; `juicerblog` utilise les fonctionnalités du moteur propres au blogue ;
+`juicerlanding` est la démonstration la plus nette d'une page qui
 s'assemble elle-même à partir de blocs `site.toml`.
 
 [= github "sysl-lang/juicer" /=]

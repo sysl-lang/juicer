@@ -56,11 +56,12 @@ site  >  juicerdocs  >  juicercommon
 ```
 
 So a `partials/seo.html` in your site beats `juicerdocs`'s, which beats
-`juicercommon`'s. Drop your own `partials/note.html` into `juicerdocs/` and
+`juicercommon`'s. Drop your own `shortcodes/note.html` into `juicerdocs/` and
 it overrides the shared shortcode without touching `juicercommon`.
 
 Inheritance composes with the site-level theme **array**. Both are resolved
-into the same chain — the array first, then each entry's `inherits`:
+into the same chain — each entry of the array, followed at once by what it
+`inherits`:
 
 ```toml
 # site.toml
@@ -104,21 +105,20 @@ A theme that lists a non-existent theme in `inherits` fails the build with a
 clear message:
 
 ```
-theme 'juicerdocs' inherits unknown theme 'typo' — no directory at …
+themes/juicerdocs/theme.toml:1: theme 'juicerdocs' inherits 'typo', which is not installed: there is no directory themes/typo
 ```
 
 A **cycle** — `A` inherits `B` inherits `A` — also fails, with the path
 traced so you can see where it closes:
 
 ```
-theme cycle: themeA → themeB → themeA
+themes/themeB/theme.toml:1: theme cycle: themeA → themeB → themeA
 ```
 [= /warning =]
 
 A missing theme named at the **site level** (in `site.toml`'s `theme`) is
-treated leniently — it's simply skipped — matching juicer's long-standing
-behavior. Only `inherits` links are validated strictly, because a theme
-author controls its own dependencies.
+treated leniently — it's left out, with a warning. Only `inherits` links are
+validated strictly, because a theme author controls its own dependencies.
 
 ## No theme.toml?
 
@@ -126,7 +126,7 @@ A theme with no `theme.toml` inherits nothing — it's exactly equivalent to
 `inherits = []`.
 
 [= tip =]
-`theme.toml` currently understands a single key, `inherits`. It's the one
+`theme.toml` has a single key, `inherits`. It's the one
 place themes declare their dependencies, so a theme is self-describing — you
 can read its `theme.toml` and know the whole chain it expects.
 [= /tip =]

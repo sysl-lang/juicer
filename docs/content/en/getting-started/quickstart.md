@@ -25,7 +25,7 @@ That's the minimum. Juicer overlays this on top of the `standard` baseline confi
 
 ## 3. Write a layout
 
-Juicer needs at least a *file* layout (for individual pages) and a *folder* layout (for section indexes). They live under `layouts/_default/`:
+Juicer uses a *file* layout for individual pages and a *folder* layout for section indexes. They live under `layouts/_default/`:
 
 ```bash
 mkdir -p layouts/_default
@@ -43,12 +43,12 @@ mkdir -p layouts/_default
 </html>
 ```
 
-`layouts/_default/file.html`:
-```squiggly
-{{ partial 'folder' . }}
+`layouts/_default/file.html` can be the same, to begin with:
+```bash
+cp layouts/_default/folder.html layouts/_default/file.html
 ```
 
-(That second template just delegates to `folder.html` — for a one-page site, both layouts can render the same way.)
+(The page of this site is a section index, so it is rendered with `folder.html`. `file.html` is for the pages you add beside it, such as `content/about.md`.)
 
 ## 4. Write content
 
@@ -81,6 +81,6 @@ Open <http://localhost:8080>. You should see your page.
 - Juicer walked the `content/` tree, finding markdown files and parsing their YAML frontmatter.
 - For each content file it picked a template (`folder.html` for `_index.md`, `file.html` for everything else) and rendered it.
 - The output went to `public/` — `_index.md` became `public/index.html`.
-- A `sitemap.xml` and `search.json` were also emitted automatically.
+- A `sitemap.xml`, a `robots.txt`, a `search.json` and a feed, `feed.xml`, were also emitted automatically.
 
 Move on to [Concepts](/concepts/) to see what each of those pieces does.

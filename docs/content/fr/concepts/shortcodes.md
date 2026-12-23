@@ -14,9 +14,11 @@ optional body content
 
 Le contenu du corps est capturé brut et exposé au gabarit via `.content` ; les arguments positionnels deviennent `.args` (une liste) ; les arguments nommés deviennent `.<name>`.
 
+Un shortcode sans corps se ferme lui-même : `\[= kbd "Ctrl+K" /=]`. Une valeur est entre guillemets doubles ou simples, sur une seule ligne ; une barre oblique inverse devant un guillemet le garde dans la valeur. Les guillemets peuvent être omis quand la valeur n'a que des lettres, des chiffres, `_`, `-`, `:` et `/`, et ne commence pas par `/`. Donner deux fois le même argument nommé est une erreur.
+
 ## Ce que juicerdocs fournit
 
-Ce thème même offre un ensemble utile dès le départ. Quelques exemples :
+juicerdocs met en forme un ensemble utile que possède chaque thème fourni (les gabarits sont dans `juicercommon`). Quelques exemples :
 
 [= note =]
 **Les encadrés de note** comme celui-ci s'écrivent avec `\[= note =] ... \[= /note =]`. Nous avons les variantes `tip`, `warning` et `danger` pour différentes couleurs et icônes.
@@ -27,31 +29,28 @@ Ce thème même offre un ensemble utile dès le départ. Quelques exemples :
 [= /tip =]
 
 [= warning =]
-**Attention :** les shortcodes sont traités *avant* l'analyse du markdown, vous ne pouvez donc pas placer un shortcode dans un bloc de code indenté.
+**Attention :** les shortcodes sont lus *avant* l'analyse du markdown ; celui qui est écrit dans un bloc ou un fragment de code y est donc développé aussi. Pour montrer la syntaxe elle-même, mettez une barre oblique inverse devant le crochet : `\\[=` ou `\\[~`.
 [= /warning =]
 
 [= danger =]
-**À ne pas faire :** n'exposez jamais directement dans le HTML un shortcode qui prend une entrée utilisateur. Passez-la par `markdownify` ou échappez-la explicitement.
+**À ne pas faire :** n'exposez jamais directement dans le HTML un shortcode qui prend une entrée utilisateur. Passez-la par `htmlEscape` ; `markdownify` ne protège pas, car il laisse passer le HTML.
 [= /danger =]
 
 ## Onglets
 
-La paire `tabs` / `tab` donne du contenu à onglets. Utile pour montrer la même opération sur plusieurs plateformes :
+La paire `tabs` / `tab` donne du contenu à onglets. Utile pour montrer plusieurs façons de faire la même chose :
 
 [= tabs =]
-[= tab "JVM" =]
+[= tab "Homebrew" =]
 ```bash
-juicer build -s docs
+brew install sysl-lang/tap/juicer
 ```
 [= /tab =]
-[= tab "Native" =]
+[= tab "Depuis les sources" =]
 ```bash
-juicer build -s docs
-```
-[= /tab =]
-[= tab "Node" =]
-```bash
-node ./juicer-cli.js build -s docs
+git clone https://github.com/sysl-lang/juicer.git
+cd juicer
+sysl build .
 ```
 [= /tab =]
 [= /tabs =]
@@ -63,7 +62,7 @@ Utilisez `\[= steps =]` et écrivez des titres `## Nom de l'étape` à l'intéri
 [= steps =]
 ## Installer Juicer
 
-Clonez le dépôt et vérifiez avec `juicer --help`.
+Lancez `brew install sysl-lang/tap/juicer` et vérifiez avec `juicer --help`.
 
 ## Créer un répertoire de site
 
@@ -76,7 +75,7 @@ Lancez `juicer serve -s .` et ouvrez <http://localhost:8080>.
 
 ## Arborescences de fichiers
 
-`\[= filetree =]` n'est que de la police à chasse fixe + des guides d'indentation — collez à l'intérieur un listing en arborescence :
+`\[= filetree =]` n'est qu'une boîte à chasse fixe — collez à l'intérieur un listing en arborescence :
 
 [= filetree =]
 my-site/
@@ -157,7 +156,7 @@ Juicer exécute les shortcodes en **deux passes** :
 2. **Différée** — le délimiteur `\[~ name ~]`. S'exécute *après* que le
    pipeline a terminé, sur le corps HTML déjà rendu. Le gabarit du
    shortcode peut atteindre `.page.title`, `.page.pages`,
-   `.page.subsections`, `.section.*` et l'intégralité de `.site.*`.
+   `.page.subsections` et l'intégralité de `.site.*`.
    Compromis : le shortcode émet du HTML directement (l'analyseur markdown
    a déjà tourné), passez donc le markdown par `markdownify` explicitement
    si vous en avez besoin.

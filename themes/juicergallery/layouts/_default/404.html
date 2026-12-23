@@ -21,19 +21,7 @@
   </script>
 
   <link rel="stylesheet" href="{{ relURL '/juicergallery.css' }}">
-
-  {{ if .site.juicergallery }}
-  <style>
-    :root {
-      {{ if .site.juicergallery.brand }}--brand: {{ .site.juicergallery.brand }};{{ end }}
-      {{ if .site.juicergallery.accent }}--accent: {{ .site.juicergallery.accent }};{{ end }}
-    }
-    [data-theme="dark"] {
-      {{ if .site.juicergallery.brandDark }}--brand: {{ .site.juicergallery.brandDark }};{{ end }}
-      {{ if .site.juicergallery.accentDark }}--accent: {{ .site.juicergallery.accentDark }};{{ end }}
-    }
-  </style>
-  {{ end }}
+  {{ partial 'site-style' {site: .site, own: .site.juicergallery} }}
 </head>
 <body>
   <div class="juicergallery-page">
