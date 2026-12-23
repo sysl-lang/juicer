@@ -1,6 +1,6 @@
 # Demo site for the juicergallery theme — three galleries built out of
-# synthetic gradient placeholders. Showcases the new image-variants
-# pipeline that produces webp + downscaled JPG variants for every photo.
+# synthetic gradient placeholders. Showcases the image-variants
+# pipeline, which produces webp + downscaled JPG variants for every photo.
 #
 # Local preview:
 #   juicer serve -s docs/demos/juicergallery
@@ -16,12 +16,6 @@ theme    = "juicergallery"
 
 htmlDir = ""
 sortBy  = "date"
-
-# Person JSON-LD on the homepage.
-[person]
-name     = "Hella Carlsen"
-jobTitle = "Photographer"
-email    = "hella@hellastudio.example"
 
 # Image variants — the showpiece feature. The build makes
 # smaller copies of every photo, in WebP and in its own format.

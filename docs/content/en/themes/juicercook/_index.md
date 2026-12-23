@@ -4,7 +4,7 @@ summary: Recipe-site theme. Each recipe is a structured frontmatter block that r
 weight: 95
 ---
 
-`juicercook` turns a markdown file with structured frontmatter into a publication-quality recipe page: ingredients column, numbered instructions, hero image with responsive `<picture>` markup, optional process photos, and a `schema.org/Recipe` JSON-LD block for Google's recipe-rich-results pipeline. A print stylesheet strips chrome so any recipe prints cleanly to a single sheet.
+`juicercook` turns a markdown file with structured frontmatter into a publication-quality recipe page: ingredients column, numbered instructions, hero image with responsive `<picture>` markup, optional process photos, and a `schema.org/Recipe` JSON-LD block for Google's recipe-rich-results pipeline. A print stylesheet leaves out all but the recipe, for paper in the kitchen.
 
 It lives at `themes/juicercook/` in the juicer repo:
 
@@ -17,14 +17,14 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerc
 
 ## What's in the box
 
-A recipe is a single markdown file with structured frontmatter. The frontmatter is what drives both the rendered card AND the embedded JSON-LD, so a single edit propagates everywhere. The home page is a card grid of recipes (newest first); per-section landings (`/breads/`, `/desserts/`) work too.
+A recipe is a single markdown file with structured frontmatter. The frontmatter is what drives both the rendered card AND the embedded JSON-LD, so a single edit propagates everywhere. The home page, a root `_index.md` with `layout: home`, is a card grid of every recipe with a `date:`, newest first; per-section landings (`/breads/`, `/desserts/`) work too.
 
 - **Hero image per recipe** — `image:` in frontmatter renders as a wide hero figure above the recipe card. Delivered through `imageVariants` when `[images]` is enabled, so the browser pulls the smallest variant that fits the viewport.
-- **Optional process photos** — `photos:` in frontmatter (list of strings or `{src, alt, caption}` maps) renders below the recipe card as a "In the kitchen" grid. Useful for shaping shots, doneness reference photos, crumb cross-sections.
+- **Optional process photos** — `photos:` in frontmatter (list of strings or `{src, alt, caption}` maps) renders below the recipe card as an "In the kitchen" grid. Useful for shaping shots, doneness reference photos, crumb cross-sections.
 - **Two-column recipe card** — ingredients (left, ~40 %) and numbered instructions (right, ~60 %). Each step has a circled step-number. Stacks on mobile.
-- **schema.org Recipe JSON-LD** auto-emitted from the same frontmatter — `recipeIngredient`, `recipeInstructions` (HowToStep), `prepTime`, `cookTime`, `recipeYield`, `recipeCategory`, `recipeCuisine`.
-- **Print-friendly stylesheet** — a `print` media query strips topbar, footer, theme toggle, tags, and the step-photos grid so a printout fits one page.
-- **Light + dark mode** — warm butter / terracotta vs deep umber / cream. Pre-paint apply script in `<head>`.
+- **schema.org Recipe JSON-LD** auto-emitted from the same frontmatter, on every page with `ingredients:` — `recipeIngredient`, `recipeInstructions` (HowToStep), `prepTime`, `cookTime`, `recipeYield`, `recipeCategory`, `recipeCuisine`.
+- **Print-friendly stylesheet** — a `print` media query strips topbar, footer, theme toggle, tags, and the step-photos grid, and limits the height of the hero image.
+- **Light + dark mode** — warm butter / terracotta vs deep umber / cream. It follows the reader's system until the reader uses the switch in the topbar. Pre-paint apply script in `<head>`.
 - **Category chips** above the home grid driven by `[[juicercook.categories]]` in `site.toml`.
 
 ## Frontmatter shape
@@ -34,7 +34,7 @@ A recipe is a single markdown file with structured frontmatter. The frontmatter 
 title: Sourdough loaf
 date: 2024-03-12
 servings: 1 loaf
-prepTime: PT30M           # ISO 8601 duration — 30 min
+prepTime: PT30M           # ISO 8601 duration — 30 min; shown as written
 cookTime: PT45M
 totalTime: PT18H          # optional
 image: /img/sourdough.jpg

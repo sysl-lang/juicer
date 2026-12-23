@@ -7,7 +7,7 @@ weight: 10
 juicercook reads its configuration from three places:
 
 - A small set of **top-level site keys** (the same ones every juicer theme uses).
-- A namespaced **`[juicercook]` table** for palette overrides and the home-page category strip.
+- A namespaced **`[juicercook]` table** for palette and font overrides, a logo, and the home-page category strip.
 - **Per-recipe frontmatter** — structured fields that drive both the rendered card and the Recipe JSON-LD.
 
 ## Quick example
@@ -71,20 +71,33 @@ tags: [bread, sourdough]
 Optional body content goes here.
 ```
 
+And a root index that opts into the home page's card grid (`content/_index.md`):
+
+```markdown
+---
+title: Elder & Ash
+layout: home
+---
+
+Optional intro shown above the category chips.
+```
+
 ## Top-level keys
 
 | Key                | Type        | Default | Notes |
 |--------------------|-------------|---------|-------|
 | `title`            | `String`    | `"Untitled"` | Brand text in topbar + footer; `<title>` element. |
-| `tagline`          | `String`    | unset   | Italic subtitle in the topbar. |
-| `description`      | `String`    | unset   | Default `<meta name="description">`. |
-| `author`           | `String`    | `"Unnamed"` | Footer + JSON-LD author. |
+| `tagline`          | `String`    | unset   | Italic subtitle in the topbar and on the home page; appended to `<title>` when the page title equals the site title. |
+| `description`      | `String`    | unset   | `<meta name="description">` of a page without a summary, and the site's description in the JSON-LD. |
+| `author`           | `String`    | `"Unnamed"` | Footer copyright, and author of the Atom feed. The author in a recipe's JSON-LD is the page's own `author`. |
 | `baseURL`          | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`            | `String`    | required | Set to `"juicercook"`. |
 | `favicon`          | `String`    | unset   | Path to a favicon. |
 | `hideJuicerCredit` | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" line. |
-| `topnav`           | `[[topnav]]` | unset  | Topbar nav entries. |
-| `links`            | `[[links]]` | unset   | Footer link entries. |
+| `topnav`           | `[[topnav]]` | unset  | Topbar nav entries, `{label, url}`. |
+| `links`            | `[[links]]` | unset   | Footer link entries, `{label, url}`. |
+| `sortBy`           | `String`    | `"weight"` | Order of the recipes on a section's page. Set it to `"date"` for the newest first. The home page and the tag pages are by date whatever it says. |
+| `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS, except on the tag pages and the 404 page. |
 | `[images]`         | `Table`     | unset   | Image-variants pipeline. Strongly recommended — the hero and recipe-card images use it. |
 
 ## Per-recipe frontmatter
@@ -92,17 +105,18 @@ Optional body content goes here.
 | Key            | Type     | What |
 |----------------|----------|------|
 | `title`        | `String` | Required. |
-| `date`         | `String` | Home-page recency ordering. Also `datePublished` in JSON-LD. |
+| `date`         | `String` | Needed for the recipe to be on the home page, which is ordered by it. Also `datePublished` in JSON-LD. |
+| `author`       | `String` | The `id` of an [`[[authors]]`](/reference/frontmatter/#authors) entry in `site.toml`. The author in the JSON-LD and `<meta name="author">`; not shown on the page. |
 | `servings`     | `String` | "1 loaf", "4–6", etc. Maps to `recipeYield`. |
-| `prepTime`     | `String` | **ISO 8601 duration** — `PT30M`, `PT2H`, `P1D`. |
+| `prepTime`     | `String` | **ISO 8601 duration** — `PT30M`, `PT2H`, `P1D`. Shown as you write it. |
 | `cookTime`     | `String` | ISO 8601 duration. |
-| `totalTime`    | `String` | ISO 8601 duration. Optional. |
+| `totalTime`    | `String` | ISO 8601 duration. Optional. The recipe's card shows it in place of `cookTime`. |
 | `image`        | `String` | Hero photo path. |
 | `imageAlt`     | `String` | Alt text. Falls back to the title. |
-| `summary`      | `String` | Card summary, `<meta name="description">`, JSON-LD description. |
+| `summary`      | `String` | Card summary, line under the title, `<meta name="description">`, JSON-LD description. Without it, it is taken from the start of the page's text, which then shows twice on the page. |
 | `category`     | `String` | `recipeCategory` — `Dessert`, `Main`, `Side`, etc. |
 | `cuisine`      | `String` | `recipeCuisine` — `Italian`, `Indian`, etc. |
-| `ingredients`  | `List`   | One string per ingredient line. |
+| `ingredients`  | `List`   | One string per ingredient line. The Recipe JSON-LD is written only for a page that has it. |
 | `instructions` | `List`   | One string per numbered step. |
 | `photos`       | `List`   | Optional process photos. Each entry is a string (path) or `{src, alt, caption}` map. Renders below the recipe card. |
 | `tags`         | `List`   | Drives `/tags/<slug>/` archives. |
@@ -114,6 +128,8 @@ Optional body content goes here.
 brand        = "#7a2e10"   # terracotta
 brandStrong  = "#4a1908"
 accent       = "#c0571d"   # paprika
+brandDark    = "#ffb085"
+accentDark   = "#f5915a"
 fontSans     = "'Inter', system-ui, sans-serif"
 fontSerif    = "'Playfair Display', Georgia, serif"
 
@@ -126,3 +142,19 @@ url   = "/"
 label = "Breads"
 url   = "/breads/"
 ```
+
+| Key           | Default                  | What |
+|---------------|--------------------------|------|
+| `brand`       | `#7a2e10`                | Headings and the site's name. |
+| `brandStrong` | `#4a1908`; dark `#ffd2b0` | Links under the pointer. |
+| `brandSoft`   | `#f4d9c4`; dark `rgba(255, 176, 133, 0.16)` | Sets `--brand-soft`. No rule of the theme uses it; it is there for a stylesheet of your own. |
+| `accent`      | `#c0571d`                | Links, step numbers, borders under the pointer. |
+| `brandDark`   | `#ffb085`                | `brand` in dark mode. |
+| `accentDark`  | `#f5915a`                | `accent` in dark mode. |
+| `fontSans`    | system sans-serif stack  | Body and interface. |
+| `fontSerif`   | `'Playfair Display', 'Iowan Old Style', Georgia, serif` | Headings, the site's name, summaries. |
+| `fontMono`    | system monospace stack   | Servings and times, step numbers, tags. |
+| `logo`        | unset                    | Path of a picture shown before the site's name in the topbar. |
+| `categories`  | unset                    | `{label, url}` entries, the chips above the home page's recipes. |
+
+The table's colours are written after the theme's stylesheet, so a colour you set holds in dark mode too. If you set `brand` or `accent`, set its dark key as well. `brandStrong` and `brandSoft` have no dark key: choose a value that suits both modes.
