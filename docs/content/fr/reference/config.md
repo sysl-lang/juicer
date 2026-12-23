@@ -236,7 +236,7 @@ comme `.site.comments.*` et émettent le bon HTML d'intégration.
 ```toml
 [comments]
 provider = "giscus"
-repo     = "edadma/juicer"
+repo     = "sysl-lang/juicer"
 repoId   = "R_kgDOXXXXXX"
 category = "Announcements"
 categoryId = "DIC_kwDOXXXXXX"

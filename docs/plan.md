@@ -543,7 +543,7 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | TP6 | The calendar of `juicerchurch` says `December` | The released Scala binary says `M12`, as it has no names of months | – |
 
 <!-- themes-books -->
-| TB1 | `juicerstudy` shows GitHub's alerts as plain text under their title, without a style of their own, unlike the other themes | The Scala juicer's version has no style for them either, and the pages come out the same to the pixel | The look of its `note` and `tip` shortcodes, which would change the pages of every site that has alerts |
+| TB1 | `juicerstudy` styles GitHub's alerts as TS5 does, and its `figure` keeps a picture's shape | The Scala version shows alerts as plain paragraphs and stretches a picture whose size is written on it | – |
 | TB2 | The searches of `juicerstudy` and `juicerwiki` show the pages of the reader's language and those in none, and the name of the site leads to the home page of that language | As in `juicerdocs` (T9) | – |
 | TB3 | `juicerwiki` styles GitHub's alerts as TS5 does. The Scala version shows them as plain paragraphs | A reader could not tell a warning from the text | – |
 | TB4 | The addresses that `juicerstudy` and `juicerwiki` give to search engines are whole ones (TS4) | – | – |

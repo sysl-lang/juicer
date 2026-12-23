@@ -90,15 +90,22 @@ book_styles()
         assert(css.contains(rule), s"$theme: $rule")
 end book_styles
 
-@test("each of GitHub's alerts has a style in juicerwiki")
-wiki_alert_styles()
-    val css = read_text(repository("themes/juicerwiki/static/juicerwiki.css")).expect("the theme's style sheet")
+@test("each of GitHub's alerts has a style in juicerstudy and juicerwiki")
+book_alert_styles()
+    for theme in ["juicerstudy", "juicerwiki"]
+        val css = read_text(repository(s"themes/$theme/static/$theme.css")).expect("the theme's style sheet")
 
-    // A note has the colour that the others replace.
-    for kind in ["", "-tip", "-important", "-warning", "-caution"]
-        assert(css.contains(s"\n.markdown-alert$kind "), kind)
-        assert(css.contains(s"\n[data-theme=\"dark\"] .markdown-alert$kind "), kind)
-end wiki_alert_styles
+        // A note has the colour that the others replace.
+        for kind in ["", "-tip", "-important", "-warning", "-caution"]
+            assert(css.contains(s"\n.markdown-alert$kind "), s"$theme $kind")
+            assert(css.contains(s"\n[data-theme=\"dark\"] .markdown-alert$kind "), s"$theme $kind")
+end book_alert_styles
+
+@test("a figure in juicerstudy keeps the shape of its picture")
+study_figure_shape()
+    val css = read_text(repository("themes/juicerstudy/static/juicerstudy.css")).expect("the theme's style sheet")
+
+    assert(css.contains(".juicer-figure img {\n  width: 100%;\n  height: auto;\n"))
 
 @test("the addresses that juicerstudy and juicerwiki give to search engines are whole ones")
 book_addresses()
