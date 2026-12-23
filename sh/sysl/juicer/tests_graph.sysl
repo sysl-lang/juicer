@@ -573,6 +573,15 @@ markdownify_links()
     for part in ["\"/d/a/\"", "\"/d/b/\"", "\"#c\"", "\"https://e.com/\"", "\"mailto:x@e.com\""] do has(html, part)
 end markdownify_links
 
+@test("a link in a template's Markdown inside a line is from the top of the site too")
+inlinify_links()
+    val f = site_of("{{ inlinify '[a](/a/) [c](#c) ![d](/d.png)' }}", "x", "baseURL = \"http://x/d\"\n")
+
+    defer f.remove()
+
+    built(f)
+    assert_eq(f.out("index.html"), "<a href=\"/d/a/\">a</a> <a href=\"#c\">c</a> <img src=\"/d/d.png\" alt=\"d\" />")
+
 // ---- Links that lead nowhere
 
 // What a build warns of, the file named from the site's directory, one to a line.

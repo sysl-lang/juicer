@@ -32,7 +32,7 @@
   "@type": "Recipe",
   "name": "{{ jsonStr .page.title }}",
   "url": "{{ jsonStr .page.permalink }}"{{ if .page.summary }},
-  "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.image }},
+  "description": "{{ jsonStr (plainify .page.summary) }}"{{ end }}{{ if .page.image }},
   "image": "{{ jsonStr (absURL .page.image) }}"{{ end }}{{ if .page.dateISO }},
   "datePublished": "{{ jsonStr .page.dateISO }}"{{ end }}{{ if .page.author }}{{ if .page.author.name }},
   "author": { "@type": "Person", "name": "{{ jsonStr .page.author.name }}" }{{ end }}{{ end }}{{ if .page.prepTime }},

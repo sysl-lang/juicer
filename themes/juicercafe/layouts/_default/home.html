@@ -48,7 +48,7 @@
       <li class="juicercafe-home-menu-card">
         <a href="{{ s.url }}">
           <h3 class="juicercafe-home-menu-title">{{ s.title }}</h3>
-          {{ if s.summary }}<p class="juicercafe-home-menu-summary">{{ s.summary }}</p>{{ end }}
+          {{ if s.summary }}<p class="juicercafe-home-menu-summary">{{ unlink (inlinify s.summary) }}</p>{{ end }}
           <p class="juicercafe-home-menu-link">Browse →</p>
         </a>
       </li>

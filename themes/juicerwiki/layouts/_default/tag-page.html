@@ -57,7 +57,7 @@
               <a href="{{ p.url }}">{{ if p.title }}{{ p.title }}{{ else }}Untitled{{ end }}</a>
             </h3>
             {{ if p.dateLong }}<p class="juicerwiki-notelist-meta"><time datetime="{{ p.dateISO }}">{{ p.dateLong }}</time></p>{{ end }}
-            {{ if p.summary }}<p class="juicerwiki-notelist-summary">{{ p.summary }}</p>{{ end }}
+            {{ if p.summary }}<p class="juicerwiki-notelist-summary">{{ inlinify p.summary }}</p>{{ end }}
           </li>
           {{ end }}
         </ol>

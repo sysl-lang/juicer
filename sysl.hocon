@@ -31,7 +31,7 @@ requires {
 //
 // `httpd` serves a site to its author, on `kairos`'s event loop, and `libuv` watches its files.
 dependencies {
-  highlighter { git = "github.com/sysl-lang/highlighter", version = "0.4.1" }
+  highlighter { git = "github.com/sysl-lang/highlighter", version = "0.4.2" }
   httpd       { git = "github.com/sysl-lang/httpd",       version = "0.2.0" }
   json        { git = "github.com/sysl-lang/json",        version = "0.5.0" }
   kairos      { git = "github.com/sysl-lang/kairos",      version = "0.1.21", features = [uv] }

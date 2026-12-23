@@ -49,7 +49,7 @@ sum_of() {
 macos=$(sum_of macos-arm64)
 linux=$(sum_of linux-arm64)
 
-sed -e "s|REPLACE_VERSION|$version|" -e "s|REPLACE_URL|$url|" \
+sed -e "s|REPLACE_VERSION|$version|g" -e "s|REPLACE_URL|$url|" \
     -e "s|REPLACE_MACOS_ARM64|$macos|" -e "s|REPLACE_LINUX_ARM64|$linux|" \
     "$(dirname "$0")/homebrew/juicer.rb" > "$work/juicer.rb"
 

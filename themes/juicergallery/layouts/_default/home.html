@@ -47,7 +47,7 @@
       <figcaption class="juicergallery-cover-meta">
         <h2 class="juicergallery-cover-title">{{ g.title }}</h2>
         {{ if g.dateLong }}<p class="juicergallery-cover-date"><time datetime="{{ g.dateISO }}">{{ g.dateLong }}</time></p>{{ end }}
-        {{ if g.summary }}<p class="juicergallery-cover-summary">{{ g.summary }}</p>{{ end }}
+        {{ if g.summary }}<p class="juicergallery-cover-summary">{{ unlink (inlinify g.summary) }}</p>{{ end }}
       </figcaption>
     </a>
     {{ end }}

@@ -48,7 +48,7 @@
         <h3 class="juicerchurch-latest-sermon-title"><a href="{{ s.url }}">{{ s.title }}</a></h3>
         {{ if s.scripture }}<p class="juicerchurch-latest-sermon-scripture">{{ s.scripture }}</p>{{ end }}
         {{ if s.author }}<p class="juicerchurch-latest-sermon-speaker">{{ s.author.name }}{{ if s.author.role }} · {{ s.author.role }}{{ end }}</p>{{ end }}
-        {{ if s.summary }}<p class="juicerchurch-latest-sermon-summary">{{ s.summary }}</p>{{ end }}
+        {{ if s.summary }}<p class="juicerchurch-latest-sermon-summary">{{ inlinify s.summary }}</p>{{ end }}
       </div>
       {{ if s.audioURL }}
       <audio class="juicerchurch-latest-sermon-audio" controls preload="none" src="{{ relURL s.audioURL }}"></audio>

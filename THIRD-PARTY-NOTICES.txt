@@ -10,7 +10,7 @@ A site that juicer builds holds none of this but the icons of the theme it uses,
 The program is built from these packages, which are under the ISC licence of juicer itself, by the same
 author. What they hold of others' work is in part 1.
 
-  sysl-lang/highlighter    0.4.1
+  sysl-lang/highlighter    0.4.2
   sysl-lang/httpd          0.2.0
   sysl-lang/json           0.5.0
   sysl-lang/kairos         0.1.21
@@ -324,9 +324,11 @@ Grammars
     the notices of the package highlighter, as they are in it
 ================================================================================
 
+bash
     MIT, Copyright (c) 2019 Jeff Hykin
     from https://github.com/jeff-hykin/better-shell-syntax
     commit 35020b0bd79a90d3b262b4c13a8bb0b33adc1f45
+    changed here: includes of rules the grammar lacks, as README.md lists
 ================================================================================
 
 MIT License
@@ -357,6 +359,7 @@ c
     MIT, Copyright (c) 2019 Jeff Hykin
     from https://github.com/jeff-hykin/better-c-syntax
     commit 34712a6106a4ffb0a04d2fa836fd28ff6c5849a4
+    changed here: includes of rules the grammar lacks, as README.md lists
 ================================================================================
 
 MIT License
@@ -387,6 +390,7 @@ cpp
     MIT, Copyright (c) 2019 Jeff Hykin
     from https://github.com/jeff-hykin/better-cpp-syntax
     commit f1d127a8af2b184db570345f0bb179503c47fdf6
+    changed here: includes of rules the grammar lacks, as README.md lists
 ================================================================================
 
 MIT License
@@ -758,6 +762,7 @@ graphql
     MIT, Copyright (c) GraphQL Contributors
     from https://github.com/graphql/graphiql
     its default branch
+    changed here: includes of rules the grammar lacks, as README.md lists
 ================================================================================
 
 MIT License
@@ -864,6 +869,7 @@ kotlin
     MIT, Copyright (c) 2016 George Fraser, 2018 fwcd
     from https://github.com/fwcd/vscode-kotlin
     its default branch
+    changed here: includes of rules the grammar lacks, as README.md lists
 ================================================================================
 
 The MIT License (MIT)
@@ -883,6 +889,7 @@ less
     MIT, Copyright (c) 2017 John Kreitlow
     from https://github.com/radium-v/Better-Less
     commit 63c0cba9792e49e255cce0f6dd03250fb30591e6
+    changed here: includes of rules the grammar lacks, as README.md lists
 ================================================================================
 
 MIT License
@@ -1227,6 +1234,7 @@ swift
     MIT, Copyright 2023 Jacob Bandes-Storch
     from https://github.com/jtbandes/swift-tmlanguage
     commit 3fca2fa10f7dc962d19ee617b17844d6eecfa2cb
+    changed here: includes of rules the grammar lacks, as README.md lists
 ================================================================================
 
 Copyright 2023 Jacob Bandes-Storch

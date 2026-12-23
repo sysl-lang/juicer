@@ -6,7 +6,7 @@
      // is the sidebar's job. }}
   <article class="juicerstudy-landing">
     <h1>{{ .page.title }}</h1>
-    {{ if .page.summary }}<p class="juicerstudy-lead">{{ .page.summary }}</p>{{ end }}
+    {{ if .page.summary }}<p class="juicerstudy-lead">{{ inlinify .page.summary }}</p>{{ end }}
     {{ .content }}
   </article>
 
@@ -17,7 +17,7 @@
         {{ for s <- .section.subsections }}
           <a href="{{ s.url }}" class="juicerstudy-card">
             <div class="juicerstudy-card-title">{{ s.title }}</div>
-            {{ if s.summary }}<div class="juicerstudy-card-summary">{{ s.summary }}</div>{{ end }}
+            {{ if s.summary }}<div class="juicerstudy-card-summary">{{ unlink (inlinify s.summary) }}</div>{{ end }}
           </a>
         {{ end }}
       </div>
@@ -31,7 +31,7 @@
         {{ for p <- .section.pages }}
           <li>
             <a href="{{ p.url }}">{{ p.title }}</a>
-            {{ if p.summary }}<span class="juicerstudy-page-list-summary">— {{ p.summary }}</span>{{ end }}
+            {{ if p.summary }}<span class="juicerstudy-page-list-summary">— {{ inlinify p.summary }}</span>{{ end }}
           </li>
         {{ end }}
       </ul>
@@ -62,7 +62,7 @@
       {{ end }}
     </h1>
     {{ if .page.summary }}
-      <p class="juicerstudy-hero-summary">{{ .page.summary }}</p>
+      <p class="juicerstudy-hero-summary">{{ inlinify .page.summary }}</p>
     {{ end }}
 
     {{ // Hero call-to-action row.
@@ -126,7 +126,7 @@
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.75"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/></svg>
             </span>
             <div class="juicerstudy-card-title">{{ s.title }}</div>
-            {{ if s.summary }}<div class="juicerstudy-card-summary">{{ s.summary }}</div>{{ end }}
+            {{ if s.summary }}<div class="juicerstudy-card-summary">{{ unlink (inlinify s.summary) }}</div>{{ end }}
           </a>
         {{ end }}
       </div>

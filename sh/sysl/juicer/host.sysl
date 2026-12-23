@@ -168,11 +168,13 @@ struct PageLayout
     own: Option[squiggly.Template]
     base: Option[squiggly.Template]
 
-/** What renders the templates of `site`. `markdown` is what `markdownify` calls. `destination` is where
+/** What renders the templates of `site`. `markdown` is what `markdownify` calls, and `inline`
+ * what `inlinify` does. `destination` is where
  * the site is being built, which is where the copies made of images are kept, and `asset` answers from
  * `assets`.
  */
-host_for(site: Site, markdown: Markdown, destination: string, assets: BuiltAssets) -> Result[Host, BuildError]
+host_for(site: Site, markdown: Markdown, inline: Markdown, destination: string,
+         assets: BuiltAssets) -> Result[Host, BuildError]
     val strings = string_tables(site)?
     val images = images_for(site, destination, assets)?
     val parsed: Map[string, squiggly.Template] = map()
@@ -196,7 +198,7 @@ host_for(site: Site, markdown: Markdown, destination: string, assets: BuiltAsset
                 unread.push(why)
                 Some(Err(unreadable(t.path))))
 
-    define_functions(e, site.config, strings, speaking, markdown)
+    define_functions(e, site.config, strings, speaking, markdown, inline)
     define_asset(e, assets.urls)
     define_images(e, images, beside, unread)
     Ok(Host(site, strings, images, e, parsed, unread, speaking, beside))
@@ -275,7 +277,7 @@ end add_strings
 // ## Functions
 
 private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.Value, speaking: Buf[string],
-                         markdown: Markdown)
+                         markdown: Markdown, inline: Markdown)
     val at = address(config.base_url)
     val default = config.default_language
 
@@ -297,6 +299,9 @@ private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.V
         Ok(squiggly.Str(at.url_of(in_language(config, language, url)))))
 
     e.define("markdownify", 1, 1, (_, a) -> Ok(squiggly.Str(in_one_piece(markdown(text_arg(a[0])?).trim()))))
+    e.define("inlinify", 1, 1, (_, a) -> Ok(squiggly.Str(inline(text_arg(a[0])?))))
+    e.define("plainify", 1, 1, (_, a) -> Ok(squiggly.Str(summary_text(text_arg(a[0])?))))
+    e.define("unlink", 1, 1, (_, a) -> Ok(squiggly.Str(unlinked(text_arg(a[0])?))))
 
     e.define("emojify", 1, 1, (_, a) -> Ok(squiggly.Str(emojified(text_arg(a[0])?))))
 
@@ -451,7 +456,7 @@ private og_tags(at: Address, page: squiggly.Value, site: squiggly.Value) -> stri
     val title = first_text(page, ["ogTitle", "title"])
     val own_words = first_text(page, ["ogDescription", "description"])
 
-    // A summary is HTML, and what goes in an attribute is its words.
+    // A summary has markup, and what goes in an attribute is its words.
     val description = if own_words != "" then own_words else summary_text(first_text(page, ["summary"]))
     val own_image = first_text(page, ["ogImage", "image"])
     val image = if own_image != "" then own_image else first_text(site, ["ogImage", "image"])

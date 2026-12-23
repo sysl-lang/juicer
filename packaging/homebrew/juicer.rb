@@ -1,12 +1,18 @@
 class Juicer < Formula
   desc "Static site generator with Markdown content, templates and themes"
   homepage "https://juicer.build/"
+  url "REPLACE_URL/juicer-REPLACE_VERSION-#{on_system_conditional(macos: "macos", linux: "linux")}-arm64.tar.gz"
   version "REPLACE_VERSION"
+  sha256 on_system_conditional(
+    macos: "REPLACE_MACOS_ARM64",
+    linux: "REPLACE_LINUX_ARM64",
+  )
   license "ISC"
 
   # The libraries the program is linked with. The programs it runs, `git` for `theme add` and `sass` and
   # `esbuild` for a site with [assets], are the reader's own, and a site that has no use for them builds
   # without them.
+  depends_on arch: :arm64
   depends_on "libavif"
   depends_on "libuv"
   depends_on "libyaml"
@@ -14,19 +20,8 @@ class Juicer < Formula
   depends_on "oniguruma"
   depends_on "webp"
 
-  on_macos do
-    url "REPLACE_URL/juicer-#{version}-macos-arm64.tar.gz"
-    sha256 "REPLACE_MACOS_ARM64"
-
-    depends_on arch: :arm64
-  end
-
   on_linux do
-    url "REPLACE_URL/juicer-#{version}-linux-arm64.tar.gz"
-    sha256 "REPLACE_LINUX_ARM64"
-
     depends_on "patchelf" => :build
-    depends_on arch: :arm64
   end
 
   def install

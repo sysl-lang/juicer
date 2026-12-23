@@ -59,7 +59,7 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
 
     warnings.extend(assets.warnings)
 
-    val host = host_for(site, site_markdown(config, markup), destination, assets)?
+    val host = host_for(site, site_markdown(config, markup), site_inline(config), destination, assets)?
 
     defer warnings.extend(host.images.warnings.view())
 
@@ -144,16 +144,27 @@ private add_copies(out: Outputs, images: Images) -> Result[unit, BuildError]
  * top of the site.
  */
 private site_markdown(config: Config, markup: Markup) -> Markdown
-    val at = address(config.base_url)
+    val href = site_href(config)
 
     text ->
         val doc = markup.parse(text, markup.shift)
 
-        rewrite_links(doc, link ->
-            if link.written == "" || link.written.starts_with("#") || link.written.starts_with("?") then link.written
-            else at.path_to(link.written))
+        rewrite_links(doc, link -> href(link.written))
         markup.html(doc)
 end site_markdown
+
+/** The same for Markdown that goes inside a line. */
+private site_inline(config: Config) -> Markdown
+    val href = site_href(config)
+
+    text -> inline_html(text, href)
+
+private site_href(config: Config) -> &Fn(string) -> string
+    val at = address(config.base_url)
+
+    written ->
+        if written == "" || written.starts_with("#") || written.starts_with("?") then written
+        else at.path_to(written)
 
 // ## Parsing
 
@@ -627,7 +638,7 @@ private finish_page(markup: Markup, p: Described, site: squiggly.Value) -> Resul
     // As HTML, since that is what a shortcode writes among the words.
     val all = html_text(text.finish_part(escape_html(words), p.full, site)?)
 
-    Ok(Finished(html, Summary(summary, html_text(summary)), finish_contents(text, p.contents, p.full, site)?, all))
+    Ok(Finished(html, Summary(summary, summary_text(summary)), finish_contents(text, p.contents, p.full, site)?, all))
 end finish_page
 
 private finish_contents(text: Expanded, entries: []const ContentsEntry, page: squiggly.Value,

@@ -1,6 +1,7 @@
 module sh.sysl.juicer
 @tests
 
+import sysl.buf.{Buf, buf}
 import sysl.fs.read_text
 import sysl.path.join
 import sysl.text.Search
@@ -233,6 +234,85 @@ landing_code()
     has(html, "<code>if (a &lt; b) &quot;c&quot;</code>")
     lacks(html, "a.js\">")
 end landing_code
+
+// ## Summaries
+
+/** The files under `dir` with this ending. */
+private files_in(dir: string, ending: string) -> Buf[string]
+    val out: Buf[string] = buf()
+
+    for name in sysl.fs.entries(dir).expect(dir)
+        val file = join(dir, name)
+
+        if sysl.fs.is_dir(file) then out.extend(files_in(file, ending).view())
+        elif name.ends_with(ending) then out.push(file)
+
+    out
+
+@test("every template that writes a summary writes it as Markdown, and without links where it is in a link")
+summaries_in_templates()
+    var n = 0
+
+    for file in files_in(repository("themes"), ".html")
+        val text = read_text(file).expect(file)
+        val tags = text.split("{{ ")
+
+        for i in 1..<tags.len
+            val end_ = tags[i].index_of(" }}").unwrap_or(tags[i].len)
+            val tag = tags[i][0..<end_]
+
+            // Not a condition, a note, or a key of the words that a theme has by language.
+            if !tag.contains(".summary") || tag.starts_with("if ") || tag.starts_with("//") then continue
+
+            val before = tags[0..<i].join("{{ ")
+            val opened = before.last_index_of("<a ")
+            val closed = before.last_index_of("</a>")
+            val in_link = opened match
+                Some(o) -> closed match
+                    Some(c) -> o > c
+                    None -> true
+                None -> false
+
+            val written =
+                if tag.contains("plainify ") || tag.contains("markdownify ") then !in_link
+                else tag.starts_with("unlink (inlinify ") == in_link && tag.contains("inlinify ")
+
+            assert(written, s"$file: $tag")
+            n += 1
+        end for
+    end for
+
+    assert(n > 50, s"$n")
+end summaries_in_templates
+
+@test("a list shows the Markdown of a summary, a card shows it without its links, and search engines get its words")
+summaries_in_lists()
+    val f = themed("juicerdocs")
+
+    defer f.remove()
+
+    val summary = "summary: |\n  A `<N>` & [a *link*](/x/).\n\n  <p>More</p>\n"
+
+    write_page(f, "s/_index.md", "S", summary)
+    write_page(f, "s/t/_index.md", "T", summary)
+    write_page(f, "s/a.md", "A", summary)
+    built(f)
+
+    val html = f.out("s/index.html")
+
+    has(html, "summary\">A <code>&lt;N&gt;</code> &amp; a <em>link</em>. More</div>")
+    has(html, "summary\">— A <code>&lt;N&gt;</code> &amp; <a href=\"/sub/x/\">a <em>link</em></a>. More</span>")
+    has(html, "<meta name=\"description\" content=\"A &lt;N&gt; &amp; a link. More\">")
+    has(f.out("s/a/index.html"), "\"description\": \"A <N> & a link. More\"")
+    has(f.out("search.json"), "\"A <N> & a link. More\"")
+end summaries_in_lists
+
+@test("the second column of a juicerapi table is set as a type only where a description follows it")
+api_tables()
+    val css = read_text(repository("themes/juicerapi/static/juicerapi.css")).expect("the style sheet")
+
+    assert_eq(css.split("td:nth-child(2)").len, 3)
+    assert_eq(css.split("td:nth-child(2):not(:last-child)").len, 3)
 
 // ## The demos
 

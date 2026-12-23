@@ -10,7 +10,7 @@ import sysl.buf.{Buf, buf}
 import sysl.container.{Map, map}
 import sysl.fs.{entries, is_dir, is_file}
 import sysl.path.{file_name, join}
-import sysl.text.{Search, fields, from_utf8, parse_int, str_builder, to_lower}
+import sysl.text.{Search, fields, from_utf8, parse_int, split, str_builder, to_lower}
 import sysl.unicode.is_space
 
 /** How a site's Markdown is read and written.
@@ -72,7 +72,7 @@ struct Markup
      *
      * The `summary` of its front matter comes first, as it is written. Then what stands before a
      * `<!--more-->` in the text, as the page shows it. Otherwise the first paragraph that has words
-     * in it, cut to thirty of them, without its markup.
+     * in it, cut to thirty of them, without its markup. These two are HTML that reads the same as Markdown.
      */
     summary(self, front: squiggly.Value, doc: Doc) -> Summary
         front.get("summary") match
@@ -80,11 +80,11 @@ struct Markup
             _ -> ()
 
         before_more(doc) match
-            Some(d) -> Summary(self.html(d), page_text(d))
+            Some(d) -> Summary(as_markdown(self.html(d)), page_text(d))
             None ->
                 val text = opening_words(doc)
 
-                Summary(escape_html(text), text)
+                Summary(as_markdown(escape_html(text)), text)
     end summary
 end Markup
 
@@ -365,7 +365,7 @@ end excerpt
 
 // ---- The summary
 
-/** A page's summary: as HTML, and as the words of it. */
+/** A page's summary: as Markdown, which may be all HTML, and as the words of it. */
 struct Summary
     html: string
     text: string
@@ -399,49 +399,167 @@ private summary_part(k: Kind) -> Part = k match
     Ext(x) if x.ext == "footnotes" -> Nothing
     _ -> Whole(k)
 
-/** The words of a summary as an author writes it: text that may hold HTML, and code in backticks, in
- * which `<N>` is no tag. The backticks stay.
+/** The words of a summary as an author writes it, which is Markdown that may hold HTML. */
+summary_text(summary: string) -> string = html_text(inline_html(summary, written -> written))
+
+/** HTML that Markdown leaves as it is: what in its text would be markup there is written as character
+ * references. A page's `summary` is the author's Markdown where front matter has it and HTML
+ * otherwise, and so a template can treat every one of them as Markdown.
  */
-summary_text(summary: string) -> string
-    val b = summary.bytes
+private as_markdown(html: string) -> string
+    val s = html.bytes
     var out = str_builder()
     var i: usize = 0
 
-    while i < b.len
-        if b[i] != u8('`') then
-            var j = i
+    while i < s.len
+        val from = i
 
-            while j < b.len && b[j] != u8('`') do j += 1
-
-            out.push(summary[i..<j])
-            i = j
+        if html[i..].starts_with("<!--") then i = after(html, i + 4, "-->")
+        else if s[i] == u8('<') && i + 1 < s.len && opens_tag(s[i + 1]) then i = tag_end(s, i)
         else
-            val end_ = code_end(b, i)
+            i += 1
+            while i < s.len && (s[i] & 0xC0) == 0x80 do i += 1
 
-            out.push(escape_html(summary[i..<end_]))
-            i = end_
+        if i == from + 1 && is_markup(html, from) then out.push(s"&#${int(s[from])};")
+        else out.push(html[from..<i])
 
-    html_text(out.finish())
-end summary_text
+    out.finish()
+end as_markdown
 
-/** Where the code that the backticks at `from` open ends, or where they do if nothing closes them. */
-private code_end(b: []const u8, from: usize) -> usize
-    var open = from
+/** Whether Markdown may take the byte at `at` for markup. A `_` inside a word is none, nor is a `*` or a
+ * `~` with space on both sides. A line ending is, if the line is blank, since a block of HTML may end
+ * there.
+ */
+private is_markup(html: string, at: usize) -> bool
+    val s = html.bytes
+    val before = if at > 0 then s[at - 1] else u8(' ')
+    val next = if at + 1 < s.len then s[at + 1] else u8(' ')
+    val blank = (c: u8) -> c == u8(' ') || c == u8('\n')
+    val in_word = (c: u8) -> is_letter(c) || is_digit_byte(c) || c >= 128
 
-    while open < b.len && b[open] == u8('`') do open += 1
+    val c = s[at]
 
-    var i = open
+    if c == u8('`') || c == u8('\\') then true
+    elif c == u8('*') || c == u8('~') then !(blank(before) && blank(next))
+    elif c == u8('_') then !(in_word(before) && in_word(next))
+    elif c == u8('[') then html[at..].contains("](")
+    else c == u8('\n') && before == u8('\n')
+end is_markup
 
-    while i < b.len
-        val start = i
+/** Markdown as HTML that goes inside a line, such as in a `<span>`: code, emphasis, struck-out text,
+ * links, images and the author's own HTML. `href` answers what each link or image it has leads to.
+ *
+ * It is one run of text, whatever it holds. Paragraphs are joined by a space, the tags of blocks are left
+ * out and what is in them stays, and no line of it begins a list, a heading or any other block. Words
+ * without markup are as they are written: no quotation mark is turned, and no emoji or address found.
+ */
+inline_html(text: string, href: &Fn(string) -> string) -> string
+    val r = registry()
 
-        while i < b.len && b[i] == u8('`') do i += 1
+    r.add(strikethrough())
 
-        if i - start == open - from then return i
-        if i == start then i += 1
+    // Nothing that follows a comma begins a block, and after a space any emphasis can open.
+    val lead = ", "
+    val runs: Buf[string] = buf()
 
-    open
-end code_end
+    for words in paragraphs(text)
+        val doc = parse_with(lead + words, ParseOptions(r))
+
+        rewrite_links(doc, link -> href(link.written))
+
+        val html = to_html(doc).trim()
+
+        runs.push(html["<p>".len + lead.len..<html.len - "</p>".len])
+
+    with_tags(runs.view().join(" "), name ->
+        if name == "" || name == "script" || name == "style" then Absent
+        elif BLOCKS.contains(name) then Apart
+        else Present).trim()
+end inline_html
+
+/** The paragraphs of `text`, which blank lines part, each on one line. */
+private paragraphs(text: string) -> Buf[string]
+    val out: Buf[string] = buf()
+    val lines: Buf[string] = buf()
+
+    for line in split(text, "\n")
+        val words = line.trim()
+
+        if words != "" then lines.push(words)
+        elif lines.len() > 0 then
+            out.push(lines.view().join(" "))
+            lines.clear()
+
+    if lines.len() > 0 then out.push(lines.view().join(" "))
+
+    out
+end paragraphs
+
+/** HTML with each link replaced by what is in it, for a place that is itself a link: one may not hold
+ * another.
+ */
+unlinked(html: string) -> string = with_tags(html, name -> if name == "a" then Absent else Present)
+
+// The elements that do not stand in a line of text.
+private val BLOCKS = ["address", "article", "aside", "blockquote", "body", "center", "dd", "details", "dialog", "dir",
+                      "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4",
+                      "h5", "h6", "head", "header", "hr", "html", "legend", "li", "main", "menu", "nav", "ol", "p", "pre",
+                      "search", "section", "summary", "table", "caption", "colgroup", "col", "tbody", "td", "tfoot", "th",
+                      "thead", "tr", "ul"]
+
+/** What becomes of a tag. */
+private enum TagPart
+    Present
+    /** It is left out. A script or a style goes with what is in it. */
+    Absent
+    /** It is left out, with a space in its place where there are words on both sides. */
+    Apart
+
+/** HTML with what `part` says of each tag, by its name in lower case. Comments are left out. */
+private with_tags(html: string, part: &Fn(string) -> TagPart) -> string
+    val s = html.bytes
+    var out = str_builder()
+    var any = false
+    var apart = false
+    var spaced = false
+    var i: usize = 0
+
+    while i < s.len
+        val from = i
+
+        if html[i..].starts_with("<!--") then
+            i = after(html, i + 4, "-->")
+            continue
+
+        if s[i] == u8('<') && i + 1 < s.len && opens_tag(s[i + 1]) then
+            i = tag_end(s, i)
+
+            val name = tag_name(html[from..<i])
+
+            part(name) match
+                Present -> ()
+                Apart ->
+                    apart = any
+                    continue
+                Absent ->
+                    if (name == "script" || name == "style") && s[from + 1] != u8('/') then i = closing(html, i, name)
+                    continue
+        else
+            i += 1
+            while i < s.len && s[i] != u8('<') do i += 1
+
+        if apart && !spaced && !is_space_byte(s[from]) then out.push(" ")
+
+        apart = false
+        spaced = is_space_byte(s[i - 1])
+        out.push(html[from..<i])
+        any = true
+    end while
+
+    out.finish()
+end with_tags
+
+private is_space_byte(c: u8) -> bool = c == u8(' ') || c == u8('\n') || c == u8('\t')
 
 /** The first paragraph of the page itself that has words, cut to the length of a summary. */
 private opening_words(doc: Doc) -> string

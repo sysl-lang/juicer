@@ -9,7 +9,7 @@
   <article class="juicercook-recipe">
     <header class="juicercook-recipe-head">
       <h1 class="juicercook-recipe-title">{{ .page.title }}</h1>
-      {{ if .page.summary }}<p class="juicercook-recipe-summary">{{ .page.summary }}</p>{{ end }}
+      {{ if .page.summary }}<p class="juicercook-recipe-summary">{{ inlinify .page.summary }}</p>{{ end }}
       <dl class="juicercook-recipe-meta">
         {{ if .page.servings }}<div class="juicercook-recipe-meta-row"><dt>Servings</dt><dd>{{ .page.servings }}</dd></div>{{ end }}
         {{ if .page.prepTime }}<div class="juicercook-recipe-meta-row"><dt>Prep</dt><dd>{{ .page.prepTime }}</dd></div>{{ end }}

@@ -19,7 +19,7 @@
           <a href="{{ s.url }}" class="juicerdocs-card">
             {{ if s.icon }}<span class="juicerdocs-card-icon">{{ partial 'card-icon' s }}</span>{{ end }}
             <div class="juicerdocs-card-title">{{ s.title }}</div>
-            {{ if s.summary }}<div class="juicerdocs-card-summary">{{ s.summary }}</div>{{ end }}
+            {{ if s.summary }}<div class="juicerdocs-card-summary">{{ unlink (inlinify s.summary) }}</div>{{ end }}
           </a>
         {{ end }}
       </div>
@@ -33,7 +33,7 @@
         {{ for p <- .section.pages }}
           <li>
             <a href="{{ p.url }}">{{ p.title }}</a>
-            {{ if p.summary }}<span class="juicerdocs-page-list-summary">— {{ p.summary }}</span>{{ end }}
+            {{ if p.summary }}<span class="juicerdocs-page-list-summary">— {{ inlinify p.summary }}</span>{{ end }}
           </li>
         {{ end }}
       </ul>
@@ -102,7 +102,7 @@
               {{ partial 'card-icon' s }}
             </span>
             <div class="juicerdocs-card-title">{{ s.title }}</div>
-            {{ if s.summary }}<div class="juicerdocs-card-summary">{{ s.summary }}</div>{{ end }}
+            {{ if s.summary }}<div class="juicerdocs-card-summary">{{ unlink (inlinify s.summary) }}</div>{{ end }}
           </a>
         {{ end }}
       </div>

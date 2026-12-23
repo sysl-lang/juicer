@@ -23,7 +23,7 @@
       <li class="juicerstudy-section-list-item">
         <a href="{{ p.url }}" class="juicerstudy-section-list-link">
           <span class="juicerstudy-section-list-title">{{ p.title }}</span>
-          {{ if p.summary }}<span class="juicerstudy-section-list-summary">{{ p.summary }}</span>{{ end }}
+          {{ if p.summary }}<span class="juicerstudy-section-list-summary">{{ unlink (inlinify p.summary) }}</span>{{ end }}
           {{ if p.minutes }}<span class="juicerstudy-section-list-meta">{{ p.minutes }} min read</span>{{ end }}
         </a>
       </li>
@@ -36,7 +36,7 @@
       <li class="juicerstudy-section-list-item juicerstudy-section-list-item-subsection">
         <a href="{{ sub.url }}" class="juicerstudy-section-list-link">
           <span class="juicerstudy-section-list-title">{{ sub.title }}{{ if sub.pages }} <span class="juicerstudy-section-list-count">· {{ sub.pages.length }}</span>{{ end }}</span>
-          {{ if sub.summary }}<span class="juicerstudy-section-list-summary">{{ sub.summary }}</span>{{ end }}
+          {{ if sub.summary }}<span class="juicerstudy-section-list-summary">{{ unlink (inlinify sub.summary) }}</span>{{ end }}
         </a>
       </li>
     {{ end }}

@@ -230,10 +230,12 @@
   padding: 0.5rem 0.75rem;
 }
 
-/* The first column of a parameter table is always a name, the second always a
-   type, so both are set in the mono face and kept from wrapping. */
+/* The first column of a table is always a name. The second is a type or a
+   signature where a description follows it. In a table of two columns, such as
+   that of the modules or of a function's parameters, it is the description.
+   Names and types are set in the mono face and kept from wrapping. */
 .juicerdocs-content .juicerapi-body td:first-child,
-.juicerdocs-content .juicerapi-body td:nth-child(2) {
+.juicerdocs-content .juicerapi-body td:nth-child(2):not(:last-child) {
   white-space: nowrap;
   font-family: var(--font-mono);
   font-size: 0.85rem;
@@ -243,7 +245,7 @@
   color: var(--fg);
 }
 
-.juicerdocs-content .juicerapi-body td:nth-child(2) {
+.juicerdocs-content .juicerapi-body td:nth-child(2):not(:last-child) {
   color: var(--accent);
 }
 

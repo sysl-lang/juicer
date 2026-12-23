@@ -26,12 +26,36 @@ Call them as expressions:
 | `{{ relLangURL lang '/path' }}` | Like `relURL`, but prefixed with `lang`'s URL segment (Hugo's `relLangURL`) — see [i18n](/concepts/i18n/) |
 | `{{ absLangURL lang '/path' }}` | Like `absURL`, but prefixed with `lang`'s URL segment |
 | `{{ markdownify s }}`       | Render a markdown string to HTML |
+| `{{ inlinify s }}`          | Render a markdown string to HTML that fits inside a line, such as a summary in a `<span>` (see below) |
+| `{{ unlink html }}`         | Replace each link in HTML with its text, for a card that is itself a link |
+| `{{ plainify s }}`          | The words of a markdown string, without its markup; `htmlEscape` them in HTML |
 | `{{ emojify s }}`           | Replace `:smile:` etc. with Unicode emoji |
 | `{{ i18n lang 'key' }}`     | Look up an i18n string (falls back to default lang then literal key) |
 | `{{ ogTags .page }}`        | Emit OpenGraph + Twitter card `<meta>` tags for a page record |
 | `{{ imageDims '/path' }}`   | Read pixel dimensions of an on-disk image; returns `{width, height}` or empty map (see below) |
 | `{{ imageVariants '/path' }}` | Generate resized + reformatted variants of an image; returns `{original, originalWidth, originalHeight, variants}` (see below) |
 | `{{ srcset '/path' 'fmt' }}`  | One-liner: build the comma-separated `srcset` body for one variant format (see below) |
+
+### `inlinify`, `unlink` and `plainify`
+
+A summary is markdown, and may hold HTML. Where a page shows its own,
+`markdownify` gives it paragraphs. In a list it has to fit inside a line,
+and in a card that is a link it must not hold another link:
+
+```squiggly
+{{ for p <- .page.pages }}
+  <li><a href="{{ p.url }}">{{ p.title }}</a> <span>{{ inlinify p.summary }}</span></li>
+{{ end }}
+
+<a class="card" href="{{ s.url }}">{{ unlink (inlinify s.summary) }}</a>
+
+<meta name="description" content="{{ htmlEscape (plainify .page.summary) }}">
+```
+
+`inlinify` renders code, emphasis, strikethrough, links and images, and
+keeps inline HTML. Paragraphs are joined by a space, and a line that
+begins with `#`, `-` or `1.` is text. Quotation marks, `:smile:` and bare
+addresses stay as they are written.
 
 ### `imageDims`
 
@@ -135,7 +159,7 @@ sane on photo-heavy sites and preserves source bytes exactly.
 
 ```squiggly
 {{ if .page.summary }}
-  <p class="lead">{{ .page.summary }}</p>
+  <p class="lead">{{ inlinify .page.summary }}</p>
 {{ end }}
 
 {{ if .page.draft }}

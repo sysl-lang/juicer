@@ -311,7 +311,7 @@ L'enregistrement enrichi de la page courante :
 | Clé                    | Type      | Quoi |
 |------------------------|-----------|------|
 | `.page.title`          | `String`  | Titre du frontmatter |
-| `.page.summary`        | `String`  | Résumé résolu (frontmatter / `<!--more-->` / repli) |
+| `.page.summary`        | `String`  | Résumé résolu (frontmatter / `<!--more-->` / repli), en markdown : écrivez-le avec [`inlinify` ou `markdownify`](/fr/reference/template-syntax/#inlinify-unlink-et-plainify) |
 | `.page.url`            | `String`  | URL relative au site |
 | `.page.relPermalink`   | `String`  | Identique à `url`, nommé pour la parité Hugo |
 | `.page.permalink`      | `String`  | URL absolue (baseURL + url) |
@@ -392,7 +392,7 @@ Pied de page « Lié depuis » de style wiki dans un layout :
     <h2>Linked from</h2>
     <ul>
       {{ for bl <- .page.backlinks }}
-        <li><a href="{{ bl.url }}">{{ bl.title }}</a>{{ if bl.summary }} — {{ bl.summary }}{{ end }}</li>
+        <li><a href="{{ bl.url }}">{{ bl.title }}</a>{{ if bl.summary }} — {{ inlinify bl.summary }}{{ end }}</li>
       {{ end }}
     </ul>
   </aside>

@@ -22,7 +22,7 @@
           <div class="juicercafe-postlist-meta">
             {{ if p.date }}<time datetime="{{ p.dateISO }}">{{ p.dateLong }}</time>{{ end }}
           </div>
-          {{ if p.summary }}<p class="juicercafe-postlist-summary">{{ p.summary }}</p>{{ end }}
+          {{ if p.summary }}<p class="juicercafe-postlist-summary">{{ inlinify p.summary }}</p>{{ end }}
         </li>
         {{ end }}
       </ol>

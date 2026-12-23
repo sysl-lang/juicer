@@ -310,7 +310,7 @@ The current page's enriched record:
 | Key                    | Type      | What |
 |------------------------|-----------|------|
 | `.page.title`          | `String`  | Frontmatter title |
-| `.page.summary`        | `String`  | Resolved summary (frontmatter / `<!--more-->` / fallback) |
+| `.page.summary`        | `String`  | Resolved summary (frontmatter / `<!--more-->` / fallback), as markdown: write it with [`inlinify` or `markdownify`](/reference/template-syntax/#inlinify-unlink-and-plainify) |
 | `.page.url`            | `String`  | Site-relative URL |
 | `.page.relPermalink`   | `String`  | Same as `url`, named for Hugo parity |
 | `.page.permalink`      | `String`  | Absolute URL (baseURL + url) |
@@ -391,7 +391,7 @@ Wiki-style "Linked from" footer in a layout:
     <h2>Linked from</h2>
     <ul>
       {{ for bl <- .page.backlinks }}
-        <li><a href="{{ bl.url }}">{{ bl.title }}</a>{{ if bl.summary }} — {{ bl.summary }}{{ end }}</li>
+        <li><a href="{{ bl.url }}">{{ bl.title }}</a>{{ if bl.summary }} — {{ inlinify bl.summary }}{{ end }}</li>
       {{ end }}
     </ul>
   </aside>

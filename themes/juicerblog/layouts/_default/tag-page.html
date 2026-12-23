@@ -33,7 +33,7 @@
               {{ if p.date }}<time datetime="{{ p.dateISO }}">{{ p.dateLong }}</time>{{ end }}
               {{ if p.readingTime }}<span class="juicerblog-sep">·</span><span>{{ p.readingTime }} min read</span>{{ end }}
             </div>
-            {{ if p.summary }}<p class="juicerblog-postlist-summary">{{ p.summary }}</p>{{ end }}
+            {{ if p.summary }}<p class="juicerblog-postlist-summary">{{ inlinify p.summary }}</p>{{ end }}
           </li>
           {{ end }}
         {{ else }}

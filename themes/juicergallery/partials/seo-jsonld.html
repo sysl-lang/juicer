@@ -20,7 +20,7 @@
   "@type": "ImageGallery",
   "name": "{{ jsonStr .page.title }}",
   "url": "{{ jsonStr .page.permalink }}"{{ if .page.summary }},
-  "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.dateISO }},
+  "description": "{{ jsonStr (plainify .page.summary) }}"{{ end }}{{ if .page.dateISO }},
   "dateCreated": "{{ jsonStr .page.dateISO }}"{{ end }},
   "associatedMedia": [
     {{ for e, i <- .page.photos }}{{ p := if e = (toString e) then {src: e} else e }}{{ if i }},

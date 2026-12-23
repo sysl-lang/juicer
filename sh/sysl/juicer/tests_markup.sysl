@@ -1,10 +1,10 @@
 module sh.sysl.juicer
 @tests
 
-import sh.sysl.markdown.{Doc, github_slug, to_html}
+import sh.sysl.markdown.{Doc, escape_html, github_slug, to_html}
 import sh.sysl.squiggly
 import sysl.buf.{Buf, buf}
-import sysl.text.{Search, from_utf8, repeat, replace_all, str_builder}
+import sysl.text.{Search, fields, from_utf8, repeat, replace_all, str_builder}
 
 private plain() -> Markup = Markup(0, new_grammars())
 
@@ -429,14 +429,82 @@ summary_from_front()
     assert_eq(s.html, "My <em>own</em> &amp; words")
     assert_eq(s.text, "My own & words")
 
-@test("a tag in a summary's code is code")
+@test("the words of a summary are without its markup, and a tag in its code is code")
 summary_code()
-    assert_eq(summary_text("`<N>T` is an <em>array</em>"), "`<N>T` is an array")
-    assert_eq(summary_text("``a ` <b>`` and `&amp;`"), "``a ` <b>`` and `&amp;`")
+    assert_eq(summary_text("`<N>T` is an <em>array</em>"), "<N>T is an array")
+    assert_eq(summary_text("``a ` <b>`` and `&amp;`"), "a ` <b> and &amp;")
     assert_eq(summary_text("a ` b <i>c</i>"), "a ` b c")
     assert_eq(summary_text("a `` b ` <i>c</i>"), "a `` b ` c")
     assert_eq(summary_text("`"), "`")
-    assert_eq(plain().summary(front("summary", squiggly.Str("`<N>T` here")), read("")).text, "`<N>T` here")
+    assert_eq(summary_text("**a** ~~b~~ [c *d*](/x)\n\ne"), "a b c d e")
+    assert_eq(plain().summary(front("summary", squiggly.Str("`<N>T` here")), read("")).text, "<N>T here")
+
+private inline(text: string) -> string = inline_html(text, written -> "/s" + written)
+
+@test("Markdown inside a line has code, emphasis, links and images, and no paragraph")
+inline_markup()
+    assert_eq(inline("`<N>T` is *an* **array** ~~once~~"),
+              "<code>&lt;N&gt;T</code> is <em>an</em> <strong>array</strong> <del>once</del>")
+    assert_eq(inline("*a* \"b\""), "<em>a</em> &quot;b&quot;")
+    assert_eq(inline("**\"a\"** b"), "<strong>&quot;a&quot;</strong> b")
+    assert_eq(inline("_a_"), "<em>a</em>")
+    assert_eq(inline("[a `b`](/c)"), "<a href=\"/s/c\">a <code>b</code></a>")
+    assert_eq(inline("![a](/b.png)"), "<img src=\"/s/b.png\" alt=\"a\" />")
+
+@test("Markdown inside a line is one run of text, and no line of it begins a block")
+inline_is_one_run()
+    assert_eq(inline(""), "")
+    assert_eq(inline(" \n\n "), "")
+    assert_eq(inline("a\nb\n\n  \n\nc *d\n\ne* f"), "a b c *d e* f")
+
+    for text in ["# a", "1. a", "- a", "2026. A year", "    a", "a\n---", "a\n- b", "---", "```", "[a]: b", "| a |", "C #", "+ a"]
+        assert_eq(inline(text), fields(text).join(" "), text)
+
+@test("words without markup are as they are written inside a line")
+inline_plain()
+    for text in ["It's 5 * 3, not 5*3", "$5 and $6", "a :smile: b", "see https://e.com/a_b_c now", "one -- two...", "snake_case_name",
+                 "ligne d’été", "[ ] a", "[a][b]", "a [^1]", "x: y"]
+        assert_eq(inline(text), text)
+
+@test("HTML inside a line keeps what a line can hold, and the words of what it cannot")
+inline_html_tags()
+    assert_eq(inline("a <kbd class=\"k\">b</kbd><br>c &amp; d"), "a <kbd class=\"k\">b</kbd><br>c &amp; d")
+    assert_eq(inline("<p>a</p>\n<P class=\"x>y\">b</P>"), "a b")
+    assert_eq(inline("<ul><li>a</li><li><p>b</p></li></ul>c"), "a b c")
+    assert_eq(inline("a<!-- <b> -->b<script>x < y</script><STYLE>p{}</STYLE>c"), "abc")
+    assert_eq(inline("<pre><code class=\"x\">a\n\nb</code></pre>"), "<code class=\"x\">a b</code>")
+    assert_eq(inline("a < b > c"), "a &lt; b &gt; c")
+
+@test("a link is replaced by what is in it, Markdown's or HTML's")
+links_unlinked()
+    assert_eq(unlinked(inline("a [b `c`](/d) <A href='x>y'>e</A> <abbr>f</abbr>")), "a b <code>c</code> e <abbr>f</abbr>")
+    assert_eq(unlinked(inline("[![a](/b.png)](/c)")), "<img src=\"/s/b.png\" alt=\"a\" />")
+    assert_eq(unlinked(""), "")
+
+@test("a summary taken from the page reads the same as Markdown and as HTML")
+summary_is_markdown()
+    val text = "Use \\*args\\* and \\`x\\` or \\_\\_init\\_\\_, \\[a\\](b), C:\\\\\\*, snake_case, 5 \\* 3 and \\~\\~y\\~\\~ < z."
+    val words = "Use *args* and `x` or __init__, [a](b), C:\\*, snake_case, 5 * 3 and ~~y~~ < z."
+    val short = summary_of(text)
+    val long = summary_of(text + "\n\n<!--more-->\n")
+
+    assert_eq(short.text, words)
+    assert_eq(long.text, words)
+
+    for s in [short, long]
+        assert_eq(html_text(s.html), words)
+        assert_eq(html_text(plain().html(read(s.html))), words)
+        assert_eq(html_text(inline(s.html)), words)
+        assert_eq(summary_text(s.html), words)
+        assert_eq(inline(s.html), escape_html(words))
+        has(s.html, "snake_case, 5 * 3")
+
+    // A blank line in code would end a block of HTML, and leave the rest to be read as Markdown.
+    val code = summary_of("a\n\n```\nx\n\n    *y*\n```\n\n<!--more-->\n")
+
+    lacks(plain().html(read(code.html)), "<em>")
+    has(html_text(plain().html(read(code.html))), "x *y*")
+end summary_is_markdown
 
 @test("a summary that is not text is passed over")
 summary_not_text()
