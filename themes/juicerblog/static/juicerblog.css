@@ -56,11 +56,11 @@
   :root[data-theme="dark"] {
     color-scheme: dark;
 
-    --brand:        #fb923c;          /* amber-400 */
-    --brand-strong: #fdba74;          /* amber-300 */
-    --brand-soft:   rgba(251, 146, 60, 0.18);
-    --accent:       #a5b4fc;          /* indigo-300 */
-    --leaf:         #4ade80;          /* green-400 */
+    --brand:        var(--derived-brand, #fb923c);  /* amber-400 */
+    --brand-strong: var(--derived-brand-strong, #fdba74);  /* amber-300 */
+    --brand-soft:   var(--derived-brand-soft, rgba(251, 146, 60, 0.18));
+    --accent:       var(--derived-accent, #a5b4fc);  /* indigo-300 */
+    --leaf:         var(--derived-leaf, #4ade80);  /* green-400 */
 
     --bg:        #1c1917;             /* deep ink */
     --surface:   #292524;
@@ -818,7 +818,7 @@ blockquote {
 .juicerblog-series-name {
   font-size: 0.875rem;
   margin: 0 0 0.75rem;
-  color: var(--muted);
+  color: inherit;
 }
 .juicerblog-series-list {
   margin: 0;

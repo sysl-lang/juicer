@@ -58,11 +58,11 @@
   :root[data-theme="dark"] {
     color-scheme: dark;
 
-    --brand:        #c8a484;          /* lighter espresso for dark bg */
-    --brand-strong: #e6c9a8;
-    --brand-soft:   rgba(200, 164, 132, 0.18);
-    --accent:       #d4a373;          /* warm caramel, lifted */
-    --leaf:         #a3b380;
+    --brand:        var(--derived-brand, #c8a484);  /* lighter espresso for dark bg */
+    --brand-strong: var(--derived-brand-strong, #e6c9a8);
+    --brand-soft:   var(--derived-brand-soft, rgba(200, 164, 132, 0.18));
+    --accent:       var(--derived-accent, #d4a373);  /* warm caramel, lifted */
+    --leaf:         var(--derived-leaf, #a3b380);
 
     --bg:        #1c1410;             /* deep roasted */
     --surface:   #2a1f18;

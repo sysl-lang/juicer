@@ -621,7 +621,6 @@ private table_of(theme: string) -> string = if theme == "juicerapi" then "juicer
 site_style_everywhere()
     for theme in THEMES
         val own = table_of(theme)
-        val light = if own == "juicerdocs" || own == "juicerstudy" then ":root" else ":root:not([data-theme=\"dark\"])"
         val f = themed(theme, "favicon = \"/i.svg\"\ncustomCSS = [\"one.css\", \"https://h.org/two.css\"]\n" +
                               "dateArchives = true\n[[authors]]\nid = \"ann\"\nname = \"Ann\"\n" +
                               s"[$own]\nbrand = \"#123456\"\nbrandDark = \"#abcdef\"")
@@ -644,7 +643,7 @@ site_style_everywhere()
             // In the order in which each overrides the one before it.
             var last: usize = 0
 
-            for part in [s"/sub/$own.css\"", "/sub/one.css\"", "\"https://h.org/two.css\"", light + " { --brand: #123456;"]
+            for part in [s"/sub/$own.css\"", "/sub/one.css\"", "\"https://h.org/two.css\"", ":root:not([data-theme=\"dark\"]) { --brand: #123456;"]
                 val at = html.index_of(part) match
                     Some(i) -> i
                     None -> panic(s"$theme, $file: '$part' is not in: $html")
@@ -667,22 +666,21 @@ no_site_style()
 
         for file in ["index.html", "404.html"] do lacks(f.out(file), ":root {")
 
-@test("the themes that share their settings read every one of them")
+@test("every theme takes every setting of the look")
 shared_settings()
     val keys = [("brand", "--brand"), ("brandStrong", "--brand-strong"), ("brandSoft", "--brand-soft"), ("accent", "--accent"),
                 ("leaf", "--leaf"), ("fontSans", "--font-sans"), ("fontSerif", "--font-serif"), ("fontMono", "--font-mono"),
                 ("measure", "--measure"), ("gutter", "--gutter"), ("radiusLg", "--radius-lg"),
+                ("contentMax", "--content-max"), ("sidebarW", "--sidebar-w"), ("railW", "--rail-w"),
                 ("brandDark", "--brand"), ("brandStrongDark", "--brand-strong"), ("brandSoftDark", "--brand-soft"),
                 ("accentDark", "--accent"), ("leafDark", "--leaf")]
 
     for theme in THEMES
-        if theme == "juicerapi" || theme == "juicerdocs" || theme == "juicerstudy" then continue
-
         var settings = sysl.text.str_builder()
 
         for (key, _) in keys do settings.push(s"$key = \"x-$key\"\n")
 
-        val f = themed(theme, s"[$theme]\n${settings.finish()}")
+        val f = themed(theme, s"[${table_of(theme)}]\n${settings.finish()}")
 
         defer f.remove()
 
@@ -691,6 +689,151 @@ shared_settings()
         for (key, variable) in keys do has(f.out("index.html"), s"$variable: x-$key;")
     end for
 end shared_settings
+
+/** The colours that a site can set, with their variables. */
+private val COLOURS = [("brand", "--brand"), ("brandStrong", "--brand-strong"), ("brandSoft", "--brand-soft"),
+                       ("accent", "--accent"), ("leaf", "--leaf")]
+
+/** The text of a style sheet or of a page's style from this part of it to the next `}` at the start of a line. */
+private block_at(css: string, start: string) -> string
+    val rest = css.split(start)
+
+    assert(rest.len > 1, s"'$start' is not in: $css")
+    rest[1].split("\n}")[0]
+end block_at
+
+@test("a light colour alone gives dark mode a shade of itself, a dark one none, and it is for the light palette and for paper")
+derived_colours()
+    for theme in THEMES
+        val own = table_of(theme)
+
+        for (key, variable) in COLOURS
+            val alone = themed(theme, s"[$own]\n$key = \"rebeccapurple\"")
+            val both = themed(theme, s"[$own]\n$key = \"rebeccapurple\"\n${key}Dark = \"plum\"")
+
+            defer alone.remove()
+            defer both.remove()
+
+            built(alone)
+            built(both)
+
+            val name = variable.replace_all("--", "")
+
+            for file in ["index.html", "404.html"]
+                val html = on_one_line(alone.out(file))
+                val parts = html.split(s"$variable: rebeccapurple;")
+
+                // Once for the light palette and once for paper, and never for the dark one.
+                assert_eq(parts.len, 3)
+                assert(parts[0].ends_with(":root:not([data-theme=\"dark\"]) { "), s"$theme $key: $html")
+                assert(parts[1].ends_with("@media print { :root[data-theme=\"dark\"] { "), s"$theme $key: $html")
+                has(parts[1], s"--derived-$name: oklch(from rebeccapurple ")
+                lacks(both.out(file), "--derived-")
+                has(on_one_line(both.out(file)), s"@media screen { :root[data-theme=\"dark\"] { $variable: plum; }")
+        end for
+    end for
+end derived_colours
+
+@test("the shades for dark mode are out of the way of a site's style sheet, and are only for browsers that can work them out")
+derived_place()
+    val f = themed("juicerdocs", "customCSS = [\"one.css\"]\n[juicerdocs]\nbrand = \"#123456\"")
+
+    defer f.remove()
+
+    built(f)
+
+    val html = on_one_line(f.out("index.html"))
+    val parts = html.split("@supports (color: oklch(from red max(l, 0.78) min(c, 0.14) h / min(alpha, 0.14))) { :root { --derived-brand: ")
+
+    assert_eq(parts.len, 2)
+
+    // Nothing but the light palette and paper has `--brand` itself.
+    assert_eq(html.split("--brand: ").len, 3)
+end derived_place
+
+@test("words on a derived colour have a colour that goes with it")
+words_on_colours()
+    for (key, name) in [("brand", "on-brand"), ("brandStrong", "on-brand-strong"), ("accent", "on-accent")]
+        val f = themed("juicerlanding", s"[juicerlanding]\n$key = \"#123456\"")
+
+        defer f.remove()
+
+        built(f)
+        has(f.out("index.html"), s"--derived-$name: oklch(from var(--")
+
+    for (theme, name) in [("juicerlanding", "on-brand"), ("juicerlanding", "on-brand-strong"), ("juicerpodcast", "on-accent")]
+        val css = sheet(theme)
+
+        has(block_at(css, "\n[data-theme=\"dark\"] {"), s"var(--derived-$name, white);")
+        has(css, s"color: var(--$name);")
+end words_on_colours
+
+@test("the dark palette of every theme takes the shades of a site's colours, before its own")
+dark_palette_takes_them()
+    for theme in THEMES
+        if theme == "juicerapi" then continue
+
+        val css = sheet(theme)
+
+        for (_, variable) in COLOURS
+            val name = variable.replace_all("--", "")
+
+            // Only a theme that has no `--leaf` of its own is without one here.
+            if !css.contains(s"$variable:") then continue
+
+            assert(css.contains(s"var(--derived-$name, ") || css.contains(s"var(--derived-$name,"), s"$theme: $name")
+    end for
+end dark_palette_takes_them
+
+@test("a page of juicerdocs is black on paper, whatever colours the site sets")
+docs_on_paper()
+    has(sheet("juicerdocs"), "html:root:root:root{--bg: #ffffff;")
+end docs_on_paper
+
+// ## The variables of the style sheets
+
+/** The style sheet of a theme as it is published. */
+private sheet(theme: string) -> string = read_text(repository(s"themes/$theme/static/$theme.css")).expect(theme)
+
+private is_name(c: u8) -> bool = c.is_lower() || c.is_upper() || c.is_digit() || c == u8('-') || c == u8('_')
+
+@test("every variable that a theme's style sheet uses without a fallback is one that the theme sets")
+variables_are_set()
+    for theme in THEMES
+        val css = sheet(theme)
+
+        // juicerapi's is for the pages of juicerdocs, after the style sheet of that.
+        val all = if theme == "juicerapi" then sheet("juicerdocs") + css else css
+        val parts = css.split("var(")
+
+        assert(parts.len > 10, theme)
+
+        for i in 1..<parts.len
+            val part = parts[i].trim()
+            var n: usize = 0
+
+            while n < part.len && is_name(part.bytes[n]) do n += 1
+
+            val name = part[0..<n]
+            val after = part[n..<part.len].trim()
+
+            assert(name.starts_with("--"), s"$theme: var($name")
+
+            if after.starts_with(",") then continue
+
+            assert(all.contains(s"$name:"), s"$theme uses $name, which nothing sets")
+        end for
+    end for
+end variables_are_set
+
+@test("juicerchurch has a line around the calendar and the cards, in both palettes")
+church_borders()
+    val css = sheet("juicerchurch")
+
+    // `--rule` has a value in each palette, and `--border` follows it.
+    has(css, "--border:    var(--rule);")
+    assert_eq(css.split("--rule: ").len, 3)
+end church_borders
 
 @test("the headings in a steps shortcode are numbered, whatever level the page shifts them to")
 numbered_steps()

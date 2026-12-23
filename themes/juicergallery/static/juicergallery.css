@@ -32,7 +32,7 @@
 
   --font-sans:  -apple-system, BlinkMacSystemFont, 'Inter', 'Helvetica Neue', 'Segoe UI', sans-serif;
   --font-serif: 'Iowan Old Style', 'Cormorant Garamond', Georgia, 'Times New Roman', serif;
-  --font-mono:  ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
+  --font-mono:  monospace;
 
   --measure:    62ch;
   --gutter:     1rem;
@@ -47,10 +47,10 @@
 }
 
 [data-theme="dark"] {
-  --brand:        #f3f1ec;
-  --brand-strong: #ffffff;
-  --brand-soft:   rgba(243, 241, 236, 0.16);
-  --accent:       #f59e0b;
+  --brand:        var(--derived-brand, #f3f1ec);
+  --brand-strong: var(--derived-brand-strong, #ffffff);
+  --brand-soft:   var(--derived-brand-soft, rgba(243, 241, 236, 0.16));
+  --accent:       var(--derived-accent, #f59e0b);
   --accent-soft:  rgba(245, 158, 11, 0.18);
 
   --bg:           #121110;
@@ -82,6 +82,7 @@ body {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
 }
+code, kbd, samp, pre { font-family: var(--font-mono); }
 
 a {
   color: var(--ink);

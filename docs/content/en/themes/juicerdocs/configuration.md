@@ -30,7 +30,7 @@ brandSoft       = "#dbeafe"        # blue-100
 accent          = "#0891b2"        # cyan-600
 leaf            = "#10b981"        # emerald-500
 
-# Dark-mode colors (a light color set without its dark one is used in both modes)
+# Dark-mode colors (without one, dark mode has a lighter shade of the light color)
 brandDark       = "#60a5fa"
 brandStrongDark = "#93c5fd"
 brandSoftDark   = "rgb(59 130 246 / .12)"
@@ -138,7 +138,7 @@ Any CSS color expression works: hex (`#...`), `rgb(...)`, `hsl(...)`, `oklch(...
 | `juicerdocs.accentDark`          | color  | `#c084fc`                     |
 | `juicerdocs.leafDark`            | color  | `#a3e635`                     |
 
-These apply when the user toggles dark mode (or the page loads with the `prefers-color-scheme: dark` system preference). A color you set in neither table keeps the default above. A color you set for light mode **alone** is used in dark mode too, which is *almost certainly wrong* for the brand pinks/blues, so set the dark one of each light color you set.
+These apply when the user toggles dark mode (or the page loads with the `prefers-color-scheme: dark` system preference). A color you set in neither table keeps the default above. Where you set a light color and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue. A printed page is black on white, whatever you set.
 
 [= tip =]
 **Picking a palette.** A handy starting point: pick a brand hue, then derive `brandStrong` (≈10% darker), `brandSoft` (very light tint at ~95% lightness), `brandDark` (≈10% lighter — dark mode wants more luminance), `brandStrongDark` (slightly lighter still), `brandSoftDark` (transparent overlay at ~12% alpha). Tools like [oklch.com](https://oklch.com/) and [coolors.co](https://coolors.co/) make this fast.
@@ -198,12 +198,12 @@ A printed page is its article and the footer, in black on white: no navigation o
 The `<head>` partial emits a `<style>` block after `juicerdocs.css` and your `customCSS`, redefining only the variables you've set:
 
 ```css
-:root {
+:root:not([data-theme="dark"]) {
   --brand:        #3b82f6;   /* from juicerdocs.brand */
   --brand-strong: #2563eb;   /* from juicerdocs.brandStrong */
   /* ... */
 }
-[data-theme="dark"] {
+:root[data-theme="dark"] {
   --brand:        #60a5fa;   /* from juicerdocs.brandDark */
   /* ... */
 }

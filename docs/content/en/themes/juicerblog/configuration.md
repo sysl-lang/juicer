@@ -92,7 +92,7 @@ A table for the palette, the fonts and the sizes, with a logo for the topbar. Al
 
 Any CSS color expression works: hex, `rgb(...)`, `hsl(...)`, `oklch(...)`, named colors. Values are dropped into a `<style>` block in `<head>` after `juicerblog.css` and your `customCSS`, redefining the named CSS variables.
 
-The dark palette has keys of its own, which are not derived from the light ones:
+The dark palette has keys of its own. Where you set a light color and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue. The defaults are:
 
 | Key                          | Default                    |
 |------------------------------|----------------------------|

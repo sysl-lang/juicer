@@ -14,8 +14,8 @@ voulez faire.
 Chaque thème lit une table `[juicerXxx]` de `site.toml` (où `Xxx` est le nom du
 thème) et émet un bloc `<style>` en ligne dans `<head>`. (juicerapi, bâti sur
 juicerdocs, lit `[juicerdocs]`.) Les propriétés CSS
-personnalisées sont supplantées sur `:root` (clair) ou `[data-theme="dark"]`
-(sombre). Le fichier CSS fourni est inchangé à travers chaque site qui utilise le
+personnalisées sont supplantées pour la palette claire, pour la sombre
+(`[data-theme="dark"]`) ou pour les deux. Le fichier CSS fourni est inchangé à travers chaque site qui utilise le
 thème — seul le petit bloc en ligne diffère.
 
 C'est la couche de thématisation la moins chère et la plus rapide — utilisez-la pour
@@ -33,18 +33,37 @@ de prose.
 | `leaf`         | `--leaf`         | Couleur tertiaire « vivante / fraîche » — pastilles d'événement récurrent, états de succès. |
 
 Chaque thème accepte les cinq, mais certains n'ont pas l'usage de l'un d'eux :
-juicergallery ne montre qu'`accent`, et juicerwiki `accent` et `brandStrong` ;
-juicerlanding et juicerportfolio n'utilisent pas `accent`, juicercook et
-juicerpodcast n'utilisent pas `brandSoft`, et de tous ceux-là seul juicerlanding
-utilise `leaf`.
+juicergallery ne montre qu'`accent` ; juicerlanding et juicerportfolio n'utilisent
+pas `accent`, juicercook et juicerpodcast n'utilisent pas `brandSoft`, et de tous
+ceux-là et de juicerwiki, seul juicerlanding utilise `leaf`. La page de chaque thème
+donne ceux qu'il utilise.
 
 Pour chaque jeton clair il y a une variante sombre : `brandDark`,
-`brandStrongDark`, `brandSoftDark`, `accentDark`, `leafDark`. Définissez-les pour
-supplanter la palette sombre codée en dur du thème sans déborder dans le mode clair.
-Un jeton clair ne vaut qu'en mode clair : là où sa variante sombre n'est pas
-définie, le mode sombre a la couleur du thème. La palette sombre sert tant que
-`<html>` porte `data-theme="dark"`. `juicerblog`, `juicercafe` et `juicerchurch`
-restent clairs tant que leur table n'a pas `darkMode = true`.
+`brandStrongDark`, `brandSoftDark`, `accentDark`, `leafDark`. La palette sombre
+sert tant que `<html>` porte `data-theme="dark"`, et jamais sur le papier.
+`juicerblog`, `juicercafe` et `juicerchurch` restent clairs tant que leur table n'a
+pas `darkMode = true`.
+
+### Le mode sombre à partir des couleurs claires
+
+Définissez `brand` seul, et le mode sombre en a une nuance plus claire, qui garde sa
+teinte et se lit sur le fond sombre. Il en va de même pour les quatre autres :
+
+| Vous définissez           | Le mode sombre a |
+|---------------------------|------------------|
+| `brand`, `accent`, `leaf` | la couleur à une clarté OKLCH d'au moins 0,78 |
+| `brandStrong`             | la couleur à une clarté d'au moins 0,87 |
+| `brandSoft`               | un léger voile de sa teinte, puisque c'est un fond |
+
+Une couleur vive y perd un peu de sa force. Une couleur déjà claire reste telle
+quelle. juicerlanding et juicerpodcast écrivent aussi en sombre le texte de leurs
+boutons, là où il est posé sur une telle nuance.
+
+Une clé en `Dark` prend la place de la nuance, et une règle `[data-theme="dark"]`
+dans une feuille de style à vous aussi. Les navigateurs d'avant les couleurs
+relatives de CSS (Chrome 119, Safari 16.4, Firefox 128) montrent la couleur sombre du
+thème. Un jeton que vous ne définissez sous aucune des deux formes garde la valeur du
+thème dans les deux modes.
 
 ### Jetons de typographie
 

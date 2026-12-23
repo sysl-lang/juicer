@@ -22,6 +22,8 @@
   --brand-soft:   #eef2ff;          /* indigo-50 */
   --accent:       #f59e0b;          /* amber-500 — CTAs */
   --leaf:         #10b981;          /* emerald-500 — checks/success */
+  --on-brand:        white;         /* words on --brand */
+  --on-brand-strong: white;         /* words on --brand-strong */
 
   /* Surfaces */
   --bg:           #ffffff;
@@ -63,11 +65,13 @@
 }
 
 [data-theme="dark"] {
-  --brand:        #818cf8;          /* indigo-400 — lifted for dark */
-  --brand-strong: #c7d2fe;          /* indigo-200 */
-  --brand-soft:   rgba(129, 140, 248, 0.12);
-  --accent:       #fbbf24;          /* amber-400 */
-  --leaf:         #34d399;          /* emerald-400 */
+  --brand:        var(--derived-brand, #818cf8);  /* indigo-400 — lifted for dark */
+  --brand-strong: var(--derived-brand-strong, #c7d2fe);  /* indigo-200 */
+  --brand-soft:   var(--derived-brand-soft, rgba(129, 140, 248, 0.12));
+  --accent:       var(--derived-accent, #fbbf24);  /* amber-400 */
+  --leaf:         var(--derived-leaf, #34d399);  /* emerald-400 */
+  --on-brand:        var(--derived-on-brand, white);
+  --on-brand-strong: var(--derived-on-brand-strong, white);
 
   --bg:           #0b1120;          /* slate-950-ish */
   --bg-soft:      #0f172a;          /* slate-900 */
@@ -245,7 +249,7 @@ code, pre, kbd, samp {
 .juicerlanding-topbar-cta {
   padding: 0.5rem 1rem;
   background: var(--brand);
-  color: white;
+  color: var(--on-brand);
   border-radius: var(--radius);
   font-size: 0.9375rem;
   font-weight: 600;
@@ -253,7 +257,7 @@ code, pre, kbd, samp {
 }
 .juicerlanding-topbar-cta:hover {
   background: var(--brand-strong);
-  color: white;
+  color: var(--on-brand-strong);
   transform: translateY(-1px);
 }
 
@@ -278,11 +282,11 @@ code, pre, kbd, samp {
 
 .juicerlanding-btn--primary {
   background: var(--brand);
-  color: white;
+  color: var(--on-brand);
 }
 .juicerlanding-btn--primary:hover {
   background: var(--brand-strong);
-  color: white;
+  color: var(--on-brand-strong);
   box-shadow: var(--shadow-glow);
 }
 
@@ -296,24 +300,25 @@ code, pre, kbd, samp {
   color: var(--brand);
 }
 
+/* These two are for the band of --brand at the foot of the page. */
 .juicerlanding-btn--inverse {
-  background: white;
+  background: var(--on-brand);
   color: var(--brand-strong);
 }
 .juicerlanding-btn--inverse:hover {
-  background: var(--brand-soft);
+  background: var(--derived-on-brand, var(--brand-soft));
   color: var(--brand-strong);
 }
 
 .juicerlanding-btn--ghost {
   background: transparent;
-  color: white;
-  border-color: rgba(255, 255, 255, 0.3);
+  color: var(--on-brand);
+  border-color: color-mix(in srgb, var(--on-brand) 30%, transparent);
 }
 .juicerlanding-btn--ghost:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: white;
-  border-color: rgba(255, 255, 255, 0.5);
+  background: color-mix(in srgb, var(--on-brand) 12%, transparent);
+  color: var(--on-brand);
+  border-color: color-mix(in srgb, var(--on-brand) 50%, transparent);
 }
 
 /* ============================================================
@@ -703,7 +708,7 @@ code, pre, kbd, samp {
   left: 50%;
   transform: translateX(-50%);
   background: var(--brand);
-  color: white;
+  color: var(--on-brand);
   padding: 0.25rem 0.875rem;
   border-radius: var(--radius-pill);
   font-size: 0.75rem;
@@ -877,7 +882,7 @@ code, pre, kbd, samp {
 .juicerlanding-final-cta {
   padding: 5rem var(--gutter);
   background: linear-gradient(135deg, var(--brand-strong) 0%, var(--brand) 100%);
-  color: white;
+  color: var(--on-brand);
   text-align: center;
 }
 .juicerlanding-final-cta-inner {
@@ -887,13 +892,13 @@ code, pre, kbd, samp {
 .juicerlanding-final-cta-title {
   font-size: 2.5rem;
   margin-bottom: 1rem;
-  color: white;
+  color: var(--on-brand);
   letter-spacing: -0.025em;
 }
 .juicerlanding-final-cta-body {
   font-size: 1.1875rem;
   margin-bottom: 2rem;
-  color: rgba(255, 255, 255, 0.9);
+  color: color-mix(in srgb, var(--on-brand) 90%, transparent);
 }
 .juicerlanding-final-cta-actions {
   display: flex;

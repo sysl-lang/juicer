@@ -136,14 +136,14 @@ url   = "https://podcasts.apple.com/..."
 |---------------|--------------------------|------|
 | `brand`       | `#2b1f4a`                | Headings, the show's name, subscribe buttons. |
 | `brandStrong` | `#160d2d`; dark `#ffffff` | Links and the RSS icon under the pointer. |
-| `brandSoft`   | `#e2dded`; dark `rgba(213, 205, 236, 0.16)` | Sets `--brand-soft`. No rule of the theme uses it; it is there for a stylesheet of your own. |
 | `accent`      | `#e36e5b`                | Links, the RSS icon, subscribe buttons under the pointer. |
 | `brandDark`   | `#d5cdec`                | `brand` in dark mode. |
 | `accentDark`  | `#ff8e7a`                | `accent` in dark mode. |
 | `fontSans`    | system sans-serif stack  | All text, headings included. |
-| `fontSerif`   | `'Iowan Old Style', Georgia, serif` | Sets `--font-serif`, which no rule of the theme uses either. |
 | `cover`       | that of `[podcast]`      | Show artwork, in the home page's hero and the `PodcastSeries` JSON-LD. |
 | `logo`        | unset                    | Path of a picture shown before the show's name in the topbar. |
 | `subscribe`   | unset                    | `{label, url}` entries, the buttons in the home page's hero. |
 
-A colour that you set is for light mode alone. In dark mode the theme has its own until you set the key that ends in `Dark`: `brandDark`, `brandStrongDark`, `brandSoftDark`, `accentDark`.
+Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours). The key for `brandStrong` is `brandStrongDark`.
+
+Nothing in the theme has the colour of `brandSoft` or `leaf`, or the face of `fontSerif`. For a stylesheet of your own, `brandSoft` sets `--brand-soft` (`#e2dded`; dark `rgba(213, 205, 236, 0.16)`) and `fontSerif` sets `--font-serif` (`'Iowan Old Style', Georgia, serif`).

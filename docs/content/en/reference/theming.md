@@ -13,8 +13,8 @@ override — use whichever fits the change you want to make.
 Each theme reads a `[juicerXxx]` table from `site.toml` (where `Xxx`
 is the theme's name) and emits an inline `<style>` block in
 `<head>`. (juicerapi, which is built on juicerdocs, reads
-`[juicerdocs]`.) CSS custom properties get overridden on `:root` (light) or
-`[data-theme="dark"]` (dark). The bundled CSS file is unchanged
+`[juicerdocs]`.) CSS custom properties get overridden for the light
+palette, the dark one (`[data-theme="dark"]`) or both. The bundled CSS file is unchanged
 across every site that uses the theme — only the small inline block
 differs.
 
@@ -32,17 +32,38 @@ adjustments, font swaps, prose-column widening.
 | `leaf`         | `--leaf`         | Tertiary "alive / fresh" colour — recurring-event chips, success states. |
 
 Every theme takes all five, but some have no use for one: juicergallery
-shows only `accent`, and juicerwiki `accent` and `brandStrong`;
-juicerlanding and juicerportfolio don't use `accent`, juicercook and
-juicerpodcast don't use `brandSoft`, and none of these but juicerlanding
-uses `leaf`.
+shows only `accent`; juicerlanding and juicerportfolio don't use
+`accent`, juicercook and juicerpodcast don't use `brandSoft`, and of
+these and juicerwiki only juicerlanding uses `leaf`. Each theme's page has
+the ones it uses.
 
 For each light token there is a dark variant: `brandDark`,
-`brandStrongDark`, `brandSoftDark`, `accentDark`, `leafDark`. A light
-token is for light mode alone: where its dark variant isn't set, dark
-mode has the theme's own colour. The dark palette is used while `<html>`
-has `data-theme="dark"`. `juicerblog`, `juicercafe` and `juicerchurch`
-are light only until their table has `darkMode = true`.
+`brandStrongDark`, `brandSoftDark`, `accentDark`, `leafDark`. The dark
+palette is used while `<html>` has `data-theme="dark"`, and never on
+paper. `juicerblog`, `juicercafe` and `juicerchurch` are light only until
+their table has `darkMode = true`.
+
+### Dark mode from the light colours
+
+Set `brand` alone, and dark mode has a lighter shade of it, which keeps
+its hue and can be read on the dark ground. The same goes for the other
+four:
+
+| You set                   | Dark mode has |
+|---------------------------|---------------|
+| `brand`, `accent`, `leaf` | the colour at an OKLCH lightness of at least 0.78 |
+| `brandStrong`             | the colour at a lightness of at least 0.87 |
+| `brandSoft`               | a thin tint of its hue, as it is a background |
+
+A strong colour loses some of its strength on the way. One that is light
+already stays as it is. juicerlanding and juicerpodcast also turn the words
+on their buttons dark, where these stand on such a shade.
+
+A `Dark` key takes the place of the shade, and so does a
+`[data-theme="dark"]` rule in a stylesheet of yours. Browsers from before
+CSS relative colours (Chrome 119, Safari 16.4, Firefox 128) show the
+theme's own dark colour. A token that you set in neither form keeps the
+theme's own in both modes.
 
 ### Typography tokens
 

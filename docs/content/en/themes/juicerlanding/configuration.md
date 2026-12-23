@@ -81,12 +81,10 @@ All optional. Anything you don't set keeps the slate / indigo defaults. The full
 | `brand`            | `--brand`        | `#4f46e5` (indigo-600) | Primary brand colour — links, primary buttons, the "Most popular" badge, borders of cards under the pointer. |
 | `brandStrong`      | `--brand-strong` | `#3730a3` (indigo-800) | Primary buttons and links under the pointer; eyebrow text and inline code; the lower end of the final CTA's gradient. |
 | `brandSoft`        | `--brand-soft`   | `#eef2ff` (indigo-50)  | Background of the eyebrow chip, the feature icons, and quotations; hero gradient. |
-| `accent`           | `--accent`       | `#f59e0b` (amber-500)  | The theme's style sheet uses it nowhere. It is there for your own `customCSS`. |
 | `leaf`             | `--leaf`         | `#10b981` (emerald-500) | Checkmark colour in the pricing + code-section bullet lists. |
 | `brandDark`        | `--brand` *(dark)* | `#818cf8` (indigo-400) | Lifted indigo for dark-mode backgrounds. |
 | `brandStrongDark`  | `--brand-strong` *(dark)* | `#c7d2fe` (indigo-200) | |
 | `brandSoftDark`    | `--brand-soft` *(dark)* | `rgba(129,140,248,0.12)` | |
-| `accentDark`       | `--accent` *(dark)* | `#fbbf24` (amber-400) | |
 | `leafDark`         | `--leaf` *(dark)* | `#34d399` (emerald-400) | |
 | `fontSans`         | `--font-sans`    | Inter stack | Body / UI / heading face. |
 | `fontMono`         | `--font-mono`    | JetBrains Mono stack | Code blocks. |
@@ -95,7 +93,9 @@ All optional. Anything you don't set keeps the slate / indigo defaults. The full
 | `radiusLg`         | `--radius-lg`    | `1rem` | Large border-radius (cards, screenshots, code frames). |
 | `logo`             | (none)           | unset | Path to a small image; rendered next to the brand name in the topbar + footer. |
 
-A `*Dark` key is not derived from its light one. Where you set only the light one, dark mode has the theme's own colour.
+Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue. The words on the buttons and on the closing band are then dark.
+
+Nothing in the theme has the colour of `accent`. It sets `--accent` (`#f59e0b`; dark `#fbbf24`) for your own `customCSS`.
 
 ## Section blocks
 

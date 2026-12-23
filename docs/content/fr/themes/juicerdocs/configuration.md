@@ -30,7 +30,7 @@ brandSoft       = "#dbeafe"        # blue-100
 accent          = "#0891b2"        # cyan-600
 leaf            = "#10b981"        # emerald-500
 
-# Dark-mode colors (a light color set without its dark one is used in both modes)
+# Dark-mode colors (without one, dark mode has a lighter shade of the light color)
 brandDark       = "#60a5fa"
 brandStrongDark = "#93c5fd"
 brandSoftDark   = "rgb(59 130 246 / .12)"
@@ -138,7 +138,7 @@ Toute expression de couleur CSS fonctionne : hex (`#...`), `rgb(...)`, `hsl(...)
 | `juicerdocs.accentDark`          | color  | `#c084fc`                     |
 | `juicerdocs.leafDark`            | color  | `#a3e635`                     |
 
-Celles-ci s'appliquent quand l'utilisateur bascule en mode sombre (ou que la page se charge avec la préférence système `prefers-color-scheme: dark`). Une couleur que vous ne définissez dans aucune des deux tables garde la valeur par défaut ci-dessus. Une couleur définie pour le **seul** mode clair sert aussi en mode sombre, ce qui est *presque certainement faux* pour les roses/bleus de marque : définissez donc la couleur sombre de chaque couleur claire que vous définissez.
+Celles-ci s'appliquent quand l'utilisateur bascule en mode sombre (ou que la page se charge avec la préférence système `prefers-color-scheme: dark`). Une couleur que vous ne définissez dans aucune des deux tables garde la valeur par défaut ci-dessus. Là où vous définissez une couleur claire sans sa couleur sombre, le mode sombre en a une [nuance plus claire](/fr/reference/theming/#le-mode-sombre-à-partir-des-couleurs-claires), et pour `brandSoft` un léger voile de sa teinte. Une page imprimée est en noir sur blanc, quoi que vous définissiez.
 
 [= tip =]
 **Choisir une palette.** Un point de départ pratique : choisissez une teinte de marque, puis dérivez `brandStrong` (≈10 % plus sombre), `brandSoft` (teinte très claire à ~95 % de luminosité), `brandDark` (≈10 % plus clair — le mode sombre veut plus de luminance), `brandStrongDark` (légèrement plus clair encore), `brandSoftDark` (superposition transparente à ~12 % d'alpha). Des outils comme [oklch.com](https://oklch.com/) et [coolors.co](https://coolors.co/) rendent cela rapide.
@@ -198,12 +198,12 @@ Une page imprimée se réduit à son article et au pied de page, en noir sur bla
 Le partial `<head>` émet un bloc `<style>` après `juicerdocs.css` et vos `customCSS`, redéfinissant uniquement les variables que vous avez définies :
 
 ```css
-:root {
+:root:not([data-theme="dark"]) {
   --brand:        #3b82f6;   /* from juicerdocs.brand */
   --brand-strong: #2563eb;   /* from juicerdocs.brandStrong */
   /* ... */
 }
-[data-theme="dark"] {
+:root[data-theme="dark"] {
   --brand:        #60a5fa;   /* from juicerdocs.brandDark */
   /* ... */
 }

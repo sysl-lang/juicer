@@ -13,6 +13,7 @@
   --brand-soft:   #e2dded;
   --accent:       #e36e5b;
   --accent-soft:  #fbe1da;
+  --on-accent:    white;
 
   --bg:           #fbf8f3;
   --bg-soft:      #f3eee5;
@@ -41,11 +42,12 @@
 }
 
 [data-theme="dark"] {
-  --brand:        #d5cdec;
-  --brand-strong: #ffffff;
-  --brand-soft:   rgba(213, 205, 236, 0.16);
-  --accent:       #ff8e7a;
+  --brand:        var(--derived-brand, #d5cdec);
+  --brand-strong: var(--derived-brand-strong, #ffffff);
+  --brand-soft:   var(--derived-brand-soft, rgba(213, 205, 236, 0.16));
+  --accent:       var(--derived-accent, #ff8e7a);
   --accent-soft:  rgba(255, 142, 122, 0.18);
+  --on-accent:    var(--derived-on-accent, white);
 
   --bg:           #14102a;
   --bg-soft:      #1a153a;
@@ -255,7 +257,7 @@ p { margin: 0 0 1em 0; }
 }
 .juicerpodcast-subscribe-link:hover {
   background: var(--accent);
-  color: white;
+  color: var(--on-accent);
 }
 
 /* ============================================================

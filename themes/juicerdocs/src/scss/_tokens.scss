@@ -62,11 +62,11 @@
   --fg-soft:      #d4d4d4;
   --muted:        #a1a1aa;
 
-  --brand:        #ec4899;
-  --brand-strong: #f472b6;
-  --brand-soft:   rgba(236,72,153,0.18);
-  --accent:       #c084fc;
-  --leaf:         #a3e635;
+  --brand:        var(--derived-brand, #ec4899);
+  --brand-strong: var(--derived-brand-strong, #f472b6);
+  --brand-soft:   var(--derived-brand-soft, rgba(236,72,153,0.18));
+  --accent:       var(--derived-accent, #c084fc);
+  --leaf:         var(--derived-leaf, #a3e635);
 
   --code-bg:      #15131c;
   --code-fg:      #ececf1;

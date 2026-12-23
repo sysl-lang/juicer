@@ -103,7 +103,7 @@ accentDark   = "#d99a52"
 | `fontSerif`       | `'Crimson Pro', 'Iowan Old Style', …` | | The text, headings, and the site's name |
 | `fontMono`        | `ui-monospace, 'SF Mono', …` | | Code, and the counts of tags |
 
-A key without `Dark` is for the light palette alone. The theme loads no fonts: a face that readers may not have needs a style sheet under `customCSS` that loads it.
+Where you set a light color and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue. The theme loads no fonts: a face that readers may not have needs a style sheet under `customCSS` that loads it.
 
 See [Reference → Theming](/reference/theming/) for the shared theming model.
 

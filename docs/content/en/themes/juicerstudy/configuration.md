@@ -99,7 +99,7 @@ Any CSS color expression works: hex (`#...`), `rgb(...)`, `hsl(...)`, `oklch(...
 | `juicerstudy.accentDark`         | color  | `#fdba74`                     |
 | `juicerstudy.leafDark`           | color  | `#86efac`                     |
 
-A light color that you set without its dark one holds in dark mode too, which is almost certainly wrong there. So for each light color you set, set the dark one as well.
+Where you set a light color and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue.
 
 ### Typography
 
@@ -211,12 +211,12 @@ The `<head>` partial emits a `<style>` block immediately after
 `juicerstudy.css`, redefining only the variables you've set:
 
 ```css
-:root {
+:root:not([data-theme="dark"]) {
   --brand:        #475569;   /* from juicerstudy.brand */
   --brand-strong: #334155;   /* from juicerstudy.brandStrong */
   /* ... */
 }
-[data-theme="dark"] {
+:root[data-theme="dark"] {
   --brand:        #94a3b8;   /* from juicerstudy.brandDark */
   /* ... */
 }
