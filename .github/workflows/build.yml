@@ -1,0 +1,122 @@
+name: Build
+
+# Builds juicer for each platform it ships for, runs its suite, packs what a release attaches, and tries
+# the packages on machines that have never built juicer. The CI and Release workflows both call this, so
+# every push has been through all of a release but the publishing.
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # A program runs on the macOS it was built on and later ones, and on Linux with the glibc and
+          # library versions it was built with and later ones. So these are the oldest systems that
+          # Homebrew supports fully, and not the `-latest` labels, which move.
+          - { platform: macos-arm64, runner: macos-15 }
+          - { platform: linux-arm64, runner: ubuntu-24.04-arm }
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/toolchain
+
+      # Two of the tests run the real programs, and pass over themselves where these are missing.
+      - name: Install sass and esbuild
+        run: npm install --global sass esbuild
+
+      - name: Check the third-party notices
+        run: packaging/check-notices.sh
+
+      - name: Build
+        run: sysl build .
+
+      - name: Test
+        run: sysl test .
+
+      - name: Pack
+        run: packaging/package.sh "${{ matrix.platform }}" dist
+
+      - name: Try the package
+        run: packaging/smoke.sh dist/juicer-*.tar.gz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: juicer-${{ matrix.platform }}
+          path: dist/juicer-*
+          if-no-files-found: error
+
+  # The way of installing that docs/content/en/getting-started/deploy-gh-pages.md gives, with the
+  # libraries it names and nothing else.
+  tarball:
+    name: tarball on a fresh Ubuntu
+    needs: build
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: juicer-linux-arm64
+          path: dist
+
+      - name: Install the libraries
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libavif16 liblcms2-2 libonig5 libuv1t64 libwebp7 libyaml-0-2
+
+      - name: Install juicer
+        run: sudo tar -xzf dist/juicer-*-linux-arm64.tar.gz -C /usr/local --strip-components=1
+
+      - name: Try it
+        run: packaging/smoke.sh /usr/local
+
+  formula:
+    name: formula on ${{ matrix.runner }}
+    needs: build
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-26, ubuntu-24.04-arm]
+    env:
+      HOMEBREW_NO_AUTO_UPDATE: 1
+      HOMEBREW_NO_INSTALL_CLEANUP: 1
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: juicer-*
+          path: dist
+          merge-multiple: true
+
+      - uses: Homebrew/actions/setup-homebrew@main
+
+      # A tap on this machine alone, whose formula has the packages just built in place of the released
+      # ones.
+      - name: Install from the formula
+        run: |
+          version=$(packaging/version.sh)
+          brew tap-new --no-git juicer/local
+          packaging/brew-formula.sh "$version" --from dist --url "file://$PWD/dist" \
+            -o "$(brew --repository juicer/local)/Formula/juicer.rb"
+          brew install --formula juicer/local/juicer
+
+      - name: Test the formula
+        run: brew test juicer/local/juicer
+
+      - name: Audit the formula
+        run: brew style juicer/local/juicer
+
+      - name: Try it
+        run: packaging/smoke.sh "$(brew --prefix juicer/local/juicer)"

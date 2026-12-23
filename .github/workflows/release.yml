@@ -1,0 +1,76 @@
+name: Release
+
+# A tag `v1.2.3` builds and tries the packages as every push does, and then makes the GitHub release
+# with them. The notes are docs/releases/1.2.3.md. A release that is there already keeps its notes and
+# has its packages replaced.
+on:
+  push:
+    tags: ['v[0-9]*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Check that the tag, the version and the notes agree
+        run: packaging/check-release.sh "$GITHUB_REF_NAME"
+
+  build:
+    needs: check
+    uses: ./.github/workflows/build.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: juicer-*
+          path: dist
+          merge-multiple: true
+
+      - name: Write the checksums and the formula
+        run: packaging/release-files.sh dist
+
+      # The release is a draft until every file is attached, so that nobody meets one that is half made.
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if ! gh release view "$TAG" > /dev/null 2>&1; then
+            gh release create "$TAG" --verify-tag --draft --title "juicer ${TAG#v}" \
+              --notes-file "docs/releases/${TAG#v}.md"
+          fi
+
+          gh release upload "$TAG" dist/juicer-*.tar.gz dist/SHA256SUMS --clobber
+          gh release edit "$TAG" --draft=false
+
+      - name: Show the formula
+        run: |
+          {
+            echo "### Formula/juicer.rb for sysl-lang/homebrew-tap"
+            echo
+            echo '```ruby'
+            cat dist/juicer.rb
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: formula
+          path: dist/juicer.rb

@@ -1,0 +1,57 @@
+name: sysl and juicer's libraries
+description: Installs a pinned sysl and the C libraries juicer links, on Linux arm64 or macOS arm64.
+
+inputs:
+  sysl:
+    description: The version of sysl. Each version has its checksums below.
+    default: 0.23.0
+
+runs:
+  using: composite
+  steps:
+    - name: Install the libraries (Linux)
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q clang llvm pkg-config \
+          libavif-dev liblcms2-dev libonig-dev libuv1-dev libwebp-dev libyaml-dev
+
+    - name: Install the libraries (macOS)
+      if: runner.os == 'macOS'
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: 1
+        HOMEBREW_NO_INSTALL_CLEANUP: 1
+      run: brew install --quiet libavif libuv libyaml little-cms2 llvm oniguruma pkgconf webp
+
+    # The checksums are written here, and not read from the release, so that a tarball that was replaced
+    # is refused.
+    - name: Install sysl ${{ inputs.sysl }}
+      shell: bash
+      env:
+        VERSION: ${{ inputs.sysl }}
+        MACHINE: ${{ runner.os }}-${{ runner.arch }}
+      run: |
+        case "$VERSION $MACHINE" in
+          "0.23.0 Linux-ARM64")
+            target=linux-arm64
+            sum=e1ede641a88e2c98662cdf29201e71442c510d03eee549c8be91766be419c6ad ;;
+          "0.23.0 macOS-ARM64")
+            target=darwin-arm64
+            sum=0f0b299234a3d09d7aa271a41d1fb87644c025b70dda6332194796b4038d7eb8 ;;
+          *)
+            echo "::error::no checksum is known for sysl $VERSION on $MACHINE"
+            exit 1 ;;
+        esac
+
+        file="$RUNNER_TEMP/sysl.tar.gz"
+        curl -fsSL --retry 3 -o "$file" \
+          "https://github.com/sysl-lang/sysl/releases/download/v$VERSION/sysl-$VERSION-$target.tar.gz"
+        echo "$sum  $file" | shasum -a 256 -c -
+
+        mkdir -p "$RUNNER_TEMP/sysl"
+        tar -xzf "$file" -C "$RUNNER_TEMP/sysl"
+        bin=$(dirname "$(find "$RUNNER_TEMP/sysl" -path '*/bin/sysl' -type f)")
+        echo "$bin" >> "$GITHUB_PATH"
+        "$bin/sysl" --version
