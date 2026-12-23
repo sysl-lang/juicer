@@ -1075,7 +1075,7 @@ hr {
   gap: 0.75rem;
   padding: 0.375rem 0;
 }
-.juicerstudy-page-list a {
+.juicerstudy-page-list li > a {
   color: var(--brand);
   font-weight: 500;
 }
