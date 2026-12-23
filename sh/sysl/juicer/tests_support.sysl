@@ -76,6 +76,12 @@ fixture(settings: string = "") -> Fixture
     f.write("content/_index.md", "---\ntitle: home\n---\n\n# H\n")
     f
 
+/** A file or directory of juicer's own repository. */
+repository(rel: string) -> string
+    val here = __FILE__
+
+    join(here[0..<here.last_index_of("/sh/sysl/juicer/").expect("this file sits under sh/sysl/juicer")], rel)
+
 /** What a site without `[assets]` builds of them. */
 no_assets() -> BuiltAssets = BuiltAssets(sysl.container.map(), [], [])
 

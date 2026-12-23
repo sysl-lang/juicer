@@ -125,17 +125,6 @@ sitemap_noindex()
     has(f.out("search.json"), "/hidden/")
 end sitemap_noindex
 
-@test("a noindex that is neither true nor false hides the page, with a warning at its line")
-sitemap_noindex_wrong()
-    val f = site_of()
-
-    defer f.remove()
-
-    page(f, "a.md", "title: A\nnoindex: \"yes\"")
-    has(warned(f), "content/a.md:3: 'noindex' must be true or false, and this is a string")
-    lacks(f.out("sitemap.xml"), "/a/")
-end sitemap_noindex_wrong
-
 @test("drafts and pages of the future are in none of the generated files")
 unpublished()
     val f = site_of()

@@ -1,0 +1,23 @@
+# Every kind of markup that a theme styles, on a few pages, for `tools/compare.py`. The demos do not have
+# all of it. Another theme is tried with `--set 'theme = "juicerstudy"'`.
+
+title         = "Markup"
+description   = "What juicer writes, for a theme to style."
+baseURL       = "http://localhost:8080"
+themeDir      = "../../themes"
+theme         = "juicerdocs"
+htmlDir       = ""
+headingShift  = 0
+repoURL       = "https://example.com/markup"
+author        = "A. Writer"
+showCopyright = true
+
+nav = ["Guide", "guide/_index.md", "guide/alerts.md", { "Mathematics & more" = "guide/math.md" }, "Reference", "ref/blocks.md", "ref/shortcodes.md"]
+
+[juicerdocs]
+math    = true
+version = "v1.2.3"
+editURL = "https://example.com/edit/main/content"
+
+[juicerstudy]
+math = true

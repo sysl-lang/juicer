@@ -414,7 +414,8 @@ end set_backlinks
 /** What a template sees as `.site`: the settings, the data files and the words, and with them the
  * pages in the order they were read, the same by address, the home page as `root`, the navigation and the
  * time of the build. In a site with several languages it has the pages of them all, and the home page
- * of the default one unless there is one above them.
+ * of the default one unless there is one above them. `feedURL` is the address of the site's feed for
+ * `relURL`, and is absent where feeds are off.
  */
 private site_record(host: Host, graph: Graph, pages: Buf[&Described], now: Instant) -> Result[squiggly.Value, BuildError]
     val out = host.site_data()
@@ -439,11 +440,15 @@ private site_record(host: Host, graph: Graph, pages: Buf[&Described], now: Insta
         None -> home_of(graph, host.site.config.default_language, pages))
     out.put("toc", navigation(host.site.config, host.site.config.default_language, pages, pages)?)
     out.put("now", time)
+
+    if host.site.config.settings.truth("feeds", true)? then out.put("feedURL", squiggly.Str("/feed.xml"))
+
     Ok(out)
 end site_record
 
 /** `.site.toc`: a list of labels, each `{label}`, and of runs of pages, each `{headings}`, where a
- * page is `{href, html}`: its address for `relURL`, and its first heading or else its title.
+ * page is `{href, html, title}`: its address for `relURL`, its first heading or else its title, and its
+ * title as `.page.title` has it. Both are the words that `nav` gives it, escaped, where it gives any.
  *
  * It follows the configuration's `nav`, where a string that names a Markdown file is that page, any
  * other string is a label, and `{ "Words" = "file.md" }` is a page under words of its own. Without a
@@ -523,6 +528,8 @@ private struct Navigation
             Some(s) -> escape_html(s)
             None ->
                 if p.contents.len > 0 then p.parsed.text.without_calls(p.contents[0].html)? else escape_html(title)))
+
+        link.put("title", squiggly.Str(words.map(s -> escape_html(s)).unwrap_or(title)))
 
         val run = self.run match
             Some(r) -> r
