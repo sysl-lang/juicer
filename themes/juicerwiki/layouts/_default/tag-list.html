@@ -7,7 +7,7 @@
   {{ if .site.favicon }}<link rel="icon" href="{{ relURL .site.favicon }}">{{ end }}
 
   <!-- tag-list / tag-page / 404 bypass baseof, so the pre-paint theme
-       script + site palette overrides are inlined here. -->
+       script is inlined here. -->
   <script>
     (function() {
       try {
@@ -20,24 +20,7 @@
     })();
   </script>
 
-  <link rel="stylesheet" href="{{ relURL '/juicerwiki.css' }}">
-
-  {{ if .site.juicerwiki }}
-  <style>
-    :root {
-      {{ if .site.juicerwiki.brand }}--brand: {{ .site.juicerwiki.brand }};{{ end }}
-      {{ if .site.juicerwiki.brandStrong }}--brand-strong: {{ .site.juicerwiki.brandStrong }};{{ end }}
-      {{ if .site.juicerwiki.brandSoft }}--brand-soft: {{ .site.juicerwiki.brandSoft }};{{ end }}
-      {{ if .site.juicerwiki.accent }}--accent: {{ .site.juicerwiki.accent }};{{ end }}
-      {{ if .site.juicerwiki.fontSans }}--font-sans: {{ .site.juicerwiki.fontSans }};{{ end }}
-      {{ if .site.juicerwiki.fontSerif }}--font-serif: {{ .site.juicerwiki.fontSerif }};{{ end }}
-    }
-    [data-theme="dark"] {
-      {{ if .site.juicerwiki.brandDark }}--brand: {{ .site.juicerwiki.brandDark }};{{ end }}
-      {{ if .site.juicerwiki.accentDark }}--accent: {{ .site.juicerwiki.accentDark }};{{ end }}
-    }
-  </style>
-  {{ end }}
+  {{ partial 'styles' . }}
 </head>
 <body>
   <div class="juicerwiki-page">

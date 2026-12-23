@@ -10,9 +10,9 @@
    Tokens
    ============================================================ */
 :root {
-  --brand:        #3b2c1e;
-  --brand-strong: #1f150c;
-  --brand-soft:   #e9dfd0;
+  --brand:        var(--ink);           /* the site's name and headings */
+  --brand-strong: #1f150c;              /* a link under the pointer */
+  --brand-soft:   var(--surface-soft);  /* the ground of what is under the pointer */
   --accent:       #7a4a1c;
   --accent-soft:  #f0e0c8;
 
@@ -41,9 +41,7 @@
 }
 
 [data-theme="dark"] {
-  --brand:        #f1e7d6;
   --brand-strong: #ffffff;
-  --brand-soft:   rgba(241, 231, 214, 0.14);
   --accent:       #d99a52;
   --accent-soft:  rgba(217, 154, 82, 0.16);
 
@@ -99,7 +97,7 @@ h1, h2, h3, h4, h5, h6 {
   line-height: 1.18;
   font-weight: 500;
   letter-spacing: -0.005em;
-  color: var(--ink);
+  color: var(--brand);
 }
 h1 { font-size: 2.4rem; letter-spacing: -0.02em; font-weight: 400; }
 h2 { font-size: 1.55rem; }
@@ -163,7 +161,7 @@ blockquote {
   display: inline-flex;
   align-items: baseline;
   gap: 0.5rem;
-  color: var(--ink);
+  color: var(--brand);
   background-image: none;
   font-family: var(--font-serif);
 }
@@ -236,7 +234,7 @@ blockquote {
   transition: background var(--transition), color var(--transition), border-color var(--transition);
 }
 .juicerwiki-theme-toggle:hover {
-  background: var(--surface-soft);
+  background: var(--brand-soft);
   color: var(--accent);
   border-color: var(--rule);
 }
@@ -333,7 +331,7 @@ blockquote {
   margin: 0 0 0.2rem;
 }
 .juicerwiki-notelist-title a {
-  color: var(--ink);
+  color: var(--brand);
   background-image: none;
 }
 .juicerwiki-notelist-title a:hover { color: var(--accent); background-image: none; }
@@ -565,7 +563,7 @@ blockquote {
   text-decoration: none;
 }
 .juicerwiki-search-result-link:hover {
-  background: var(--surface-soft);
+  background: var(--brand-soft);
   color: var(--accent);
   background-image: none;
 }

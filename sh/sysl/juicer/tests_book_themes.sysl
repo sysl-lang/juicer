@@ -107,9 +107,9 @@ study_figure_shape()
 
     assert(css.contains(".juicer-figure img {\n  width: 100%;\n  height: auto;\n"))
 
-@test("the addresses that juicerstudy and juicerwiki give to search engines are whole ones")
+@test("the addresses that juicerstudy, juicerwiki and juicerdocs give to search engines are whole ones")
 book_addresses()
-    for theme in ["juicerstudy", "juicerwiki"]
+    for theme in ["juicerstudy", "juicerwiki", "juicerdocs"]
         val f = two_languages(theme)
 
         defer f.remove()
@@ -120,3 +120,32 @@ book_addresses()
 
         if theme == "juicerstudy" then has(f, "b/index.html", "\"image\": \"http://x.org/sub/img/b.jpg\"")
 end book_addresses
+
+@test("every page of a juicerwiki site has the site's style sheets and its settings, the tag and 404 pages too")
+wiki_styles()
+    val f = two_languages("juicerwiki")
+
+    defer f.remove()
+
+    f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x.org/sub/\"\nthemeDir = \"${repository("themes")}\"\n" +
+                         "theme = \"juicerwiki\"\nlanguages = [\"en\", \"fr\"]\ndefaultLanguage = \"en\"\n" +
+                         "defaultLanguageInRoot = true\ncustomCSS = [\"own.css\"]\n[juicerwiki]\nbrand = \"#111111\"\n" +
+                         "fontMono = \"Mono\"\nbrandStrongDark = \"#222222\"\nbrandSoftDark = \"#333333\"\n")
+    assert_eq(f.build(), "built")
+
+    for file in ["index.html", "a/index.html", "tags/index.html", "tags/wine/index.html", "404.html"]
+        for part in ["href=\"/sub/own.css\"", "--brand: #111111;", "--font-mono: Mono;", "--brand-strong: #222222;",
+                     "--brand-soft: #333333;"]
+            has(f, file, part)
+
+        // A light brand without a dark one leaves the headings of the dark palette readable.
+        has(f, file, "--brand: var(--ink);")
+end wiki_styles
+
+@test("the style sheet of juicerwiki uses every colour that a site can set")
+wiki_colours()
+    val css = read_text(repository("themes/juicerwiki/static/juicerwiki.css")).expect("the theme's style sheet")
+
+    for name in ["brand", "brand-strong", "brand-soft", "accent"]
+        assert(css.contains(s": var(--$name);"), name)
+end wiki_colours

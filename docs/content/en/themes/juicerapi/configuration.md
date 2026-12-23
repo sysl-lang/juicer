@@ -1,12 +1,12 @@
 ---
 title: Configuration
-summary: The site keys and page frontmatter juicerapi reads, and the two settings that decide whether the generated anchors resolve.
+summary: The page frontmatter that juicerapi's two layouts read, the ids that headings get, and what makes the signatures highlight.
 weight: 10
 ---
 
 juicerapi inherits juicerdocs, so **every** juicerdocs setting applies unchanged
-— the palette overrides under `[juicerdocs]`, `customCSS`, `logo`, `math`,
-`topnav`, the search modal. See
+— the palette, `logo` and `math` under `[juicerdocs]`, `customCSS`, `repoURL` —
+and so do its sidebar and its search. See
 [juicerdocs → Configuration](/themes/juicerdocs/configuration/) for those. This
 page covers only what is specific to generated API pages.
 
@@ -53,8 +53,8 @@ since: "0.1.0"
 |---|---|---|
 | `layout` | yes | must be `api-module` |
 | `title` | yes | the browser title and the sidebar entry |
-| `module` | no | the dotted module path — sets the big mono heading and the copyable **Import** line |
-| `summary` | no | the lead paragraph, run through markdown |
+| `module` | no | the dotted module path — sets the big mono heading and the **Import** line, `import` and the path, which one click selects |
+| `summary` | no | the lead paragraph, run through markdown. Without it the lead is the beginning of the body |
 | `package` | no | the package a module outside the standard library came from |
 | `coordinate` | no | that package's dependency coordinate |
 | `requires` | no | the capability clause, shown in the metadata strip |
@@ -84,8 +84,8 @@ artifact people actually read in the repo.
 
 ## Syntax highlighting
 
-Signatures highlight if the site carries a grammar for the language. Drop a
-`<lang>.tmLanguage.json` into `grammars/` at the site root and fence the
-signature blocks with that language name; the demo ships sysl's. With no grammar
-the signature renders as plain preformatted text, correctly styled — highlighting
+Signatures highlight if there is a grammar for the language that their blocks are
+fenced with. juicer has the grammars of the common languages, sysl among them; for
+another, drop a `<lang>.tmLanguage.json` into `grammars/` at the site root. With no
+grammar the signature renders as plain preformatted text, correctly styled — highlighting
 is the one thing here that degrades rather than breaks.

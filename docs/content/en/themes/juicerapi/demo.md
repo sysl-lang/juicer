@@ -17,7 +17,7 @@ specification** as much as a showcase — if you are writing a generator that
 targets this theme, read `docs/demos/juicerapi/content/` and emit that.
 
 - **`bristle.text`** — a module with no allocator. Functions, a struct, an enum
-  and a trait, so all four kind groups appear. Its `Utf8Error` shows a variant
+  and a trait, in three kind groups: Functions, Types and Traits. Its `Utf8Error` shows a variant
   table; its `trim` shows a `> [!NOTE]` callout.
 - **`bristle.buf`** — a module that needs one, so the **Requires** row in the
   metadata strip reads `{ alloc }` rather than `{}`. It also carries the case the
@@ -51,5 +51,5 @@ hosted service — docs.rs — to solve the same problem for crates.
 
 Copy `docs/demos/juicerapi/` as a starting point, or point your generator at the
 shapes in `content/`. The four the theme styles are `## Kind group`,
-`### \`symbol\``, a fenced block directly under a symbol, and a pipe table — plus
+``### `symbol` ``, a fenced block directly under a symbol, and a pipe table — plus
 `## Index` at the top. Emit those and the theme applies itself.
