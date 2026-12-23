@@ -20,8 +20,8 @@
       {{ if .site.hero.headline }}<h1 class="juicerlanding-hero-headline">{{ .site.hero.headline }}</h1>{{ end }}
       {{ if .site.hero.subheadline }}<p class="juicerlanding-hero-subheadline">{{ .site.hero.subheadline }}</p>{{ end }}
       <div class="juicerlanding-hero-actions">
-        {{ if .site.hero.primaryCta }}<a class="juicerlanding-btn juicerlanding-btn--primary" href="{{ .site.hero.primaryCta.url }}">{{ .site.hero.primaryCta.label }}</a>{{ end }}
-        {{ if .site.hero.secondaryCta }}<a class="juicerlanding-btn juicerlanding-btn--secondary" href="{{ .site.hero.secondaryCta.url }}">{{ .site.hero.secondaryCta.label }}</a>{{ end }}
+        {{ if .site.hero.primaryCta }}<a class="juicerlanding-btn juicerlanding-btn--primary" href="{{ if startsWith '#' .site.hero.primaryCta.url then .site.hero.primaryCta.url else relURL .site.hero.primaryCta.url }}">{{ .site.hero.primaryCta.label }}</a>{{ end }}
+        {{ if .site.hero.secondaryCta }}<a class="juicerlanding-btn juicerlanding-btn--secondary" href="{{ if startsWith '#' .site.hero.secondaryCta.url then .site.hero.secondaryCta.url else relURL .site.hero.secondaryCta.url }}">{{ .site.hero.secondaryCta.label }}</a>{{ end }}
       </div>
     </div>
     {{ if .site.hero.codeSnippet }}
