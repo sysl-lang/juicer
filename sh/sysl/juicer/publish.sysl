@@ -2,7 +2,7 @@ module sh.sysl.juicer
 
 import sysl.buf.{Buf, buf}
 import sysl.container.{Map, Set, map, set, set_of}
-import sysl.fs.{IoError, append_text, canonicalize, copy_file, exists, is_dir, link_metadata, make_dir, make_dir_all, metadata, pending_name, remove_dir, remove_dir_all, remove_file, rename, walk, write_bytes, write_bytes_atomic, write_text, write_text_atomic}
+import sysl.fs.{File, IoError, LockKind, append_text, canonicalize, copy_file, create, entries, exists, is_dir, link_metadata, make_dir, make_dir_all, metadata, pending_name, remove_dir, remove_dir_all, remove_file, rename, walk, write_bytes, write_bytes_atomic, write_text, write_text_atomic}
 import sysl.path.{is_absolute, join, normalize, parent, relative_to}
 import sysl.text.{Search, str_builder}
 import sysl.unicode.fold
@@ -86,17 +86,87 @@ publish(destination: string, files: []const Output) -> Result[unit, BuildError]
 
     done(destination, make_dir_all(destination))?
 
-    val work = pending_name(join(destination, ".juicer-build"))
-    val result = done(work, make_dir(work)).and_then(_ -> fill(work, files)).and_then(_ -> replace(destination, work, files))
+    clear_abandoned(destination)
 
-    // Nothing in it is wanted now, whatever happened.
-    _ = remove_dir_all(work)
+    val result = work_directory(destination).and_then(w -> publish_through(w, destination, files))
 
     // It is empty unless some of the site got there, and only an empty directory can be removed.
     if made && result.is_err() then _ = remove_dir(destination)
 
     result
 end publish
+
+private publish_through(work: WorkDirectory, destination: string, files: []const Output) -> Result[unit, BuildError]
+    val result = fill(work.dir, files).and_then(_ -> replace(destination, work.dir, files))
+
+    // Nothing in it is wanted now, whatever happened.
+    _ = remove_dir_all(work.dir)
+
+    result
+
+// ## Work directories
+//
+// A build that is killed cannot remove its work directory, so the next one does. While a build is running it
+// holds a lock on a file in the directory, which the system takes back however the build ends.
+
+private const WORK = ".juicer-build"
+private const LOCK = ".juicer-lock"
+
+/** A build's own directory in the destination. It is the build's for as long as this is held. */
+private[juicer] struct WorkDirectory
+    dir: string
+
+    // None where the filesystem has no locks. Nobody can lock the file then, and so nobody takes the directory
+    // for abandoned.
+    private lock: Option[File]
+end WorkDirectory
+
+/** Make a work directory in `destination` and lock it. */
+private[juicer] work_directory(destination: string) -> Result[WorkDirectory, BuildError]
+    loop
+        val dir = pending_name(join(destination, WORK))
+
+        done(dir, make_dir(dir))?
+
+        val lock = lock_in(dir)
+
+        // Until it was locked another build could take it for abandoned, and move it away.
+        lock match
+            Ok(l) -> if exists(join(dir, LOCK)) then return Ok(WorkDirectory(dir, Some(l)))
+            Err(e) -> if !e.would_block() && !(e is IoError.NotFound) then return Ok(WorkDirectory(dir, None))
+end work_directory
+
+private lock_in(dir: string) -> Result[File, IoError]
+    val f = create(join(dir, LOCK))?
+
+    f.try_lock(LockKind.Exclusive)?
+    Ok(f)
+
+/** Remove the work directories in `destination` that no running build has. One that cannot be removed stays, and
+ * is no reason to stop.
+ */
+private clear_abandoned(destination: string)
+    val names = entries(destination) match
+        Ok(names) -> names
+        Err(_) -> return
+
+    for name in names
+        val dir = join(destination, name)
+
+        if !name.starts_with(WORK + ".pending-") || !link_metadata(dir).map(_.is_dir()).unwrap_or(false) then continue
+
+        var held = lock_in(dir) match
+            Ok(l) -> l
+            Err(_) -> continue
+
+        // Moved first, and with the lock held until it is gone, so that a build that has just made the
+        // directory, and not locked it yet, finds it taken or gone and makes another.
+        val gone = pending_name(join(destination, WORK))
+
+        if rename(dir, gone).is_ok() then _ = remove_dir_all(gone)
+
+        _ = held.close()
+end clear_abandoned
 
 private done(file: string, r: Result[unit, IoError]) -> Result[unit, BuildError] = r match
     Ok(_) -> Ok(())

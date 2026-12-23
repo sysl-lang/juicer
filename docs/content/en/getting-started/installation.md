@@ -31,7 +31,7 @@ chmod +x juicer-*
 mv juicer-* /usr/local/bin/juicer
 ```
 
-It needs the shared libraries libuv, libyaml, oniguruma, libwebp and libavif, which the Homebrew formula installs for you. `sass` and `esbuild` are optional, for sites that build their [assets](/reference/config/#assets--sass--esbuild-pipeline).
+It needs the shared libraries libuv, libyaml, oniguruma, libwebp, libavif and Little CMS, which the Homebrew formula installs for you. `sass` and `esbuild` are optional, for sites that build their [assets](/reference/config/#assets--sass--esbuild-pipeline).
 
 ## From source
 
@@ -43,7 +43,7 @@ cd juicer
 sysl build .
 ```
 
-That leaves a standalone binary, `juicer`, in the repository. Building needs [sysl](https://sysl.sh/) and the libraries juicer links: libuv, libyaml, oniguruma, libwebp and libavif.
+That leaves a standalone binary, `juicer`, in the repository. Building needs [sysl](https://sysl.sh/) and the libraries juicer links: libuv, libyaml, oniguruma, libwebp, libavif and Little CMS.
 
 ## Verifying the install
 
