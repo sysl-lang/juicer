@@ -465,6 +465,7 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | M14 | An image of more than 268,435,456 pixels has no copies, with a warning | Its samples take a gigabyte | – |
 | M15 | GIF and SVG are used as they are | A copy would lose the animation, and SVG has no size to change | – |
 | M16 | An image that is not sRGB is converted (P1); this was a warning until gap 15 was closed | – | – |
+| M17 | A copy in the original's format has that format's one extension, so a copy of `photo.JPEG` is a `.jpg` | Some servers know a file's type only by its extension in small letters | The Scala juicer's, which keeps `.JPEG` |
 
 <!-- colour -->
 | P1 | Every copy is in sRGB, those in AVIF too. The pixels are converted before they are made smaller | Every format and browser shows it alike, and no profile has to be carried. A screen with more colours shows them in the original, which is still the largest copy in its own format | Display P3 in AVIF, whose copies would then differ from the WebP ones beside them |

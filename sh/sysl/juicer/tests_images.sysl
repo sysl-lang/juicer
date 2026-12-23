@@ -428,6 +428,18 @@ copies_listed()
     assert_eq(the(set, "jpeg", 20).url.ends_with(".jpg"), true)
 end copies_listed
 
+@test("a copy in the original's format has that format's extension, however the original's is written")
+copy_extension()
+    val f = fixture(ON + "widths = [20]\nformats = [\"original\"]\n")
+
+    defer f.remove()
+
+    for name in ["a.jpg", "b.JPEG", "c.jpeg"]
+        val set = made(f, images_with(f, s"img/$name", jpeg_of(100, 50)), s"/img/$name")
+
+        assert(the(set, "original", 20).url.ends_with(".jpg"), name)
+        assert_eq(set.original, s"/img/$name")
+
 @test("srcset lists the copies of one format")
 copies_srcset()
     val f = fixture(ON + "widths = [8, 12]\nformats = [\"webp\"]\n")
