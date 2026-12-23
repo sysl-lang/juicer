@@ -18,11 +18,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # A program runs on the macOS it was built on and later ones, and on Linux with the glibc and
-          # library versions it was built with and later ones. So these are the oldest systems that
-          # Homebrew supports fully, and not the `-latest` labels, which move.
+          # A program runs on the macOS it was built on and later ones, so this is the oldest that Homebrew
+          # supports fully.
           - { platform: macos-arm64, runner: macos-15 }
-          - { platform: linux-arm64, runner: ubuntu-24.04-arm }
+          # The packages libavif 0.2.0 and libuv 0.1.25 use names that came with libavif 1.1 and libuv
+          # 1.49, and Ubuntu 24.04 has libavif 1.0 and libuv 1.48. The `tarball` job shows on which
+          # systems the program runs.
+          - { platform: linux-arm64, runner: ubuntu-26.04-arm }
     steps:
       - uses: actions/checkout@v7
 
@@ -44,6 +46,15 @@ jobs:
       - name: Pack
         run: packaging/package.sh "${{ matrix.platform }}" dist
 
+      - name: Show what the program needs
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            otool -L juicer
+            vtool -show-build juicer
+          else
+            objdump -p juicer | grep -E 'NEEDED|GLIBC_'
+          fi
+
       - name: Try the package
         run: packaging/smoke.sh dist/juicer-*.tar.gz
 
@@ -53,14 +64,24 @@ jobs:
           path: dist/juicer-*
           if-no-files-found: error
 
-  # The way of installing that docs/content/en/getting-started/deploy-gh-pages.md gives, with the
-  # libraries it names and nothing else.
+  # The way of installing that docs/content/en/getting-started/installation.md gives, with the libraries
+  # it names and nothing else, on each system it names.
   tarball:
-    name: tarball on a fresh Ubuntu
+    name: tarball on ${{ matrix.system }}
     needs: build
-    runs-on: ubuntu-24.04-arm
+    runs-on: ubuntu-26.04-arm
+    container: ${{ matrix.system }}
     timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        system: ['ubuntu:26.04', 'debian:13']
     steps:
+      - name: Install the libraries
+        run: |
+          apt-get update -q
+          apt-get install -y -q curl libavif16 liblcms2-2 libonig5 libuv1t64 libwebp7 libyaml-0-2
+
       - uses: actions/checkout@v7
 
       - uses: actions/download-artifact@v8
@@ -68,13 +89,8 @@ jobs:
           name: juicer-linux-arm64
           path: dist
 
-      - name: Install the libraries
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libavif16 liblcms2-2 libonig5 libuv1t64 libwebp7 libyaml-0-2
-
       - name: Install juicer
-        run: sudo tar -xzf dist/juicer-*-linux-arm64.tar.gz -C /usr/local --strip-components=1
+        run: tar -xzf dist/juicer-*-linux-arm64.tar.gz -C /usr/local --strip-components=1
 
       - name: Try it
         run: packaging/smoke.sh /usr/local
@@ -87,7 +103,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26, ubuntu-24.04-arm]
+        runner: [macos-15, macos-26, ubuntu-24.04-arm, ubuntu-26.04-arm]
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
