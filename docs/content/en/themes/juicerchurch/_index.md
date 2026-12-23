@@ -22,17 +22,20 @@ ministry copy.
 ## What's in the box
 
 The two units of content are **sermons** and **events**. The home
-page is service-times + this-week's-events + most-recent-sermon;
+page is service times + the latest sermon + upcoming events + photos;
 the rest of the site lays out sermon archive, ministries,
 calendar, and photo albums in a calm, reverent palette.
 
-- **Calm, reverent aesthetic** — muted blues, slow-eased fades,
-  serif headings. Reads more like a parish bulletin than a
+- **Calm, reverent aesthetic** — sage green and terracotta on a light
+  ground, serif headings. Reads more like a parish bulletin than a
   marketing site.
-- **Light + dark mode** driven by `[data-theme="dark"]` overrides.
+- **A light and a dark palette**, the dark one under
+  `[data-theme="dark"]`. The theme has no switch for it: see
+  [Configuration](./configuration/).
 - **Sermon archive** (`layout: sermon-archive` + `layout: sermon`) —
-  per-sermon page with scripture reference, preacher / leader,
-  audio + video URLs with displayed durations, transcript body.
+  the sermons by series, and a page for each with scripture reference,
+  preacher, an audio or video player with its duration, transcript
+  body.
 - **Calendar grid** (`layout: calendar`) — renders `.site.calendar`
   as a 12-month visual grid (default; configurable via
   `calendarMonths`), with recurring weekly events expanded onto
@@ -41,14 +44,14 @@ calendar, and photo albums in a calm, reverent palette.
   as juicercafe but with the calendar grid as an extra view.
 - **Ministries** (`layout: ministry`) — each ministry has its own
   page: leader, meeting time, contact info, narrative.
-- **Photo albums** (`layout: album` + `layout: photo-album`) — per
-  event or site-wide.
-- **Service-times block** in the header (`[[services]]`) — what
-  time the regular weekly services are at.
-- **`/visit/` block** — address, mapURL — surfaced in the footer.
-- **Author registry** for multi-clergy bylines (sermons by
-  different preachers).
-- **404 page** that doesn't depend on the rest of the chrome.
+- **Photo albums** (`layout: album` + `layout: photo-album`) — a page
+  for each album, and one with a card for each.
+- **Service-times block** on the home page and in the footer
+  (`[[services]]`) — what time the regular weekly services are at.
+- **Visit block** — address and a link to a map — in the footer.
+- **Author registry** for the team page, and for the preacher on each
+  sermon.
+- **404 page**.
 
 ## When to use it (and when not to)
 

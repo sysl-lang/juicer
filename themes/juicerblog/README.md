@@ -13,7 +13,7 @@ measure, warm-neutral palette by default.
 - `.page.tags` + `/tags/<slug>/` archive pages.
 - `.page.dateLong` / `.page.readingTime` rendered into post meta.
 - `[juicerblog]` table in `site.toml` lets a consuming site override
-  `brand`, `accent`, `leaf` without forking the CSS.
+  the palette, the fonts and the sizes without forking the CSS.
 
 ## Smoke build
 
@@ -38,19 +38,32 @@ blog has the theme in its `themes/`, where `juicer theme add` puts it.
 juicerblog/
 ├── layouts/_default/
 │   ├── baseof.html       (HTML envelope)
+│   ├── home.html         (home page, with `layout: home`)
+│   ├── archive.html      (every post by year, with `layout: archive`)
 │   ├── folder.html       (section — paginated post list)
 │   ├── file.html         (single post)
 │   ├── tag-list.html     (/tags/index.html)
 │   ├── tag-page.html     (per-tag archive)
+│   ├── author-list.html  (/authors/index.html)
+│   ├── author-page.html  (per-author archive)
+│   ├── date-year.html    (/<year>/)
+│   ├── date-month.html   (/<year>/<month>/)
+│   ├── alias.html        (redirect from an old address)
 │   └── 404.html
 ├── partials/
 │   ├── head.html         (<head> + per-site palette overrides)
 │   ├── topbar.html
 │   ├── footer.html
+│   ├── post-byline.html
 │   ├── post-meta.html
+│   ├── series-nav.html
+│   ├── seo-jsonld.html
 │   └── pagination.html
+├── shortcodes/
+│   └── image.html
 └── static/
-    └── juicerblog.css
+    ├── juicerblog.css
+    └── juicerblog.js
 ```
 
 ## Per-site palette overrides
@@ -66,4 +79,5 @@ leaf   = "#10b981"   # emerald
 ```
 
 The override block emits CSS-variable overrides into `<head>` and beats
-the theme defaults at runtime.
+the theme defaults at runtime. The other keys are in the
+[configuration reference](https://juicer.build/themes/juicerblog/configuration/).

@@ -14,12 +14,12 @@ for the orchestration.
 ## What the demo exercises
 
 A short fictional engineering blog populated with realistic content
-covering both Phase 1 and Phase 2 blog features:
+covering the blog features:
 
 - **9 dated posts** spanning Jul–Dec 2024 (most recent first).
 - **3 authors** (`ed`, `alice`, `ben`) with full author-registry
   records — avatars, bios, external links.
-- **Multi-author co-byline** on one post (Ed + Alice).
+- **Multi-author co-byline** on one post (Ben + Ed).
 - **A 3-post series** ("Reading on screens · Part N of 3") with the
   series-progress badge above the body and the "In this series"
   sidebar.
@@ -29,8 +29,8 @@ covering both Phase 1 and Phase 2 blog features:
   post lives at `/<year>/<month>/<slug>/` regardless of its source
   filename.
 - **Year + month archives** via `dateArchives = true`.
-- **Aliases** on one post (old URL redirects to new).
-- **Server-side syntax highlighting** of Scala, JavaScript, TOML and Bash.
+- **Aliases** on one post (its old URLs redirect to it).
+- **Server-side syntax highlighting** of Scala and CSS.
 - **Atom feeds** at `/feed.xml` and for every tag, linked in the footer.
 - **OpenGraph + Twitter card meta** in `<head>` on every post.
 

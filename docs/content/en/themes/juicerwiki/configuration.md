@@ -57,11 +57,11 @@ Optional intro paragraph shown above the tag cloud.
 
 | Key                | Type        | Default | Notes |
 |--------------------|-------------|---------|-------|
-| `title`            | `String`    | required | Brand text in topbar + footer; `<title>` element. |
+| `title`            | `String`    | `"Untitled"` | Brand text in topbar + footer; `<title>` element. |
 | `tagline`          | `String`    | unset   | Italic subtitle next to the brand in the topbar. |
 | `description`      | `String`    | unset   | Default `<meta name="description">`. |
-| `author`           | `String`    | unset   | Footer copyright line. Falls back to `title`. |
-| `baseURL`          | `String`    | required | Standard juicer key. |
+| `author`           | `String`    | `"Unnamed"` | Footer copyright line. |
+| `baseURL`          | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`            | `String`    | required | Set to `"juicerwiki"`. |
 | `favicon`          | `String`    | unset   | Path to a favicon. |
 | `hideJuicerCredit` | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" line. |

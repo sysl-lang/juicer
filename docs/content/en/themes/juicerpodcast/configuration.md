@@ -58,11 +58,11 @@ Show notes go here.
 
 | Key                | Type        | Default | Notes |
 |--------------------|-------------|---------|-------|
-| `title`            | `String`    | required | Show name. |
+| `title`            | `String`    | `"Untitled"` | Show name. |
 | `tagline`          | `String`    | unset   | Show tagline (under the hero title). |
 | `description`      | `String`    | unset   | Default `<meta name="description">`. Also feeds `PodcastSeries.description`. |
-| `author`           | `String`    | unset   | Host name. |
-| `baseURL`          | `String`    | required | Standard juicer key. |
+| `author`           | `String`    | `"Unnamed"` | Host name. |
+| `baseURL`          | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`            | `String`    | required | Set to `"juicerpodcast"`. |
 | `favicon`          | `String`    | unset   | Path to a favicon. |
 | `hideJuicerCredit` | `Boolean`   | `false` | Remove "Built with juicer" footer line. |

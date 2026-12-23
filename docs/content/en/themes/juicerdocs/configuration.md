@@ -44,7 +44,7 @@ leafDark        = "#34d399"
 |-----------------|---------|--------------|--------------|
 | `title`         | string  | `"Untitled"` | Wordmark in the topbar; appears in `<title>` tags and the footer |
 | `author`        | string  | `"Unnamed"`  | Footer copyright (only when `showCopyright = true`) |
-| `baseURL`       | string  | (required)   | Used for absolute permalinks, sitemap, OpenGraph |
+| `baseURL`       | string  | `"http://localhost:8080"` | Used for absolute permalinks, sitemap, OpenGraph |
 | `theme`         | string  | (required)   | Set this to `"juicerdocs"` to activate the theme |
 | `headingShift`  | int     | `2`          | The juicerdocs layout already provides an outer `<h1>{{ .page.title }}</h1>`, so set this to `0` for `## Foo` markdown to render as `<h2>` (the natural docs-author convention) |
 | `showCopyright` | bool    | `false`      | When true, the footer renders a `© {{ .site.author }}` line beside the "Built with Juicer" attribution |

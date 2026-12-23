@@ -26,12 +26,12 @@ theme    = "juicerblog"
 paginate = 5
 sortBy   = "date"
 
+# Year + month archive pages.
+dateArchives = true
+
 # Every post lives at /<year>/<month>/<slug>/.
 [permalinks]
 posts = ":year/:month/:slug/"
-
-# Year + month archive pages.
-dateArchives = true
 
 # Author registry — see [Blogging features → Author registry] for the
 # full data shape. Each id is referenced from per-post `author:` /
@@ -61,37 +61,59 @@ Standard juicer keys, with a note on how juicerblog uses each:
 | `title`        | string  | `"Untitled"` | Wordmark in the topbar; appears in `<title>` tags and the footer |
 | `tagline`      | string  | (none)       | Italic line beside the wordmark; rendered as the hero subtitle on the homepage |
 | `author`       | string  | `"Unnamed"`  | Footer copyright line; also drives the site-wide Atom feed `<author>` element |
-| `baseURL`      | string  | (required)   | Used for absolute permalinks, sitemap, OpenGraph, atom feeds |
+| `baseURL`      | string  | `"http://localhost:8080"` | Used for absolute permalinks, sitemap, OpenGraph, atom feeds |
 | `theme`        | string  | (required)   | Set this to `"juicerblog"` |
-| `paginate`     | int     | `10`         | Posts per page on the home + archive listings. juicerblog renders 4–5 well; 10+ starts feeling long |
-| `sortBy`       | string  | `"weight"`   | Set to `"date"` for a blog. juicerblog's home + archive listings respect this |
+| `paginate`     | int     | `10`         | Posts per page in a section's list (`folder.html`). The home page always has the five latest posts, and the archive page all of them |
+| `sortBy`       | string  | `"weight"`   | Order of a section's list. Set it to `"date"` for a blog. The home page, the archive and the tag and author pages are by date whatever it says |
+| `description`  | string  | (none)       | Meta description of a page without a summary, and the site's description in the structured data |
+| `favicon`      | string  | (none)       | Path of the favicon |
+| `customCSS`    | array   | (none)       | Style sheets of your own, loaded after the theme's, in the order given |
 
 The `[permalinks]`, `dateArchives`, and `[[authors]]` tables are engine-level features documented at [Blogging features](/concepts/blogging/). juicerblog renders the layouts that surface them; the engine's job is unchanged.
 
 ## `[juicerblog]` keys
 
-A small table for palette overrides. Defaults are:
+A table for the palette, the fonts and the sizes, with a logo for the topbar. All keys are optional. Defaults are:
 
-| Key                  | Type   | Default     | What |
-|----------------------|--------|-------------|------|
-| `juicerblog.brand`   | color  | `#c2410c`   | Primary brand color — links on hover, brand pill backgrounds, reading-progress bar |
-| `juicerblog.accent`  | color  | `#4338ca`   | Default link color in prose (indigo-700 — readable against cream paper) |
-| `juicerblog.leaf`    | color  | `#16a34a`   | "Confirmation green" — the copy-button "Copied" flash, success badges |
+| Key                      | Type   | Default     | What |
+|--------------------------|--------|-------------|------|
+| `juicerblog.brand`       | color  | `#c2410c`   | Primary brand color — links on hover, the bar beside a quotation, reading-progress bar |
+| `juicerblog.brandStrong` | color  | `#9a3412`   | Text of the series badge |
+| `juicerblog.brandSoft`   | color  | `#fed7aa`   | Background of the series badge, and of a tag under the pointer |
+| `juicerblog.accent`      | color  | `#4338ca`   | Default link color in prose (indigo-700 — readable against cream paper) |
+| `juicerblog.leaf`        | color  | `#16a34a`   | "Confirmation green" — the copy-button "Copied" flash |
+| `juicerblog.fontSans`    | string | system sans-serif stack | Interface face: navigation, dates, tags |
+| `juicerblog.fontSerif`   | string | `"Iowan Old Style", "Source Serif Pro", "Charter", Georgia, …` | Body text, and the site's name |
+| `juicerblog.fontMono`    | string | `"SF Mono", "Menlo", "Consolas", …` | Code, and the dates in the archive |
+| `juicerblog.measure`     | length | `38rem`     | Width of the prose column |
+| `juicerblog.gutter`      | length | `1.5rem`    | Space at the sides of the page |
+| `juicerblog.radiusLg`    | length | `0.625rem`  | Corners of code blocks and cards |
+| `juicerblog.logo`        | string | (none)      | Path of a picture shown before the site's name in the topbar |
 
-Any CSS color expression works: hex, `rgb(...)`, `hsl(...)`, `oklch(...)`, named colors. Values are dropped into a `<style>` block in `<head>` immediately after `juicerblog.css`, redefining the named CSS variables.
+Any CSS color expression works: hex, `rgb(...)`, `hsl(...)`, `oklch(...)`, named colors. Values are dropped into a `<style>` block in `<head>` after `juicerblog.css` and your `customCSS`, redefining the named CSS variables.
+
+The dark palette has keys of its own, which are not derived from the light ones:
+
+| Key                          | Default                    |
+|------------------------------|----------------------------|
+| `juicerblog.brandDark`       | `#fb923c`                  |
+| `juicerblog.brandStrongDark` | `#fdba74`                  |
+| `juicerblog.brandSoftDark`   | `rgba(251, 146, 60, 0.18)` |
+| `juicerblog.accentDark`      | `#a5b4fc`                  |
+| `juicerblog.leafDark`        | `#4ade80`                  |
 
 [= note =]
-Dark-mode variants of these tokens are derived automatically by the theme — the dark palette tunes the same hues lighter and slightly cooler so they don't burn against the dark background. The current build doesn't expose dark-mode overrides as separate config keys; if you need radically different colors per theme, override `static/juicerblog.css` from your site's `static/` directory.
+The dark palette applies when `<html>` has `data-theme="dark"`. juicerblog has no switch for it and does not follow the reader's system. To follow the system, copy the theme's `partials/head.html` into your site and add `{{ partial 'dark-mode-init' . }}` to it.
 [= /note =]
 
 ## Per-page frontmatter
 
-Three frontmatter conventions are juicerblog-specific (the engine doesn't read them; the theme branches on them):
+Three frontmatter keys shape a page in juicerblog:
 
 | Field      | Type   | What |
 |------------|--------|------|
 | `static`   | bool   | When `true`, the page renders without post chrome — no date/reading-time line, no series badge, no prev/next nav. Use it for about / colophon / contact pages so they look like clean essays, not posts. Pages with `static: true` are also filtered out of the home post list, the per-tag archives, the per-author archives, and `.site.posts` / `.site.pagesByYear`. |
-| `layout`   | string | When set, juicer renders the page through `_default/<layout>.html` instead of the default `file.html` / `folder.html`. juicerblog ships two non-default layouts: `home` and `archive`. |
+| `layout`   | string | When set, juicer renders the page through `_default/<layout>.html` instead of the default `file.html` / `folder.html`. juicerblog ships two layouts to choose this way: `home` and `archive`. |
 | `series`   | string | (Engine feature.) When set, the post is part of a series — juicerblog adds a progress badge ("Reading on screens · Part 2 of 3") above the body and an "In this series" sidebar after the body. See [Blogging features → Series](/concepts/blogging/#series--multi-part-posts) for the full data shape. |
 
 A typical post:
@@ -166,13 +188,13 @@ my-blog/
     └── og-default.png
 ```
 
-`grammars/` is the opt-in for syntax highlighting — covered in its own section below.
+`grammars/` adds languages to the syntax highlighting — covered in its own section below.
 
 ## Syntax highlighting
 
 juicerblog renders code blocks through juicer's [highlighter integration](/concepts/blogging/) — TextMate grammars at build time, no JavaScript runtime, no FOUC. The integration is engine-level (any juicer theme benefits); juicerblog ships the `.hl-*` CSS palette that turns the spans into colors.
 
-To enable highlighting, drop a `<lang>.tmLanguage.json` file into `<src>/grammars/` for each language you want colored:
+To add a language, drop a `<lang>.tmLanguage.json` file into `<src>/grammars/`:
 
 ```
 my-blog/grammars/
@@ -189,7 +211,7 @@ The `<lang>` part of the filename matches the fence's language tag — a fenced 
 [= /tip =]
 
 [= note =]
-**Sites with no `grammars/` directory pay zero cost.** The build doesn't try to load any highlighter at all. Code blocks render as plain `<pre><code>`. The theme's CSS for the `.hl-*` classes is inert in that case (no `.hl-*` spans get emitted), so there's no wasted bytes either.
+**A site needs no `grammars/` directory for the common languages.** juicer has grammars for them, and the theme's CSS colours what they find. A `grammars/` directory is for other languages, or to replace one of juicer's own.
 [= /note =]
 
 The classes the theme styles, with their default light-mode colors:
@@ -206,7 +228,7 @@ The classes the theme styles, with their default light-mode colors:
 | `.hl-operator`    | `#44403c`     | `#d6d3d1`     | `=>`, `::`, etc. — when the grammar tags them |
 | `.hl-punctuation` | `#78716c`     | `#a8a29e`     | Brackets, commas, semicolons, dots |
 
-Override any of these from your site's `static/site.css` (loaded after the theme's stylesheet) if the defaults don't match your site's palette.
+Override any of these from your site's `static/site.css` (listed under `customCSS`, and so loaded after the theme's stylesheet) if the defaults don't match your site's palette.
 
 ## Going beyond config
 
@@ -219,7 +241,7 @@ Drop a file with the same path under your own site to override anything in the t
 | The byline          | `<src>/partials/post-byline.html` |
 | The series sidebar  | `<src>/partials/series-nav.html` |
 | The 404 page        | `<src>/layouts/_default/404.html` |
-| Custom CSS          | `<src>/static/site.css` (and link it from your overridden `head.html`) |
+| Custom CSS          | `<src>/static/site.css` (and list it under `customCSS` in `site.toml`) |
 
 Site files **always** win over theme files, so overrides are a one-file-at-a-time operation — no forking the theme.
 
