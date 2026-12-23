@@ -1,6 +1,7 @@
 module sh.sysl.juicer
 @tests
 
+import sysl.fs.read_text
 import sysl.path.join
 import sysl.text.Search
 
