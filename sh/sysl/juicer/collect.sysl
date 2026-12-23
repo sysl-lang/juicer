@@ -514,7 +514,7 @@ private collect_terms(t: Taxonomy, pages: Buf[&Described], at: Local, warnings: 
             val slug = squiggly.slugify(text)
 
             if slug == "-" then
-                warn(*p, t.plural, s"the ${t.name} '$text' has no Latin letter or digit to make an address of; it is left out", warnings)
+                warn(*p, t.plural, s"the ${t.name} '$text' has no letter or digit to make an address of; it is left out", warnings)
                 continue
 
             val term = by_slug.get(slug) match

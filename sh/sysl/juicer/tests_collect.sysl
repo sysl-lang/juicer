@@ -188,8 +188,27 @@ odd_terms()
     val w = warned(f)
 
     has(w, "content/a.md:3: 'tags' must be a string or a list of strings, and this has a boolean, true; it is left out")
-    has(w, "content/a.md:3: the tag '!!' has no Latin letter or digit")
+    has(w, "content/a.md:3: the tag '!!' has no letter or digit")
     assert_eq(f.out("index.html"), "2024;3.10;ok;")
+
+@test("a tag in any script has a page, which the sitemap names percent-encoded")
+terms_in_any_script()
+    val f = site_of("{{ for t <- .site.tags }}{{ t.name }}={{ t.url }};{{ end }}")
+
+    defer f.remove()
+
+    layout(f, "tag-page", "{{ .term.name }}")
+    page(f, "a.md", "A", "tags: [Ελλάδα, 日本語, Привет мир]\n")
+
+    assert_eq(warned(f), "")
+
+    val home = f.out("index.html")
+
+    has(home, "Ελλάδα=/tags/ελλάδα/;")
+    has(home, "日本語=/tags/日本語/;")
+    has(home, "Привет мир=/tags/привет-мир/;")
+    assert_eq(f.out("tags/日本語/index.html"), "日本語")
+    has(f.out("sitemap.xml"), "/tags/%E6%97%A5%E6%9C%AC%E8%AA%9E/</loc>")
 
 @test("a section's index is not under its tags, and a term's address has the path of baseURL")
 terms_and_indexes()

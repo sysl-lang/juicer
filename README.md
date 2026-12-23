@@ -3,9 +3,8 @@
 A static site generator written in [sysl](https://sysl.sh): Markdown content, TOML configuration and
 themes in, a finished site out.
 
-**Status: early. It builds the pages of a site, and not yet everything around them.** Still missing are
-files kept beside a page, languages, tags, Sass and image sizes, and `serve`. A template that
-calls a function that is not there yet stops the build with a message naming it. This is the port of the Scala
+**Status: early.** `serve` is still missing. A template that calls a function there is not stops the build
+with a message naming it. This is the port of the Scala
 [juicer](https://github.com/edadma/juicer), which is the one to use until this one replaces it.
 
 It is built on sysl's own packages: [markdown](https://github.com/sysl-lang/markdown),
@@ -50,6 +49,35 @@ a warning that names the file and the line.
 
 Images and other files beside a page are published at the address of its section, `content/trip/map.png`
 at `/trip/map.png`, if any page in their directory is. Templates list them from `.page.assets`.
+
+Style sheets and scripts are built by [`sass`](https://sass-lang.com/dart-sass/) and
+[`esbuild`](https://esbuild.github.io), which have to be on the `PATH`:
+
+```
+[assets]
+enabled     = true
+fingerprint = true
+sass    = [{ input = "src/site.scss", output = "/css/site.css", minify = true }]
+esbuild = [{ input = "src/main.js", output = "/js/main.js", minify = true }]
+copy    = [{ input = "src/logo.svg", output = "/logo.svg" }]
+```
+
+`{{ relURL (asset 'site.css') }}` in a template is then the address of the first, with its fingerprint. An `input` is
+looked for in the site and then in its themes.
+
+Images are copied at smaller sizes when a template asks for them:
+
+```
+[images]
+enabled = true
+widths  = [480, 960, 1600]
+formats = ["webp", "original"]          also "avif", "jpeg" and "png"
+quality = 78
+```
+
+`{{ srcset 'photo.jpg' 'webp' }}` is what goes into a `srcset`, `imageVariants` has every copy and
+`imageDims` the size. A bare name is of a file beside the page, or at the top of the site. The copies are kept in `.image-cache` in
+the destination and made once; the next build that succeeds removes those that nothing uses any more.
 
 A site in several languages has the pages of each in a directory of the content:
 

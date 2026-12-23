@@ -28,15 +28,15 @@ requires {
 // `stb` resizes images, and reads and writes JPEG and PNG; `libwebp` and `libavif` do the two formats
 // they are named for. `png` is here for its inflater, which a colour profile in a PNG is packed for.
 dependencies {
-  highlighter { git = "github.com/sysl-lang/highlighter", version = "0.4.0" }
+  highlighter { git = "github.com/sysl-lang/highlighter", version = "0.4.1" }
   json        { git = "github.com/sysl-lang/json",        version = "0.5.0" }
   libavif     { git = "github.com/sysl-lang/libavif",     version = "0.1.0" }
   libwebp     { git = "github.com/sysl-lang/libwebp",     version = "0.1.4" }
   markdown    { git = "github.com/sysl-lang/markdown",    version = "0.5.6" }
   parsing     { git = "github.com/sysl-lang/parsing",     version = "0.15.6" }
   png         { git = "github.com/sysl-lang/png",         version = "0.2.6" }
-  squiggly    { git = "github.com/sysl-lang/squiggly",    version = "0.3.0" }
+  squiggly    { git = "github.com/sysl-lang/squiggly",    version = "0.3.1" }
   stb         { git = "github.com/sysl-lang/stb",         version = "0.2.3" }
-  toml       { git = "github.com/sysl-lang/toml",        version = "0.3.0" }
+  toml        { git = "github.com/sysl-lang/toml",        version = "0.3.0" }
   yaml        { git = "github.com/sysl-lang/yaml",        version = "0.2.0" }
 }

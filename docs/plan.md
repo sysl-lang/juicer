@@ -28,7 +28,7 @@ this repository writes. Versions are the packages' latest tags.
 | Emoji shortcodes | markdown's `EmojiConfig` | markdown 0.5.6 `emoji()` |
 | Heading shift, unique ids, table of contents, link rewriting | `BuildSupport.scala`, `package.scala` | markdown's `Doc` (`walk`, `set_kind`), `heading_ids()`, new |
 | Highlighting from site and theme grammars, with language aliases | `package.scala` (`loadHighlighters`) | highlighter 0.4.0, a few aliases of juicer's own |
-| Templates, layouts, partials | squiggly | squiggly 0.3.0 |
+| Templates, layouts, partials | squiggly | squiggly 0.3.1 |
 | Host functions: `relURL`, `absURL`, `relLangURL`, `absLangURL`, `markdownify`, `imageDims`, `imageVariants`, `srcset`, `asset`, `ogTags`, `i18n` | `BuildSupport.scala` | new, through `Engine.define` |
 | Shortcodes: the immediate `[= =]` pass and the deferred `[~ ~]` pass | `Preprocessor.scala`, `ShortcodeParser.scala` | new |
 | Permalinks, section graph, cascade, ordering, previous/next, breadcrumbs | `SiteBuild.scala` | new |
@@ -41,7 +41,7 @@ this repository writes. Versions are the packages' latest tags.
 | Aliases, sitemap, robots, Atom feeds, `search.json`, `404.html` | `SiteBuild.scala` | new |
 | Sass, esbuild and copied assets, fingerprinting | `AssetPipeline.scala`, `AssetBuilderBackend.scala` | `sysl.process.capture`, new |
 | Image dimensions from headers | `ImageDimensions.scala` | `probe` in stb 0.2.3 and libwebp 0.1.4 |
-| Image variants, cached by content hash | `ImageVariants.scala`, `ImageVariantGenerator.scala` | stb 0.2.3 (decode, resize, JPEG, PNG), libwebp 0.1.4; AVIF is gap 3 |
+| Image variants, cached by content hash | `ImageVariants.scala`, `ImageVariantGenerator.scala` | stb 0.2.3 (decode, resize, JPEG, PNG), libwebp 0.1.4, libavif 0.1.0 |
 | Development server | `serve.scala` | GAP 1: httpd is not a library |
 | Live reload: watch, debounce, rebuild, long-poll | `serve.scala` | kairos 0.1.21 `uv.watch`; Linux is gap 2 |
 | `theme add`, `theme upgrade` through `git` | `ThemeCommands.scala` | `sysl.process`, `sysl.fs.copy_dir_all`, new |
@@ -71,7 +71,7 @@ Each is fixed in the repository named, not worked around here.
 |---|---|---|---|---|
 | 1 | httpd cannot be imported, and its routes are fixed | A program that names it as a dependency fails: `'httpd' has no modules — a package is a tree of directories holding source, each of them a module, and there is nothing here to import`. `serve` takes an address and a `Config`, with no request handler | httpd | S6 |
 | 2 | A recursive watch is not recursive on Linux | Documented in libuv's README: `FS_EVENT_RECURSIVE` "is not honoured there and each subdirectory needs a watcher of its own". Not run on Linux. `sysl.fs.watch` is non-recursive by design | libuv | live reload on Linux |
-| 3 | No AVIF | stb's `decode` answers `unknown image type` for an AVIF file, libwebp handles WebP only, and there is no AVIF package | a new binding | the `avif` image format |
+| 3 | No AVIF | stb's `decode` answers `unknown image type` for an AVIF file, libwebp handles WebP only, and there is no AVIF package | a new binding | nothing: fixed by the package libavif 0.1.0, which juicer uses |
 | 4 | No attribute syntax in markdown | `## Hello {#own .big}` renders as `<h2 id="hello-own-big">Hello {#own .big}</h2>`, and `{width=30}` after an image stays as text | markdown | nothing (decision 1) |
 | 5 | squiggly 0.1.5 does not build with json 0.5.0 | `enum 'Json' has no variant 'Real'` at `convert.sysl:53`. It builds with json 0.2.6 | squiggly | nothing: fixed in squiggly 0.2.0, which juicer uses |
 | 6 | No Linux x86-64 build of sysl | The 0.23.0 release has `darwin-arm64` and `linux-arm64` archives only, and the docs workflows run on `ubuntu-latest`, which is x86-64 | sysl | cut-over in CI |
@@ -83,6 +83,7 @@ Each is fixed in the repository named, not worked around here.
 | 12 | One grammar cannot include another | With highlighter 0.3.1, `{"scopeName":"text.html","patterns":[{"include":"source.css"}]}` left its CSS uncoloured, with no warning | highlighter | nothing: fixed in highlighter 0.4.0, which juicer uses |
 | 13 | A template's number cannot keep the text it was written as | `Value` has `Int(n: long)` and `Real(x: real)` only, so `version: 1.10` prints as `1.1`, `code: 007` as `7`, and `9223372036854775808` without its last digits. Holding the text as a `Str` would print it, and stop it comparing and calculating as a number | squiggly | nothing: fixed in squiggly 0.3.0, which juicer uses |
 | 14 | A TOML number loses the text it was written as | `version = 1.10` is `Float(x: 1.1)`; `Value` has no text beside it, as yaml 0.2.0's has | toml | nothing: fixed by `Node.text` in toml 0.3.0, which juicer uses |
+| 15 | An image that is not sRGB cannot be converted to it | stb and libwebp give the samples as they are and drop the ICC profile, so a copy of a Display P3 photo would show paler colours. juicer reads the profile's name from the header, makes no copies and says `the image's colours are Display P3, and copies would lose them, so it is used as it is` | a new package for colours | copies of such images |
 
 What httpd owes: an importable module; a handler that receives the request (method, path, query) and
 answers a status, headers and body; a handler that may wait, for the long-poll; and an "address in
@@ -411,7 +412,7 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | C9 | A setting that is wrong (`sortBy`, `paginate`, `authorsPath`, `calendarMonths`, `[[authors]]`, `[taxonomies]`) is an error at its line. The same in a page is a warning, and the site's is used | As for `weight` | The Scala juicer's silence |
 | C10 | Two authors whose ids differ only in capitals are an error, as is an id with a `/`, `\`, `?`, `#` or `%`. A page's author who is not in `[[authors]]`, where there is one, is a warning | An id is a directory's name and is written in addresses as it is | – |
 | C11 | `recurring` is `weekly` or `true`; with anything else the calendar has the event's own day, with a warning | The Scala juicer shows a `monthly` event every week | – |
-| C12 | A term without a Latin letter or digit is left out, with a warning | `slugify` gives it no address, and the themes link with `slugify`. A site with tags in another script needs that changed in squiggly | An address of its own that no theme would link to |
+| C12 | A term without a letter or digit of any script, such as `!!`, is left out, with a warning | `slugify` gives it no address, and the themes link with `slugify` | An address of its own that no theme would link to |
 | C13 | Each language has collections of its own pages at its own addresses, `/fr/tags/vin/`, and may set `authors`, `authorsPath`, `paginate`, `sortBy`, `calendarMonths` and `dateArchives` for itself. `taxonomies` is for the whole site | A term's page would otherwise mix languages. The keys of front matter are one for the site, and pages could not be matched if they differed | – |
 | C14 | A page in no language is in the default language's collections, and those are what the whole of the site shows | A page outside the languages would otherwise be under no tag, and a term of every language has no address | Collections of every language together in the whole `.site` |
 | C15 | The same term, author, year or month in two languages is a translation where both have a page. A term is the same if its address is | – | Matching `wine` to `vin`, which nothing says |
@@ -439,6 +440,24 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | L15 | A language's home has a feed of all its pages, and the site's own feed is the default language's where that is at the top, else of every language. Titles are those of `languageSettings` | A reader of one language should not be sent another | The Scala juicer's one feed of all, and `/fr/feed.xml` with only the pages at the top of the language |
 | L16 | `search.json` has each page's `lang` where it has one | So that a theme's search can keep to the reader's language | – |
 | L17 | The sitemap leaves out a translation that is `noindex` | An alternate should be a page that may be indexed | – |
+
+<!-- media -->
+| M1 | What `[assets]` lists is built whether or not a template asks for it. A build removes what the last one made and this one did not, such as a file with an old fingerprint | A style sheet may be reached by its address, or from another | Building only what `asset` is called with |
+| M2 | Assets are made in memory before any page, and written with the site. A mistake in one stops the build with the last site as it was | A template has to know the fingerprint | – |
+| M3 | An asset replaces a theme's static file, or the one it is made from, in silence; one of the site's own with a warning. An asset at the place of a page is an error | A theme carries its style sheet ready-made for sites that do not build it | – |
+| M4 | For `sass`, the site and its themes are laid over each other as one tree | A site replaces one partial of a theme's by having a file of its name | – |
+| M5 | Without `sass` the address is still given, with a warning; without `esbuild` a script is copied as it is, with a warning, unless it is in a language browsers do not run | A theme's ready-made file may be there, and most scripts work unbundled | An error |
+| M6 | A fingerprint is 16 hexadecimal digits of FNV-1a, and `asset` gives an unknown name back unchanged | It tells versions apart and guards nothing. The Scala juicer gives the name back too | – |
+| M7 | A mistake in `[assets]` or `[images]` is an error at its line. An unknown table in `[assets]` is a warning | – | The Scala juicer ignores a wrong value in `[images]` |
+| M8 | Copies of images are in `<destination>/<cacheDir>`, wherever the site is built, and their names hold a hash of the image and of what was asked for | The cache and the published files are one, so nothing is copied twice | A cache beside the site |
+| M9 | A copy is written as soon as it is made, and entered in `.juicer-files` before that. The next build that succeeds removes each copy it did not use, those of failed builds included | A failed build does not lose minutes of work, and nothing is left for ever. A copy is of juicer's files like any other | Clearing the cache by age or size |
+| M10 | A bare name in `imageDims`, `imageVariants` and `srcset` is looked for beside the page being rendered, in partials and shortcodes too, then among what is published, then in the site. What an earlier build left in the destination is not looked at | A build should not depend on the one before it | – |
+| M11 | The addresses these give have the base path and are percent-encoded; an image beside a page has its own address, with its language | They go into `src` and `srcset` as they are, where a space ends an address | – |
+| M12 | Transparency becomes white in a JPEG copy | JPEG has none | Black, which is what dropping it gives |
+| M13 | The quality of AVIF is four fifths of the `quality` set | At the same number AVIF looks better and is larger than it need be | A setting for each format |
+| M14 | An image of more than 268,435,456 pixels has no copies, with a warning | Its samples take a gigabyte | – |
+| M15 | GIF and SVG are used as they are | A copy would lose the animation, and SVG has no size to change | – |
+| M16 | An image that is not sRGB has no copies, with a warning, until gap 15 is closed | Its colours would change | Copies with the wrong colours |
 
 <!-- outputs -->
 | O1 | A static file or a template of the site's or a theme's at the place of a generated file is used instead of it, in silence | It was put there on purpose | The Scala juicer writes its own over it, except `robots.txt` with `robots = false` |

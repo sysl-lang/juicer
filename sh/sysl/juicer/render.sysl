@@ -52,7 +52,8 @@ enum Made
 render_site(site: Site, destination: string, future: bool, now: Instant,
             warnings: Buf[string]) -> Result[[]Output, BuildError]
     val config = site.config
-    val markup = site_markup(config, read_grammars(config, site.themes, warnings)?)
+    val grammars = read_grammars(config, site.themes, warnings)?
+    val markup = site_markup(config, grammars)
     val assets = build_assets(site)?
 
     warnings.extend(assets.warnings)
@@ -125,6 +126,10 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
     for url in generated do _ = known.add(bare(url))
 
     check_links(links, known, warnings)
+
+    // Every code block has been highlighted by now.
+    for e in grammars.warnings() do warnings.push(warning(e))
+
     Ok(out.files.into_view())
 end render_site
 

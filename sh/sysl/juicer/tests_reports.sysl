@@ -96,7 +96,7 @@ warnings_from_here()
     val f = Fixture(came_from())
 
     f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x\"\nslugStyle = \"juicer\"\ntheme = \"nowhere\"\n")
-    f.write("content/_index.md", "---\ntitle: home\ncascade: 3\n---\n\n[x](/gone/)\n")
+    f.write("content/_index.md", "---\ntitle: home\ncascade: 3\n---\n\n[x](/gone/)\n\n```x\nok\n```\n")
     f.write("content/a.md", "---\ntitle: A\ndate: soon\nheadingShift: far\nslugStyle: x\nweight: heavy\n---\n")
     f.write("layouts/_default/folder.html", "F")
     f.write("layouts/_default/file.html", "A")
