@@ -246,6 +246,10 @@ malformed_data()
 
     f.write("data/a.yaml", "x: 1\ny: [1, 2\nz: 3\n")
     assert(f.complaint().starts_with("data/a.yaml:3: "), f.complaint())
+    f.write("data/a.yaml", "x: 1\ny:\n  2: a\n  \"2\": b\n")
+    assert(f.complaint().starts_with("data/a.yaml:4: the key '2' has the same name as the one on line 3;"), f.complaint())
+    f.write("data/a.yaml", "\u{feff}x: 1\ny: 2\nx: 3\n")
+    assert_eq(f.complaint(), "data/a.yaml:3: the key 'x' is already in this mapping (it was first written on line 1)")
     f.write("data/a.yaml", "x: 1\n")
     f.write("data/b.toml", "x = 1\ny =\n")
     assert(f.complaint().starts_with("data/b.toml:2: "), f.complaint())
@@ -321,11 +325,11 @@ cycle()
     defer f.remove()
 
     f.write("themes/themeA/theme.toml", "inherits = [\"themeB\"]\n")
-    f.write("themes/themeB/theme.toml", "inherits = [\"themeA\"]\n")
-    assert_eq(f.complaint(), "themes/themeB/theme.toml: theme cycle: themeA → themeB → themeA")
+    f.write("themes/themeB/theme.toml", "name = \"B\"\ninherits = [\n  \"themeA\",\n]\n")
+    assert_eq(f.complaint(), "themes/themeB/theme.toml:3: theme cycle: themeA → themeB → themeA")
 
     f.write("themes/themeA/theme.toml", "inherits = [\"themeA\"]\n")
-    assert_eq(f.complaint(), "themes/themeA/theme.toml: theme cycle: themeA → themeA")
+    assert_eq(f.complaint(), "themes/themeA/theme.toml:1: theme cycle: themeA → themeA")
 
 @test("a theme reached twice is kept once, where it came first")
 diamond()
@@ -350,8 +354,8 @@ unknown_parent()
 
     defer f.remove()
 
-    f.write("themes/themeA/theme.toml", "inherits = [\"does-not-exist\"]\n")
-    assert(f.complaint().starts_with("themes/themeA/theme.toml: theme 'themeA' inherits 'does-not-exist', which is not installed"),
+    f.write("themes/themeA/theme.toml", "name = \"A\"\ninherits = \"does-not-exist\"\n")
+    assert(f.complaint().starts_with("themes/themeA/theme.toml:2: theme 'themeA' inherits 'does-not-exist', which is not installed"),
            f.complaint())
 
 @test("a theme the site names that is not there is a warning")
@@ -366,7 +370,7 @@ unknown_theme()
 
     assert_eq(site.themes.len, 1)
     assert_eq(site.warnings.len, 1)
-    assert(site.warnings[0].starts_with("the theme 'nowhere' is not installed"), site.warnings[0])
+    assert(site.warnings[0].contains("site.toml:3: the theme 'nowhere' is not installed"), site.warnings[0])
 
 @test("a theme without a theme.toml stands alone")
 plain_theme()
@@ -384,8 +388,10 @@ wrong_theme_file()
 
     defer f.remove()
 
-    f.write("themes/themeA/theme.toml", "inherits = 3\n")
-    assert_eq(f.complaint(), "themes/themeA/theme.toml: 'inherits' must be a string or an array of strings")
+    f.write("themes/themeA/theme.toml", "name = \"A\"\n\ninherits = 3\n")
+    assert_eq(f.complaint(), "themes/themeA/theme.toml:3: 'inherits' must be a string or an array of strings")
+    f.write("themes/themeA/theme.toml", "inherits = [\n  \"a\",\n  1\n]\n")
+    assert_eq(f.complaint(), "themes/themeA/theme.toml:3: 'inherits' must be a string or an array of strings")
     f.write("themes/themeA/theme.toml", "name = \"A\"\ninherits = [\n")
     assert(f.complaint().starts_with("themes/themeA/theme.toml:"), f.complaint())
 
@@ -582,6 +588,68 @@ other_keys()
     assert_eq(value_at(d.front, "2024"), "a")
     assert_eq(value_at(d.front, "true"), "b")
 
+@test("a key is the text the document has for it")
+key_text()
+    val d = divided("---\n007: a\n1.10: b\nTrue: c\n~: d\n0x1F: e\n---\n")
+
+    for (key, value) in [("007", "a"), ("1.10", "b"), ("True", "c"), ("~", "d"), ("0x1F", "e")]
+        assert_eq(d.front.get(key), Some(sh.sysl.squiggly.Str(value)), key)
+
+@test("two keys that would be one name in a template are an error naming both lines")
+keys_of_one_name()
+    assert_eq(front_complaint("---\n1: a\nb: c\n\"1\": d\n---\n"),
+              "p.md:4: the key '1' has the same name as the one on line 2; YAML tells 1 from \"1\", and a template cannot")
+    assert(front_complaint("---\na:\n  - x: 1\n    \"true\": 2\n    true: 3\n---\n")
+           .starts_with("p.md:5: the key 'true' has the same name as the one on line 4;"))
+
+    // Keys YAML tells apart by more than their type have names of their own, and so do keys of two mappings.
+    assert_eq(front_complaint("---\n1: a\n1.0: b\nx: {1: c}\ny: {\"1\": d}\n---\n"), "nothing")
+
+@test("a key given twice names the page and both its lines")
+key_given_twice()
+    assert_eq(front_complaint("---\ntitle: P\ntags: []\ntitle: Q\n---\n"),
+              "p.md:4: the key 'title' is already in this mapping (it was first written on line 2)")
+
+@test("a key that is a list or a mapping is an error at its line")
+key_without_a_name()
+    assert(front_complaint("---\ntitle: P\n? [a, b]\n: c\n---\n").starts_with("p.md:3: a key must be a single value"),
+           front_complaint("---\ntitle: P\n? [a, b]\n: c\n---\n"))
+
+    // What a template's braces are when they are not quoted.
+    assert(front_complaint("---\ntitle: {{ x }}\n---\n").starts_with("p.md:2: a key must be a single value"),
+           front_complaint("---\ntitle: {{ x }}\n---\n"))
+
+@test("a number in front matter is a number in a template")
+front_numbers()
+    val d = divided("---\nversion: 1.10\nn: 12\nhex: 0x10\nbig: 9223372036854775808\n---\n").front
+
+    assert_eq(d.get("version"), Some(sh.sysl.squiggly.Real(1.1)))
+    assert_eq(d.get("n"), Some(sh.sysl.squiggly.Int(12)))
+    assert_eq(d.get("hex"), Some(sh.sysl.squiggly.Int(16)))
+    assert_eq(d.get("big"), Some(sh.sysl.squiggly.Real(9223372036854775808.0)))
+
+// TODO: un-ignore when a squiggly number keeps the text it was written as.
+@test("a number prints as it was written", ignore: "squiggly's Value has no place for a number's text")
+front_number_text()
+    val d = divided("---\nversion: 1.10\ncode: 007\nbig: 9223372036854775808\n---\n").front
+
+    assert_eq(value_at(d, "version"), "1.10")
+    assert_eq(value_at(d, "code"), "007")
+    assert_eq(value_at(d, "big"), "9223372036854775808")
+    assert_eq(d.get("version"), Some(sh.sysl.squiggly.Real(1.1)))
+
+@test("a setting of front matter is placed by its line in the page")
+front_places()
+    val text = "---\r\ntitle: P\r\ntags:\r\n  - a\r\nlayout: 3\r\n---\r\nB\r\n"
+
+    for d in [divided(text), divided("\u{feff}" + text)]
+        assert_eq(d.places.wrong("title", "m").to_string(), "p.md:2: m")
+        assert_eq(d.places.wrong("layout", "m").to_string(), "p.md:5: m")
+        assert_eq(d.places.wrong("layout", "m").column, Some(9))
+        assert_eq(d.places.wrong("absent", "m").to_string(), "p.md: m")
+
+    assert_eq(divided("# B").places.wrong("title", "m").to_string(), "p.md: m")
+
 @test("malformed front matter names its line in the file")
 malformed_front_matter()
     // A tab may not indent, on the third line of the file.
@@ -596,8 +664,8 @@ malformed_front_matter()
     assert_eq(front_complaint("---\ntitle: P\n"), "p.md:1: the front matter that starts here has no closing '---'")
     assert_eq(front_complaint("---\n- a\n---\n"),
               "p.md:2: front matter must be a list of 'key: value' settings, not a list")
-    assert_eq(front_complaint("---\njust words\n---\n"),
-              "p.md:2: front matter must be a list of 'key: value' settings, not a string")
+    assert_eq(front_complaint("---\n# note\n\njust words\n---\n"),
+              "p.md:4: front matter must be a list of 'key: value' settings, not a string")
 
 @test("a page's mistake reaches the caller with the page's path")
 malformed_page()

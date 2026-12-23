@@ -30,7 +30,7 @@ private[juicer] pass_down(pages: Buf[&Page], warnings: Buf[string])
             v ->
                 val why = s"'cascade' must be a map of front matter, and this is ${v.kind()}; it is ignored"
 
-                warnings.push(mistake_in(p.path, why).to_string())
+                warnings.push(p.places.wrong("cascade", why).to_string())
 
     if passed.len() == 0 then return
 
@@ -132,7 +132,7 @@ private weight_of(p: ParsedPage, warnings: Buf[string]) -> Option[real] =
         v ->
             val why = s"'weight' must be a number, and this is ${v.kind()}; it is ignored"
 
-            warnings.push(mistake_in(p.page.path, why).to_string())
+            warnings.push(p.page.places.wrong("weight", why).to_string())
             None
 
 // ---- Permalinks
@@ -149,25 +149,25 @@ private is_token(name: string) -> bool
  */
 private read_permalinks(config: Config) -> Result[Map[string, string], BuildError]
     val out: Map[string, string] = map()
-    val entries = config.settings.find("permalinks") match
+    val table = config.settings.node("permalinks") match
         None -> return Ok(out)
-        Some(toml.Table(entries)) -> entries
-        Some(_) -> return Err(config.settings.wrong("permalinks", "'permalinks' must be a table of patterns by section"))
+        Some(n) -> n
 
-    for e in entries
-        val pattern = e.value match
+    if !(table.value is toml.Table(_)) then
+        return Err(config.settings.wrong("permalinks", "'permalinks' must be a table of patterns by section"))
+
+    for f in table.fields
+        val wrong = (what: string) ->
+            config.settings.wrong_at("permalinks", f.node, s"the pattern for '${f.key}' in 'permalinks' $what")
+        val pattern = f.node.value match
             toml.Str(s) -> s
-            _ -> return Err(config.settings.wrong("permalinks", s"the pattern for '${e.key}' in 'permalinks' must be a string"))
+            _ -> return Err(wrong("must be a string"))
 
-        for part in split(pattern, "/")
-            if part == "." || part == ".." then
-                return Err(config.settings.wrong("permalinks", s"the pattern for '${e.key}' in 'permalinks' cannot hold '$part'"))
+        for part in split(pattern, "/") do if part == "." || part == ".." then return Err(wrong(s"cannot hold '$part'"))
 
         fill(pattern, name -> if is_token(name) then Ok("") else Err(name)) match
-            Ok(_) -> out.put(e.key, pattern)
-            Err(name) ->
-                return Err(config.settings.wrong("permalinks",
-                    s"the pattern for '${e.key}' in 'permalinks' has ':$name', which is none of :${TOKENS.join(", :")}"))
+            Ok(_) -> out.put(f.key, pattern)
+            Err(name) -> return Err(wrong(s"has ':$name', which is none of :${TOKENS.join(", :")}"))
     end for
 
     Ok(out)

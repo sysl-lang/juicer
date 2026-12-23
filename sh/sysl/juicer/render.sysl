@@ -124,9 +124,9 @@ private parse_pages(host: Host, markup: Markup, future: bool, now: Instant,
 
         if !future && !is_event && date.given && date.at > now then continue
 
-        check_slug_style(p.front, p.path, warnings)
+        check_slug_style(p.front, p.places, warnings)
 
-        val shift = markup.page_shift(p.front, p.path, warnings)
+        val shift = markup.page_shift(p.front, p.places, warnings)
         val text = expand_shortcodes(host, p.path, p.body_line, p.body)?
 
         out.push(ParsedPage(p, p.front, date, text, markup.parse(text.text, shift)))
@@ -152,7 +152,7 @@ private page_date(page: Page, warnings: Buf[string]) -> PageDate
                 None ->
                     val why = "'date' must be a date such as 2026-01-31 or 2026-01-31T09:30:00+01:00; the file's is used"
 
-                    warnings.push(mistake_in(page.path, why).to_string())
+                    warnings.push(page.places.wrong("date", why).to_string())
 
     PageDate(metadata(page.path).map(_.modified).unwrap_or(Instant(0)), Offset(0), false)
 end page_date

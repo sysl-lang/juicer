@@ -23,7 +23,7 @@ this repository writes. Versions are the packages' latest tags.
 | Config: a baseline (`simple`, `standard`, `norme`) overlaid by every top-level `*.toml` in name order | `BaseConfigs.scala`, `App.scala`, `ConfigWrapper.scala` | toml 0.1.6, new typed config |
 | Source walk into a manifest: content, data, layouts, partials, shortcodes, static, bundle assets | `Process.scala` | `sysl.fs.walk`, `sysl.path`, new |
 | Theme chain through `inherits`, site files winning | `Process.scala` (`resolveThemeChain`) | new |
-| YAML front matter and data files; drafts | `Process.scala`, `package.scala` | yaml 0.1.6, toml 0.1.6 |
+| YAML front matter and data files; drafts | `Process.scala`, `package.scala` | yaml 0.2.0, toml 0.2.0 |
 | Markdown | `package.scala` (`buildMarkdownConfig`) | markdown 0.5.4, except attributes (gap 4) |
 | Emoji shortcodes | markdown's `EmojiConfig` | markdown 0.5.4 `emoji()` |
 | Heading shift, unique ids, table of contents, link rewriting | `BuildSupport.scala`, `package.scala` | markdown's `Doc` (`walk`, `set_kind`), `heading_ids()`, new |
@@ -77,10 +77,18 @@ Each is fixed in the repository named, not worked around here.
 | 6 | No Linux x86-64 build of sysl | The 0.23.0 release has `darwin-arm64` and `linux-arm64` archives only, and the docs workflows run on `ubuntu-latest`, which is x86-64 | sysl | cut-over in CI |
 | 7 | Code spans after an unmatched run of backticks are lost | ``` A `` b `c` d `e` f ``` leaves `` `e` `` as text; the spec makes it code. `closing_ticks` in `inlines.sysl` goes on recording runs once a search has reached the end, so an earlier run replaces the last one | markdown | nothing; section 3, row 7 |
 | 8 | A quotation mark after `(` or `[` can close instead of open | `("+0")` prints `(”+0”)`, and cmark 0.31.2 `--smart` prints `(“+0”)`. The `open` test in `smart_punctuation.sysl` lacks cmark's exception for a quote after `(` or `[` | markdown | nothing; section 3, row 8 |
-| 9 | A parsed TOML or YAML value does not say where it was | `title = 3` parses to `Entry(key: "title", value: Int(3))`, with no position, so a value of the wrong type is reported as `site.toml: 'title' must be a string`, without a line | toml, yaml | the line number in those messages |
-| 10 | YAML numbers lose the text they were written as | `version: 1.10` reads as `1.1` and the key `007` as `7`. The Scala juicer keeps `1.10` | yaml | front matter and data holding unquoted version numbers |
-| 11 | A key given twice in a YAML mapping is accepted | `a: 1`, `a: 2` parses to a map with both entries; YAML 1.2 requires keys to be unique. juicer keeps the last | yaml | nothing |
+| 9 | A parsed TOML or YAML value did not say where it was | `title = 3` parsed to `Entry(key: "title", value: Int(3))`, with no position, so a value of the wrong type was reported without a line | toml, yaml | nothing: fixed by `parse_located` in toml 0.2.0 and yaml 0.2.0, which juicer uses |
+| 10 | YAML numbers lost the text they were written as | `version: 1.10` read as `1.1` and the key `007` as `7`. The Scala juicer keeps `1.10` | yaml | nothing in yaml: fixed in 0.2.0. Keys keep their text in juicer; values wait for gap 13 |
+| 11 | A key given twice in a YAML mapping was accepted | `a: 1`, `a: 2` parsed to a map with both entries; YAML 1.2 requires keys to be unique | yaml | nothing: yaml 0.2.0 refuses it, naming both lines |
 | 12 | One grammar cannot include another | `{"scopeName":"text.html","patterns":[{"include":"source.css"}]}` leaves its CSS uncoloured, with no warning. highlighter 0.3.1 lists it as not done | highlighter | colouring in templates and in HTML's `<style>` and `<script>`; one ignored test |
+| 13 | A template's number cannot keep the text it was written as | `Value` has `Int(n: long)` and `Real(x: real)` only, so `version: 1.10` prints as `1.1`, `code: 007` as `7`, and `9223372036854775808` without its last digits. Holding the text as a `Str` would print it, and stop it comparing and calculating as a number | squiggly | unquoted version numbers in front matter and data; one ignored test |
+| 14 | A TOML number loses the text it was written as | `version = 1.10` is `Float(x: 1.1)`; `Value` has no text beside it, as yaml 0.2.0's has | toml | the same in `site.toml` and TOML data, once gap 13 is closed |
+
+What squiggly owes: `Int(n: long, text: Option[string])` and `Real(x: real, text: Option[string])`. The text
+is what the document has, and `None` for a number a template computed. Printing uses it; equality, order,
+arithmetic, truth and `jsonify` use the value. A field on the two variants, rather than a third number
+variant, makes the compiler name every `match` that has to change, where a new variant would fall into
+each `_` arm.
 
 What httpd owes: an importable module; a handler that receives the request (method, path, query) and
 answers a status, headers and body; a handler that may wait, for the long-poll; and an "address in
@@ -358,15 +366,20 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 25 | A `date` that is not a date is a warning, and the page has its file's | The Scala juicer uses the file's in silence | An error |
 | 26 | While deferred shortcodes are expanded, every page's summary and word count are what they are without them, and no page has `.content` | What a shortcode sees then does not depend on the order of the pages | – |
 | 27 | `.site.toc` links to pages' addresses, and `{ "Words" = "page.md" }` in `nav` uses the words | The Scala juicer links to `/_index` and to addresses without the last slash, and ignores the words | – |
-| 27 | What an index passes down is merged into a page's front matter before anything reads it, so `draft`, `date`, `layout` and `headingShift` can all be passed down. A `cascade` that is not a map is a warning | One front matter for the whole build | The Scala juicer's rule: drafts, future dates and `headingShift` go by the page's own front matter alone |
-| 28 | A draft index still passes down what it has | Its pages are published, and should not change when it is | – |
-| 29 | Pages of one weight, or of none, are in order of their names on disk | A leading number, which addresses leave out, then orders them as it orders the files | The Scala juicer's order, by the name in the address |
-| 30 | A directory without an index is a section without a page: its pages have previous and next, and the parent and ancestors above it, and the sections in it are listed by the one it is in | – | The Scala juicer leaves such pages without a parent, and out of previous and next |
-| 31 | The section is `.section`, as the themes have it, and `.page.section` too | A deferred shortcode sees `.page` and not `.section` | – |
-| 32 | The records that `parent`, `ancestors`, `prev`, `next`, `pages` and `subsections` lead to do not have `parent`, `ancestors`, `prev`, `next` or `section` themselves | No circle can be reached from a template, so printing or comparing a page ends, and memory is freed | One record for a page everywhere |
-| 33 | An unknown part of a permalink pattern, such as `:yeer`, and a `..` in one are errors | The Scala juicer publishes pages at `/:yeer/` | – |
-| 34 | Two pages at one address are an error naming both files, also where `htmlDir` gives them different files | A reader could reach only one | Comparing files alone |
-| 35 | Links are checked against everything the build makes, once it is made: a link, or an image, that leads to nothing in the site is a warning. A stage that adds files adds them to `Outputs` before that | One rule for pages, static files and whatever later stages write | Checking relative links to pages alone; an error, which would stop sites that build today |
-| 36 | A missing anchor on a page that exists is not reported | An `id` may come from raw HTML, a shortcode or a layout | – |
-| 37 | A relative link may also be written as an address, `next/` beside `02-next.md`, and gets the page's address with its last slash | The Scala juicer finds only names on disk, and drops the slash | – |
-| 38 | The line of a link that a shortcode wrote, or that is in the body of a `[= =]` call, is the call's | The template decides what becomes of the body, so its lines cannot be followed | – |
+| 28 | A setting is reported at the line its winning value is written on, and a wrong element of a list at the element's own. One given on the command line is reported as `--baseurl: <message>` | The line to change is the one that took effect | The line of the key, or of the list |
+| 29 | A setting a page inherits is reported with the page's name and no line | It is not written in that page | Line 1, which would be false |
+| 30 | Two keys of a YAML mapping with one name, such as `1` and `"1"`, are an error naming both lines | A template could reach only one of them | Keeping the last in silence |
+| 31 | A YAML key that is a list or a mapping is an error | It has no name for a template to use, and it is mostly an unquoted `{{ … }}` | The text it would print as |
+| 32 | A number in front matter or data stays a number, and prints as its value until gap 13 is closed | Text would print right and then compare and calculate wrong | Holding it as text; guessing which numbers are versions |
+| 33 | What an index passes down is merged into a page's front matter before anything reads it, so `draft`, `date`, `layout` and `headingShift` can all be passed down. A `cascade` that is not a map is a warning | One front matter for the whole build | The Scala juicer's rule: drafts, future dates and `headingShift` go by the page's own front matter alone |
+| 34 | A draft index still passes down what it has | Its pages are published, and should not change when it is | – |
+| 35 | Pages of one weight, or of none, are in order of their names on disk | A leading number, which addresses leave out, then orders them as it orders the files | The Scala juicer's order, by the name in the address |
+| 36 | A directory without an index is a section without a page: its pages have previous and next, and the parent and ancestors above it, and the sections in it are listed by the one it is in | – | The Scala juicer leaves such pages without a parent, and out of previous and next |
+| 37 | The section is `.section`, as the themes have it, and `.page.section` too | A deferred shortcode sees `.page` and not `.section` | – |
+| 38 | The records that `parent`, `ancestors`, `prev`, `next`, `pages` and `subsections` lead to do not have `parent`, `ancestors`, `prev`, `next` or `section` themselves | No circle can be reached from a template, so printing or comparing a page ends, and memory is freed | One record for a page everywhere |
+| 39 | An unknown part of a permalink pattern, such as `:yeer`, and a `..` in one are errors | The Scala juicer publishes pages at `/:yeer/` | – |
+| 40 | Two pages at one address are an error naming both files, also where `htmlDir` gives them different files | A reader could reach only one | Comparing files alone |
+| 41 | Links are checked against everything the build makes, once it is made: a link, or an image, that leads to nothing in the site is a warning. A stage that adds files adds them to `Outputs` before that | One rule for pages, static files and whatever later stages write | Checking relative links to pages alone; an error, which would stop sites that build today |
+| 42 | A missing anchor on a page that exists is not reported | An `id` may come from raw HTML, a shortcode or a layout | – |
+| 43 | A relative link may also be written as an address, `next/` beside `02-next.md`, and gets the page's address with its last slash | The Scala juicer finds only names on disk, and drops the slash | – |
+| 44 | The line of a link that a shortcode wrote, or that is in the body of a `[= =]` call, is the call's | The template decides what becomes of the body, so its lines cannot be followed | – |

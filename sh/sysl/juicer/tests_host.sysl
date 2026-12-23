@@ -171,7 +171,7 @@ layout_missing()
     // A base layout does not make up for a layout the page asks for by name.
     f.write("layouts/_default/baseof.html", "base")
     f.write("content/post.md", "---\ntitle: t\nlayout: hoem\n---\n")
-    assert_eq(rendered(f, "post.md"), "content/post.md: there is no layout 'hoem' for this page: looked in " +
+    assert_eq(rendered(f, "post.md"), "content/post.md:3: there is no layout 'hoem' for this page: looked in " +
         "'layouts' of the site and its themes for 'hoem', '_default/hoem'")
 
 @test("a layout named by something other than a string is an error")
@@ -181,7 +181,7 @@ layout_mistyped()
     defer f.remove()
 
     f.write("content/post.md", "---\ntitle: t\nlayout: 3\n---\n")
-    assert_eq(rendered(f, "post.md"), "content/post.md: 'layout' must be a string, and this is a number")
+    assert_eq(rendered(f, "post.md"), "content/post.md:3: 'layout' must be a string, and this is a number")
 
 @test("a layout that may be missing is nothing, not an error")
 layout_optional()
@@ -415,10 +415,10 @@ i18n_mistyped()
 
     defer f.remove()
 
-    f.write("i18n/en.toml", "a = 3\n")
+    f.write("i18n/en.toml", "b = \"B\"\na = 3\n")
     host_for(f.site(), s -> s) match
         Ok(_) -> panic("the words should be refused")
-        Err(e) -> assert_eq(told(f, Err(e)), "i18n/en.toml: 'a' must be a string")
+        Err(e) -> assert_eq(told(f, Err(e)), "i18n/en.toml:2: 'a' must be a string")
 
 private tags(page: squiggly.Value, site: squiggly.Value) -> string
     val f = empty_fixture()

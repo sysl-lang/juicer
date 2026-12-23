@@ -26,9 +26,10 @@ struct Markup
 
     /** How far down a page's headings are moved: its own `headingShift`, a whole number that may be
      * quoted, else the site's. A value that is not one is a warning and the site's is used, so that
-     * one page's slip does not stop a build.
+     * one page's slip does not stop a build. `front` is the front matter with whatever it inherits,
+     * and `places` is where the page's own is written.
      */
-    page_shift(self, front: squiggly.Value, file: string, warnings: Buf[string]) -> int
+    page_shift(self, front: squiggly.Value, places: FrontPlaces, warnings: Buf[string]) -> int
         val value = front.get("headingShift") match
             None | Some(squiggly.Null) -> return self.shift
             Some(v) -> v
@@ -43,7 +44,7 @@ struct Markup
             None ->
                 val why = "'headingShift' must be a whole number from -5 to 5; the site's is used"
 
-                warnings.push(mistake_in(file, why).to_string())
+                warnings.push(places.wrong("headingShift", why).to_string())
                 self.shift
     end page_shift
 
@@ -108,10 +109,10 @@ end extensions
 // ---- Headings
 
 /** Warn of a page that asks for a `slugStyle` other than GitHub's, the one there is. */
-check_slug_style(front: squiggly.Value, file: string, warnings: Buf[string]) = front.get("slugStyle") match
+check_slug_style(front: squiggly.Value, places: FrontPlaces, warnings: Buf[string]) = front.get("slugStyle") match
     None | Some(squiggly.Null) | Some(squiggly.Str("github")) -> ()
     Some(_) ->
-        warnings.push(mistake_in(file, "'slugStyle' is ignored: heading anchors follow GitHub").to_string())
+        warnings.push(places.wrong("slugStyle", "'slugStyle' is ignored: heading anchors follow GitHub").to_string())
 
 private shift_headings(doc: Doc, by: int)
     if by == 0 then return

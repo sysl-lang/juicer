@@ -77,7 +77,16 @@ wrong_weight()
     assert_eq(f.build(warnings = warnings), "built")
     assert_eq(f.out("index.html"), "B;A;")
     assert_eq(warnings.len(), 1)
-    has(warnings[0], "content/a.md: 'weight' must be a number, and this is")
+    has(warnings[0], "content/a.md:3: 'weight' must be a number, and this is")
+
+    // Inherited, it is not written in the page.
+    page(f, "s/_index.md", "S", "cascade: {weight: heavy}\n")
+    page(f, "s/c.md", "C")
+    page(f, "a.md", "A")
+    warnings.clear()
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(warnings.len(), 1)
+    has(warnings[0], "content/s/c.md: 'weight' must be a number")
 end wrong_weight
 
 @test("a section has the sections in it, by weight, then by directory")
@@ -314,7 +323,7 @@ wrong_cascade()
     val warnings = f.site().warnings
 
     assert_eq(warnings.len, 1)
-    has(warnings[0], "content/s/_index.md: 'cascade' must be a map of front matter, and this is")
+    has(warnings[0], "content/s/_index.md:3: 'cascade' must be a map of front matter, and this is")
 end wrong_cascade
 
 // ## Permalinks
@@ -392,14 +401,14 @@ private permalinks_mistake(settings: string) -> string
 @test("a pattern that cannot be read is an error in the file that has it")
 wrong_permalinks()
     assert_eq(permalinks_mistake("[permalinks]\nposts = \"/:yeer/:slug/\"\n"),
-              "zz.toml: the pattern for 'posts' in 'permalinks' has ':yeer', which is none of " +
+              "zz.toml:2: the pattern for 'posts' in 'permalinks' has ':yeer', which is none of " +
               ":year, :month, :day, :title, :section, :slug")
     assert_eq(permalinks_mistake("[permalinks]\nposts = 3\n"),
-              "zz.toml: the pattern for 'posts' in 'permalinks' must be a string")
+              "zz.toml:2: the pattern for 'posts' in 'permalinks' must be a string")
     assert_eq(permalinks_mistake("[permalinks]\nposts = \"../:slug\"\n"),
-              "zz.toml: the pattern for 'posts' in 'permalinks' cannot hold '..'")
+              "zz.toml:2: the pattern for 'posts' in 'permalinks' cannot hold '..'")
     assert_eq(permalinks_mistake("permalinks = \"/:slug/\"\n"),
-              "zz.toml: 'permalinks' must be a table of patterns by section")
+              "zz.toml:1: 'permalinks' must be a table of patterns by section")
 end wrong_permalinks
 
 // ## Links
