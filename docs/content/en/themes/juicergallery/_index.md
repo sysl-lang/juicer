@@ -20,12 +20,12 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerg
 The unit of content is a **gallery section** — each gallery is a top-level section with an `_index.md` carrying frontmatter for the cover, the summary, and a `photos:` list. The home page is a cover-grid of every gallery, newest-first. Each gallery's detail page is a CSS column-masonry that holds together at any column-count (one column on mobile, four on a 24" monitor).
 
 - **Cool-warm aesthetic** — warm off-white background, near-black ink, single amber accent on hover. Sans-serif body, serif gallery titles. Quiet chrome that gets out of the way of the photos.
-- **Light + dark mode** driven by `[data-theme="dark"]` overrides on CSS custom properties; pre-paint apply script in `<head>` prevents the white flash on dark.
+- **Light + dark mode** driven by `[data-theme="dark"]` overrides on CSS custom properties; pre-paint apply script in `<head>` prevents the white flash on dark. It follows the reader's system until the reader uses the switch in the topbar.
 - **CSS column-count masonry** — pure CSS, no JavaScript layout. Photos hold their native aspect ratio inside the column, packed by the browser. Column count steps with viewport width: 1 on mobile → 2 at 40rem → 3 at 64rem → 4 at 96rem.
 - **`<picture>` + `srcset` markup** — one `<source>` per format (webp + the original mime) with a full multi-width `srcset`, so the browser picks the right variant instead of being pinned to a single size by a naive one-source-per-width approach.
-- **No lightbox JS** — clicking a photo opens the largest variant in a new tab. Reliable, accessible, zero dependencies. Sites that want a lightbox can ship one themselves; the theme leaves the click target intact.
+- **No lightbox JS** — clicking a photo opens the original file in a new tab. Reliable, accessible, zero dependencies. Sites that want a lightbox can ship one themselves; the theme leaves the click target intact.
 - **`folder.html`** for gallery detail (`_index.md` with a `photos:` list) and **`file.html`** for prose pages (about, contact). A separate **`home.html`** drives the root cover-grid — set `layout: home` in the root `_index.md` to opt in.
-- **ImageGallery JSON-LD** on every gallery detail page (Google understands the image set), plus the standard `WebSite` / `BreadcrumbList` / OpenGraph chrome.
+- **ImageGallery JSON-LD** on every section page with `photos:` (Google understands the image set), plus the standard `WebSite` / `BreadcrumbList` / OpenGraph chrome.
 
 ## Frontmatter shape
 
@@ -68,4 +68,4 @@ formats = ["webp", "original"]
 quality = 78
 ```
 
-…and every photo in every gallery is rendered with webp + JPG variants at all three widths. Each image is made once, kept by content hash, and reused across builds. See the [Image variants reference](/reference/config/#images--image-variant-generation) for the full configuration surface.
+…and every photo in every gallery is rendered with webp + JPG variants at those widths. A photo is never enlarged: one narrower than a width has a variant at its own width instead. Each image is made once, kept by content hash, and reused across builds. See the [Image variants reference](/reference/config/#images--image-variant-generation) for the full configuration surface.
