@@ -432,6 +432,57 @@ leur frontmatter. Voir
 [Concepts → Fonctionnalités de blogue → Registre d'auteurs](/fr/concepts/blogging/#registre-dauteurs)
 pour la narration complète.
 
+## `[podcast]` — le flux du balado
+
+Avec cette table, la construction écrit `/podcast.xml`, un flux RSS 2.0 avec les balises que lisent Apple Podcasts, Spotify et les autres annuaires. C'est l'adresse à leur donner. Sans la table, ce fichier n'existe pas. Les flux Atom sont indépendants, et `feeds = false` ne désactive pas celui-ci.
+
+```toml
+[podcast]
+language  = "fr"
+category  = "Society & Culture > Documentary"
+cover     = "/img/cover.jpg"
+explicit  = false
+copyright = "Sara Lindholm"
+owner     = { name = "Sara Lindholm", email = "show@example.com" }
+```
+
+| Clé | Défaut | Rôle |
+|-----|--------|------|
+| `title`, `author`, `description` | ceux du site | Le nom de l'émission, qui la fait et de quoi elle parle, en 4000 octets au plus. La construction s'arrête si aucun des deux endroits ne le dit. |
+| `language` | la langue des pages, ou `defaultLanguage` | La langue parlée : `fr`, `pt-BR`. La construction s'arrête si rien ne la donne. |
+| `category` | obligatoire | Une des [catégories d'Apple](https://podcasters.apple.com/support/1691-apple-podcasts-categories), avec une sous-catégorie après `>`. Pour plusieurs, donnez une liste, la principale en premier. |
+| `cover` | obligatoire | La pochette : un JPEG ou un PNG carré de 1400 à 3000 pixels de côté, sans transparence. |
+| `explicit` | obligatoire | `true` si l'émission a un langage ou un contenu explicite, sinon `false`. |
+| `type` | `"episodic"` | `"serial"` pour une émission à écouter depuis son premier épisode. Chaque épisode a alors besoin de son numéro. |
+| `copyright` | aucun | |
+| `link` | la page d'accueil | La page de l'émission. |
+| `owner` | aucun | `{ name, email }`. Certains annuaires écrivent à cette adresse pour vérifier que l'émission est à vous. Tout le monde peut la lire dans le flux. |
+| `guid` | aucun | L'[identifiant](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/tags/guid.md) de l'émission, un UUID qu'elle garde où qu'elle aille. |
+| `locked` | aucun | `true` demande aux autres hébergeurs de ne pas importer l'émission, `false` le permet. |
+| `newFeedURL` | aucun | La nouvelle adresse du flux, après un déménagement. |
+| `complete` | `false` | `true` quand il n'y aura plus d'épisodes. |
+| `block` | `false` | `true` garde l'émission hors d'Apple Podcasts. |
+
+Un épisode est une page avec `audio` (ou `enclosure`) et une `date`. Le `_index.md` d'une section n'en est jamais un. Ces clés de son en-tête sont lues :
+
+| Clé | Rôle |
+|-----|------|
+| `audio` | L'enregistrement : un fichier du site ou une adresse complète. Apple accepte `.mp3`, `.m4a`, `.mp4`, `.m4v`, `.mov` et `.pdf`. |
+| `audioLength`, `audioType` | Sa taille en octets et son type MIME. Pour un fichier du site, omettez les deux : la taille est lue dans le fichier, et le type se déduit de l'extension. Un enregistrement hébergé ailleurs a besoin d'`audioLength`. |
+| `duration` | `PT42M30S`, `42:30` ou des secondes. |
+| `episode`, `season` | Des nombres entiers. Apple demande qu'ils ne soient pas dans le titre. |
+| `episodeType` | `trailer` ou `bonus` ; sinon l'épisode est `full`. |
+| `explicit` | `true` ou `false`, s'il diffère de l'émission. |
+| `image` | La pochette de l'épisode, avec les mêmes règles que `cover`. Une image qui n'est pas carrée n'est pas mise dans le flux. |
+| `transcriptFile` | Un fichier `.vtt`, `.srt`, `.json`, `.html` ou `.txt`, ou une liste. |
+| `guid` | Ce par quoi les applications reconnaissent l'épisode. |
+
+Les notes de l'épisode sont le texte de la page, avec des liens complets.
+
+**Gardez le GUID de chaque épisode.** Une application qui en rencontre un nouveau croit à un nouvel épisode, et vos auditeurs le reçoivent deux fois. Sans `guid`, c'est le chemin du fichier de la page sous `content/`, sans la langue, l'extension ni le numéro qui l'ordonne : `saison-1/pilote`. Il reste le même quand le site déménage ou que le titre change, mais pas quand vous renommez le fichier. Avant d'en renommer un, mettez dans `guid` ce qu'a le flux. Si vous apportez une émission d'un autre hébergeur, donnez à chaque épisode le `guid` qu'il y avait.
+
+Dans un site en plusieurs langues, chaque langue qui a des épisodes est une émission à part, à `/fr/podcast.xml` ; celle d'une langue par défaut en haut du site est à `/podcast.xml`. Une langue peut avoir ses propres valeurs dans `[languageSettings.fr.podcast]`, et `podcast = false` sous `[languageSettings.fr]` la laisse sans émission. `guid` et `newFeedURL` en haut sont ceux de la seule émission de la langue par défaut.
+
 ## Clés personnalisées
 
 Toute clé que vous définissez dans `site.toml` est disponible comme `.site.<key>` dans les gabarits. Utilisez ceci pour les réglages à l'échelle du site que le thème expose — p. ex. `editURL`, `discussionURL`, `social.twitter`. Les thèmes documentent typiquement les clés qu'ils reconnaissent dans leur README.

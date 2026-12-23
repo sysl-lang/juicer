@@ -12,7 +12,7 @@ import sysl.time.{Instant, Offset, timestamp_text}
 import sysl.unicode.{Form, fold, normalize as normal_form}
 
 // The files made from the site as a whole and not from one of its own: `sitemap.xml`, `robots.txt`, the
-// Atom feeds, `search.json`, `404.html`, and a page at each of the `aliases` that leads on to the page
+// Atom feeds, the podcast feeds, `search.json`, `404.html`, and a page at each of the `aliases` that leads on to the page
 // that has them.
 //
 // A file of the site's or of a theme's at one of these places is used instead of it. The text of each
@@ -22,7 +22,8 @@ import sysl.unicode.{Form, fold, normalize as normal_form}
  * answers the addresses of the generated files, which `htmlDir` can make different from their places.
  */
 private[juicer] add_generated(host: Host, out: Outputs, graph: Graph, pages: Buf[&Described], finished: Buf[Finished],
-                              sites: Sites, lists: Buf[&ListPage], now: Instant) -> Result[Buf[string], BuildError]
+                              sites: Sites, lists: Buf[&ListPage], shows: Buf[Show], episodes: Buf[Episode],
+                              now: Instant) -> Result[Buf[string], BuildError]
     val config = host.site.config
     val settings = config.settings
     val at = address(config.base_url)
@@ -39,6 +40,12 @@ private[juicer] add_generated(host: Host, out: Outputs, graph: Graph, pages: Buf
         g.offer("robots.txt", "/robots.txt", robots(whole_url(at, "/sitemap.xml"), disallowed(settings)?))?
 
     if settings.truth("feeds", true)? then add_feeds(g, at, graph, pages, finished, lists, now)?
+
+    for show in shows
+        // The one at the top is beside `sitemap.xml`, wherever the pages are.
+        val rel = if show.url == "/podcast.xml" then "podcast.xml" else normalize(join(config.html_dir, show.url[1..]))
+
+        g.offer(rel, show.url, podcast_feed(at, show, episodes, pages, finished, out.warnings))?
 
     g.offer("search.json", "/search.json", search_index(pages, finished))?
 
@@ -192,7 +199,7 @@ private reference_for(b: u8) -> string
     else ""
 end reference_for
 
-private const XML_HEAD = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+private[juicer] const XML_HEAD = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 
 // ## The sitemap
 
@@ -410,17 +417,18 @@ private feed_entry(p: Described, f: Finished, warnings: Buf[string]) -> FeedEntr
 end feed_entry
 
 /** What `enclosure`, or else `audio`, names in a page's record, with `enclosureType` and
- * `enclosureLength`, or else `audioType` and `audioLength`.
+ * `enclosureLength`, or else `audioType` and `audioLength`. In a site with a podcast feed the record says what
+ * is known of a recording that its page does not. The two feeds ask in turn, and each warning is given once.
  */
-private enclosure_of(p: ParsedPage, record: squiggly.Value, warnings: Buf[string]) -> Option[Enclosure]
+private[juicer] enclosure_of(p: ParsedPage, record: squiggly.Value, warnings: Buf[string]) -> Option[Enclosure]
     val url = front_text(*p.page, record, ["enclosure", "audio"], warnings)
 
     if url == "" then return None
 
-    val kind = front_text(*p.page, p.front, ["enclosureType", "audioType"], warnings)
+    val kind = front_text(*p.page, record, ["enclosureType", "audioType"], warnings)
 
     for key in ["enclosureLength", "audioLength"]
-        val value = p.front.get(key).unwrap_or(squiggly.Null)
+        val value = record.get(key).unwrap_or(squiggly.Null)
 
         if value == squiggly.Null then continue
 
@@ -428,7 +436,7 @@ private enclosure_of(p: ParsedPage, record: squiggly.Value, warnings: Buf[string
 
         if is_number(written) then return Some(Enclosure(url, kind, written))
 
-        warnings.push(warning(p.page.places.wrong(key, s"'$key' must be a number of bytes; it is ignored")))
+        warn_once(warnings, p.page.places.wrong(key, s"'$key' must be a number of bytes; it is ignored"))
 
     Some(Enclosure(url, kind, ""))
 end enclosure_of
@@ -439,7 +447,7 @@ private is_number(s: string) -> bool
     s != ""
 
 /** The first of these settings that says something, or nothing. */
-private front_text(page: Page, front: squiggly.Value, keys: []const string, warnings: Buf[string]) -> string
+private[juicer] front_text(page: Page, front: squiggly.Value, keys: []const string, warnings: Buf[string]) -> string
     for key in keys
         front.get(key).unwrap_or(squiggly.Null) match
             squiggly.Null -> ()
@@ -447,10 +455,16 @@ private front_text(page: Page, front: squiggly.Value, keys: []const string, warn
             v ->
                 val why = s"'$key' must be a string, and this is ${v.kind()}; it is ignored"
 
-                warnings.push(warning(page.places.wrong(key, why)))
+                warn_once(warnings, page.places.wrong(key, why))
 
     ""
 end front_text
+
+/** Add a warning, unless it has been given. */
+private[juicer] warn_once(warnings: Buf[string], e: BuildError)
+    val text = warning(e)
+
+    if !warnings.view().contains(text) then warnings.push(text)
 
 /** A feed as Atom 1.0. Its entries are put in order: the newest first, and after them those without a date, as they come.
  *

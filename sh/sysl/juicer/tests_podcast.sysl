@@ -1,0 +1,518 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.fs.{copy_file, make_dir_all, write_bytes}
+import sysl.path.{join, parent}
+import sysl.text.Search
+import sysl.time.{Instant, Offset}
+
+// The podcast feed, over small sites.
+
+private const SITE = "author = \"Ann\"\ndescription = \"About <us> & you\"\ndefaultLanguage = \"en\"\n"
+
+private const SHOW = "[podcast]\ncategory = \"Society & Culture > Documentary\"\ncover = \"https://cdn.org/c.jpg\"\nexplicit = false\n"
+
+/** A site of these settings, with a layout for every page that shows the show's feed and what is known of a recording. */
+private cast(settings: string) -> Fixture
+    val f = fixture(settings)
+
+    f.write("layouts/_default/folder.html", "FOLDER {{ .site.podcastURL }}")
+    f.write("layouts/_default/file.html", "FILE {{ .site.podcastURL }}|{{ .page.audioLength }}|{{ .page.audioType }}|")
+    f.write("static/a.mp3", "12345")
+    f
+end cast
+
+private page(f: Fixture, rel: string, front: string, body: string = "Notes.") =
+    f.write(s"content/$rel", s"---\n$front\n---\n\n$body\n")
+
+private has(text: string, part: string) = assert(text.contains(part), s"'$part' should be in:\n$text")
+
+private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' should not be in:\n$text")
+
+private before(text: string, a: string, b: string) =
+    assert(text.index_of(a).expect(a) < text.index_of(b).expect(b), s"'$a' should come before '$b' in:\n$text")
+
+/** Build, and answer the warnings, one on a line. */
+private warned(f: Fixture) -> string
+    val warnings: Buf[string] = buf()
+
+    assert_eq(f.build(warnings = warnings), "built")
+    warnings.join("\n")
+
+private const EP = "title: Ep\ndate: 2026-01-15\naudio: /a.mp3"
+
+@test("a podcast's feed says what the directories ask of a show, and takes from the site what [podcast] does not say")
+podcast_show()
+    val f = cast(SITE + SHOW)
+
+    defer f.remove()
+
+    page(f, "ep.md", EP)
+    assert_eq(warned(f), "")
+
+    val s = f.out("podcast.xml")
+
+    assert(s.starts_with("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\" xmlns:itunes=\"http://www.itunes.com/dtds/podcast-1.0.dtd\""))
+
+    for part in ["<title>S</title>", "<link>http://x/</link>", "<description>About &lt;us&gt; &amp; you</description>",
+                 "<atom:link href=\"http://x/podcast.xml\" rel=\"self\" type=\"application/rss+xml\"/>",
+                 "<language>en</language>", "<itunes:author>Ann</itunes:author>", "<itunes:image href=\"https://cdn.org/c.jpg\"/>",
+                 "<itunes:category text=\"Society &amp; Culture\"><itunes:category text=\"Documentary\"/></itunes:category>",
+                 "<itunes:explicit>false</itunes:explicit>", "<itunes:type>episodic</itunes:type>",
+                 "\n  <pubDate>Thu, 15 Jan 2026 00:00:00 +0000</pubDate>"]
+        has(s, part)
+
+    for part in ["itunes:owner", "copyright", "podcast:guid", "podcast:locked", "itunes:block", "itunes:complete", "new-feed-url"]
+        lacks(s, part)
+end podcast_show
+
+@test("a podcast has each setting that [podcast] gives it")
+podcast_settings()
+    val f = cast(SITE + "[podcast]\ntitle = \" Mine \"\ndescription = \"D\"\nlanguage = \"pt_BR\"\nauthor = \"Bo\"\n" +
+                 "cover = \"https://cdn.org/c.png\"\ncategory = [\"arts > food\", \"True Crime\"]\nexplicit = true\ntype = \"serial\"\n" +
+                 "copyright = \"Bo & co\"\nlink = \"/show/\"\nguid = \"9b024349-ccf0-5f69-a609-6b82873eab3c\"\n" +
+                 "newFeedURL = \"https://new.org/podcast.xml\"\nlocked = true\nblock = true\ncomplete = true\n" +
+                 "owner = { email = \"bo@example.com\" }\n")
+
+    defer f.remove()
+
+    page(f, "ep.md", EP + "\nepisode: 1")
+    assert_eq(warned(f), "")
+
+    val s = f.out("podcast.xml")
+
+    for part in ["<title>Mine</title>", "<description>D</description>", "<language>pt-BR</language>",
+                 "<itunes:author>Bo</itunes:author>", "<link>http://x/show/</link>", "<copyright>Bo &amp; co</copyright>",
+                 "<itunes:category text=\"Arts\"><itunes:category text=\"Food\"/></itunes:category>\n  <itunes:category text=\"True Crime\"/>",
+                 "\n  <itunes:explicit>true</itunes:explicit>", "\n    <itunes:explicit>true</itunes:explicit>",
+                 "<itunes:type>serial</itunes:type>", "<itunes:new-feed-url>https://new.org/podcast.xml</itunes:new-feed-url>",
+                 "<itunes:owner><itunes:name>Bo</itunes:name><itunes:email>bo@example.com</itunes:email></itunes:owner>",
+                 "<podcast:guid>9b024349-ccf0-5f69-a609-6b82873eab3c</podcast:guid>", "<podcast:locked>yes</podcast:locked>",
+                 "<itunes:block>Yes</itunes:block>", "<itunes:complete>Yes</itunes:complete>"]
+        has(s, part)
+end podcast_settings
+
+@test("a value that a podcast needs and does not have is an error at its table")
+podcast_missing()
+    for (settings, why) in [(SHOW, "'author'"), ("author = \"A\"\n" + SHOW, "'description'"),
+                            ("author = \"A\"\ndescription = \"D\"\n" + SHOW, "'language'"),
+                            (SITE + "[podcast]\ncategory = \"Arts\"\nexplicit = false\n", "'cover'"),
+                            (SITE + "[podcast]\ncover = \"https://c/c.jpg\"\nexplicit = false\n", "'category'"),
+                            (SITE + "[podcast]\ncover = \"https://c/c.jpg\"\ncategory = \"Arts\"\n", "'explicit'")]
+        val f = cast(settings)
+
+        defer f.remove()
+
+        page(f, "ep.md", EP)
+
+        val said = f.build()
+
+        has(said, "a podcast needs")
+        has(said, why)
+        has(said, "site.toml:")
+    end for
+end podcast_missing
+
+@test("a value in [podcast] that is not one is an error at its line")
+podcast_wrong()
+    val head = SITE + SHOW
+
+    // The table is at line 6, and what is added to it at line 10.
+    for (line, why) in [("type = \"weekly\"", "'type' in [podcast] must be"), ("guid = \"abc\"", "must be a UUID"),
+                        ("language = \"English\"", "not a language's code"), ("title = 1", "'title' in [podcast] must be a string"),
+                        ("block = \"Yes\"", "must be true or false"), ("owner = \"Bo\"", "must be a table"),
+                        ("owner = { name = \"Bo\" }", "needs an 'email'"), ("owner = { email = \"bo\" }", "not an e-mail address"),
+                        ("newFeedURL = \"/x.xml\"", "must be a whole address")]
+        val f = cast(s"$head$line\n")
+
+        defer f.remove()
+
+        page(f, "ep.md", EP)
+
+        val said = f.build()
+
+        has(said, why)
+        has(said, "site.toml:10")
+    end for
+
+    val f = cast(SITE + "podcast = \"yes\"\n")
+
+    defer f.remove()
+
+    has(f.build(), "site.toml:6: 'podcast' must be a table")
+end podcast_wrong
+
+@test("a category Apple does not have, a setting there is not and a description too long are warnings")
+podcast_warnings()
+    val long = "é".repeat(2001)
+    val f = cast(SITE + s"[podcast]\ncategory = \"Gardens\"\ncover = \"https://c/c.jpg\"\nexplicit = false\nexplict = true\ndescription = \"$long\"\n")
+
+    defer f.remove()
+
+    page(f, "ep.md", EP)
+
+    val said = warned(f)
+
+    has(said, "no category 'Gardens'")
+    has(said, "no setting 'explict'")
+    has(said, "is 4002 bytes")
+    has(f.out("podcast.xml"), "<itunes:category text=\"Gardens\"/>")
+end podcast_warnings
+
+@test("an episode has the size and the kind of its recording, its time in RFC 2822, and what its page says of it")
+podcast_episode()
+    val f = cast(SITE + SHOW)
+
+    defer f.remove()
+
+    f.write("static/t.vtt", "WEBVTT\n")
+    page(f, "season-1/01-ep.md", "title: \"A & B\"\ndate: 2026-02-03T09:05:00-05:00\naudio: /a.mp3\nduration: PT1H2M30S\nseason: 1\n" +
+         "episode: 2\nepisodeType: bonus\nexplicit: true\ntranscriptFile: /t.vtt\nimage: https://cdn.org/e.jpg")
+    assert_eq(warned(f), "")
+
+    val s = f.out("podcast.xml")
+
+    for part in ["    <title>A &amp; B</title>", "<link>http://x/season-1/ep/</link>",
+                 "<guid isPermaLink=\"false\">season-1/ep</guid>", "    <pubDate>Tue, 03 Feb 2026 09:05:00 -0500</pubDate>",
+                 "<enclosure url=\"http://x/a.mp3\" length=\"5\" type=\"audio/mpeg\"/>", "<description><![CDATA[<p>Notes.</p>]]></description>",
+                 "<itunes:duration>3750</itunes:duration>", "    <itunes:image href=\"https://cdn.org/e.jpg\"/>",
+                 "    <itunes:explicit>true</itunes:explicit>", "<itunes:season>1</itunes:season>",
+                 "<itunes:episode>2</itunes:episode>", "<itunes:episodeType>bonus</itunes:episodeType>",
+                 "<podcast:transcript url=\"http://x/t.vtt\" type=\"text/vtt\"/>"]
+        has(s, part)
+
+    // The theme and the Atom feed are told what was found out.
+    has(f.out("season-1/ep/index.html"), "FILE /podcast.xml|5|audio/mpeg|")
+    has(f.out("feed.xml"), "href=\"http://x/a.mp3\" type=\"audio/mpeg\" length=\"5\"")
+end podcast_episode
+
+@test("the pages without a recording, the index pages and the drafts are not episodes, and the newest episode is first")
+podcast_which()
+    val f = cast(SITE + SHOW)
+
+    defer f.remove()
+
+    page(f, "old.md", "title: Old\ndate: 2026-01-01\naudio: /a.mp3?old")
+    page(f, "new.md", "title: New\ndate: 2026-03-01\naudio: /a.mp3?new\nnoindex: true")
+    page(f, "about.md", "title: About\ndate: 2026-04-01")
+    page(f, "draft.md", "title: Draft\ndate: 2026-04-01\naudio: /a.mp3\ndraft: true")
+    page(f, "later.md", "title: Later\ndate: 2027-01-01\naudio: /a.mp3")
+    page(f, "s/_index.md", "title: Season\ndate: 2026-04-01\naudio: /a.mp3")
+    assert_eq(warned(f), "")
+
+    val s = f.out("podcast.xml")
+
+    before(s, "<title>New</title>", "<title>Old</title>")
+
+    for part in ["About", "Draft", "Later", "Season"] do lacks(s, s"<title>$part</title>")
+end podcast_which
+
+@test("a site without [podcast], and one that turns it off, has no podcast feed, and its recordings are not looked at")
+podcast_off()
+    for settings in [SITE, SITE + "podcast = false\n"]
+        val f = cast(settings)
+
+        defer f.remove()
+
+        page(f, "ep.md", "title: Ep\naudio: /none.mp3")
+        page(f, "b.md", EP)
+        assert_eq(warned(f), "")
+        assert(!f.has("podcast.xml"))
+        has(f.out("feed.xml"), "href=\"http://x/a.mp3\"/>")
+        lacks(f.out("b/index.html"), "podcast.xml")
+        lacks(f.out("b/index.html"), "audio/mpeg")
+    end for
+end podcast_off
+
+@test("a podcast has its feed where the Atom feeds are off, and a file of the site's own is used instead of it")
+podcast_own_file()
+    val f = cast("feeds = false\n" + SITE + SHOW)
+
+    defer f.remove()
+
+    page(f, "ep.md", EP)
+    assert_eq(warned(f), "")
+    has(f.out("podcast.xml"), "<rss")
+    assert(!f.has("feed.xml"))
+
+    f.write("static/podcast.xml", "OWN")
+    assert_eq(warned(f), "")
+    assert_eq(f.out("podcast.xml"), "OWN")
+end podcast_own_file
+
+@test("what keeps a page out of the podcast, or makes its episode poorer, is a warning at its line")
+podcast_episode_warnings()
+    for (front, why) in [("audio: /a.mp3", "ep.md:3: the page is not in the podcast feed: an episode needs a 'date'"),
+                         ("date: 2026-01-01\naudio: /b.mp3", "ep.md:4: there is no file /b.mp3 in the site"),
+                         ("date: 2026-01-01\naudio: https://c.org/b.mp3", "ep.md:4: give the size of https://c.org/b.mp3"),
+                         ("date: 2026-01-01\naudio: https://c.org/b", "ep.md:4: the page is not in the podcast feed: say what kind"),
+                         ("date: 2026-01-01\naudio: https://c.org/b.ogg\naudioLength: 9", "ep.md:4: Apple Podcasts does not take"),
+                         ("date: 2026-01-01\naudio: /a.mp3\naudioLength: 9", "ep.md:5: /a.mp3 is 5 bytes, and 'audioLength' says 9"),
+                         ("date: 2026-01-01\naudio: /a.mp3\naudioLength: 9 MB", "ep.md:5: 'audioLength' must be a number of bytes"),
+                         ("date: 2026-01-01\naudio: /a.mp3\nduration: an hour", "ep.md:5: 'duration' must be"),
+                         ("date: 2026-01-01\naudio: /a.mp3\nseason: 0", "ep.md:5: 'season' must be"),
+                         ("date: 2026-01-01\naudio: /a.mp3\nepisodeType: extra", "ep.md:5: 'episodeType' must be"),
+                         ("date: 2026-01-01\naudio: /a.mp3\nexplicit: 1", "ep.md:5: 'explicit' must be"),
+                         ("date: 2026-01-01\naudio: /a.mp3\nimage: /no.png", "ep.md:5: there is no file /no.png"),
+                         ("date: 2026-01-01\naudio: /a.mp3\ntranscriptFile: /t.doc", "ep.md:5: 'transcriptFile' must name"),
+                         ("date: 2026-01-01\naudio: /a.mp3\ntranscriptFile: /t.vtt", "ep.md:5: there is no file /t.vtt")]
+        val f = cast(SITE + SHOW)
+
+        defer f.remove()
+
+        // Another, so that there is a feed.
+        page(f, "z.md", "title: Z\ndate: 2026-01-02\naudio: /a.mp3?z")
+        page(f, "ep.md", "title: Ep\n" + front)
+
+        val said = warned(f)
+
+        has(said, why)
+        assert_eq(sysl.text.split(said, "\n").len, 1)
+    end for
+end podcast_episode_warnings
+
+@test("a recording whose size is not known has the length 0, and a wrong size that the page gives is kept")
+podcast_lengths()
+    val f = cast(SITE + SHOW)
+
+    defer f.remove()
+
+    page(f, "a.md", "title: A\ndate: 2026-01-01\naudio: https://c.org/a.m4a")
+    page(f, "b.md", "title: B\ndate: 2026-01-01\nenclosure: http://x/a.mp3\nenclosureLength: 9\nenclosureType: audio/x")
+    _ = warned(f)
+
+    val s = f.out("podcast.xml")
+
+    has(s, "<enclosure url=\"https://c.org/a.m4a\" length=\"0\" type=\"audio/x-m4a\"/>")
+    has(s, "<enclosure url=\"http://x/a.mp3\" length=\"9\" type=\"audio/x\"/>")
+end podcast_lengths
+
+@test("a site that asks for a podcast and has no episode is warned, and has no feed")
+podcast_empty()
+    val f = cast(SITE + SHOW)
+
+    defer f.remove()
+
+    page(f, "about.md", "title: About")
+
+    val said = warned(f)
+
+    has(said, "site.toml:")
+    has(said, "there is no podcast feed")
+    assert(!f.has("podcast.xml"))
+    lacks(f.out("about/index.html"), "podcast.xml")
+end podcast_empty
+
+@test("an episode's GUID does not change with the address of the site, the title or the slug, and is the page's own guid where it has one")
+podcast_guids()
+    val a = cast(SITE + SHOW)
+    val b = cast("languages = [\"en\", \"fr\"]\n" + SITE + SHOW.replace_all("[podcast]", "[podcast]\nlink = \"https://new.org/\""))
+
+    defer a.remove()
+    defer b.remove()
+
+    page(a, "s/02-ep.md", EP)
+    page(b, "en/s/05-ep.md", "title: Other\nslug: other\ndate: 2026-01-15\naudio: /a.mp3")
+    page(b, "en/t.md", "title: T\nguid: 1234\ndate: 2026-01-01\naudio: /a.mp3?t")
+    _ = warned(a)
+    _ = warned(b)
+    has(a.out("podcast.xml"), "<guid isPermaLink=\"false\">s/ep</guid>")
+    has(b.out("en/podcast.xml"), "<guid isPermaLink=\"false\">s/ep</guid>")
+    has(b.out("en/podcast.xml"), "<guid isPermaLink=\"false\">1234</guid>")
+
+    page(a, "z.md", EP + "\nguid: s/ep")
+    has(a.build(), "z.md:5: the episode has the same 'guid', 's/ep'")
+end podcast_guids
+
+@test("each language with episodes is a show with its own words, and a page is told of its language's feed or else the site's")
+podcast_languages()
+    val f = cast("languages = [\"en\", \"fr\", \"de\", \"it\"]\ndefaultLanguageInRoot = true\n" + SITE +
+                 SHOW + "guid = \"9b024349-ccf0-5f69-a609-6b82873eab3c\"\n\n[languageSettings.fr]\ntitle = \"Le S\"\n\n" +
+                 "[languageSettings.fr.podcast]\ndescription = \"En bref\"\n\n[languageSettings.it]\npodcast = false\n")
+
+    defer f.remove()
+
+    for l in ["en", "fr", "it"] do page(f, s"$l/ep.md", s"title: Ep $l\ndate: 2026-01-15\naudio: /a.mp3")
+
+    page(f, "de/a.md", "title: A")
+    assert_eq(warned(f), "")
+
+    val en = f.out("podcast.xml")
+    val fr = f.out("fr/podcast.xml")
+
+    has(en, "<title>S</title>")
+    has(en, "<title>Ep en</title>")
+    has(en, "<podcast:guid>")
+    lacks(en, "Ep fr")
+
+    for part in ["<title>Le S</title>", "<language>fr</language>", "<link>http://x/fr/</link>", "<description>En bref</description>",
+                 "href=\"http://x/fr/podcast.xml\" rel=\"self\"", "<title>Ep fr</title>", "<link>http://x/fr/ep/</link>",
+                 "<itunes:category text=\"Society &amp; Culture\">"]
+        has(fr, part)
+
+    lacks(fr, "<podcast:guid>")
+    lacks(fr, "Ep en")
+    assert(!f.has("it/podcast.xml"))
+    assert(!f.has("de/podcast.xml"))
+    has(f.out("fr/ep/index.html"), "FILE /fr/podcast.xml|")
+    has(f.out("de/a/index.html"), "FILE /podcast.xml|")
+end podcast_languages
+
+@test("the links in the show notes are whole, and the description has them in the tags that the apps show")
+podcast_notes()
+    val f = cast(SITE + SHOW)
+
+    defer f.remove()
+
+    page(f, "s/ep.md", EP, "## Part\n\nSee [b](../b.md), [c](/c/), [d](#part) and [e](https://e.org/?a=1&b=2). ]]>\n\n" +
+         "<!-- no --><script>no()</script>\n\n![P](/p.png)\n\n- one\n- *two*")
+    page(f, "b.md", "title: B")
+    _ = warned(f)
+
+    val s = f.out("podcast.xml")
+    val short = s[s.index_of("<description><!").expect("notes")..<s.index_of("</description>\n    <content").expect("both")]
+
+    for part in ["<p><strong>Part</strong></p>", "<a href=\"http://x/b/\">b</a>", "<a href=\"http://x/c/\">c</a>",
+                 "<a href=\"http://x/s/ep/#part\">d</a>", "<a href=\"https://e.org/?a=1&amp;b=2\">e</a>", "<li>one</li>",
+                 "<li><em>two</em></li>"]
+        has(short, part)
+
+    lacks(short, "img")
+    lacks(short, "<p></p>")
+    has(s, "<content:encoded><![CDATA[<h4 id=\"part\">")
+    has(s, "src=\"http://x/p.png\"")
+    lacks(s, "no()")
+    lacks(s, "<!-- no")
+end podcast_notes
+
+@test("show notes too long for the apps are in the feed whole, and the description is the summary and a link")
+podcast_long_notes()
+    val f = cast(SITE + SHOW)
+
+    defer f.remove()
+
+    page(f, "ep.md", EP + "\nsummary: Short & sweet", "word ".repeat(2100))
+    _ = warned(f)
+
+    val s = f.out("podcast.xml")
+
+    has(s, "<description><![CDATA[<p>Short &amp; sweet</p><p><a href=\"http://x/ep/\">http://x/ep/</a></p>]]></description>")
+    has(s, "<content:encoded><![CDATA[<p>word word")
+end podcast_long_notes
+
+@test("a cover and an episode's image are looked at, and a picture that is not square is not artwork")
+podcast_artwork()
+    val f = cast(SITE + SHOW.replace_all("https://cdn.org/c.jpg", "/c.jpg"))
+    val small = png_of(600, 600)
+    val good = png_of(1400, 1400)
+
+    defer f.remove()
+
+    val put = (rel: string, bytes: []const u8) -> write_bytes(join(f.dir, rel), bytes).expect("a file")
+
+    put("static/c.jpg", good)
+    put("static/good.png", good)
+    put("static/small.png", small)
+    put("static/wide.png", png_of(1600, 900))
+    page(f, "a.md", EP + "\nimage: /good.png")
+    page(f, "b.md", "title: B\ndate: 2026-01-15\naudio: /a.mp3?b\nimage: /small.png")
+    page(f, "c.md", "title: C\ndate: 2026-01-15\naudio: /a.mp3?c\nimage: /wide.png")
+
+    val said = warned(f)
+    val s = f.out("podcast.xml")
+
+    has(said, "the cover /c.jpg is a PNG of 1400 x 1400 pixels named as if it were another kind")
+    has(said, "b.md:5: the image /small.png is a PNG of 600 x 600 pixels")
+    assert_eq(sysl.text.split(said, "\n").len, 2)
+    has(s, "href=\"http://x/good.png\"")
+    has(s, "href=\"http://x/small.png\"")
+    lacks(s, "wide.png")
+end podcast_artwork
+
+/** The head of a PNG in colour without transparency, which is all that is looked at. */
+private png_of(w: int, h: int) -> []const u8
+    val b: Buf[u8] = buf()
+
+    for x in [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52] do b.push(u8(x))
+    for n in [w, h] do for shift in [24, 16, 8, 0] do b.push(u8((n >> shift) & 255))
+    for x in [8, 2, 0, 0, 0, 0, 0, 0, 0] do b.push(u8(x))
+    for x in [0, 0, 0, 0, 0x49, 0x44, 0x41, 0x54, 0, 0, 0, 0, 0, 0, 0, 0, 0x49, 0x45, 0x4e, 0x44, 0, 0, 0, 0] do b.push(u8(x))
+
+    b.into_view()
+end png_of
+
+@test("a serial podcast's episodes need their numbers, and two episodes a recording each")
+podcast_serial()
+    val f = cast(SITE + SHOW + "type = \"serial\"\n")
+
+    defer f.remove()
+
+    page(f, "a.md", EP)
+    page(f, "b.md", EP + "\nepisode: 2")
+    page(f, "c.md", "title: C\ndate: 2026-01-15\naudio: /a.mp3?c\nepisodeType: trailer")
+
+    val said = warned(f)
+
+    has(said, "a.md:4: the episode needs its number in 'episode'")
+    has(said, "b.md:4: the recording is that of")
+    assert_eq(sysl.text.split(said, "\n").len, 2)
+end podcast_serial
+
+@test("what XML cannot hold is not in the feed, and a site without a whole address is warned once")
+podcast_characters()
+    val f = cast("")
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"/sub\"\n" + SITE + SHOW)
+    page(f, "ep.md", "title: \"a\\x01 < b\"\ndate: 2026-01-15\naudio: /a.mp3", "x\u{b}y")
+    has(warned(f), "'baseURL' must be a whole address")
+    has(f.out("podcast.xml"), "<title>a &lt; b</title>")
+    has(f.out("podcast.xml"), "<p>xy</p>")
+end podcast_characters
+
+@test("a section of markup ends where it is meant to")
+podcast_cdata()
+    assert_eq(cdata("a ]]> b"), "<![CDATA[a ]]]]><![CDATA[> b]]>")
+    assert_eq(cdata("\u{1}é\u{ffff}\t"), "<![CDATA[é\t]]>")
+    assert_eq(cdata("]]"), "<![CDATA[]]]]>")
+
+@test("a length of time is read as ISO 8601, a clock and Apple have it")
+podcast_seconds()
+    for (written, n) in [("PT42M30S", 2550), ("PT24M02S", 1442), ("PT1H", 3600), ("P1DT1S", 86401), ("P1W", 604800),
+                         ("PT1.9S", 1), ("pt1m", 60), ("42:30", 2550), ("1:02:03", 3723), ("90", 90), ("90:00", 5400)]
+        assert_eq(seconds_in(written), Some(long(n)))
+
+    for wrong in ["", "P", "PT", "PTM", "P1M", "P1Y", "PT1M1H", "PT1", "1:60", "1:2", "1:02:03:04", "PT1.5M", "PT1.S", "an hour",
+                  "-5", "P1H", "PTT1S", "9999999999"]
+        assert_eq(seconds_in(wrong), None)
+
+@test("a time in a feed is RFC 2822's")
+podcast_dates()
+    assert_eq(mail_date(Instant(0), Offset(0)), "Thu, 01 Jan 1970 00:00:00 +0000")
+    assert_eq(mail_date(read_date("2023-04-01T19:00:00.5+05:30").expect("a date").0, read_date("2023-04-01T19:00:00+05:30").expect("a date").1),
+              "Sat, 01 Apr 2023 19:00:00 +0530")
+
+@test("a link is resolved as from its page")
+podcast_resolved()
+    val base = "https://e.org/sub/s/ep/"
+
+    for (link, to) in [("a", "https://e.org/sub/s/ep/a"), ("../b/?q=../c", "https://e.org/sub/s/b/?q=../c"), ("/c", "https://e.org/c"),
+                       ("#d", "https://e.org/sub/s/ep/#d"), ("?q", "https://e.org/sub/s/ep/?q"), ("//f.org/g", "https://f.org/g"),
+                       ("mailto:a@b.org", "mailto:a@b.org"), ("..", "https://e.org/sub/s/"), ("../../../../x", "https://e.org/x"),
+                       ("", "https://e.org/sub/s/ep/"), ("./y", "https://e.org/sub/s/ep/y")]
+        assert_eq(resolved(base, link), to)
+
+    assert_eq(resolved("https://e.org", "a"), "https://e.org/a")
+
+@test("the links of any tag are given to the function, however the tag is written")
+podcast_link_tags()
+    val to = (html: string) -> with_links(html, link -> s"<$link>")
+
+    assert_eq(to("<a HREF = 'x' title=\"a > b\" hidden>t</a>"), "<a HREF=\"<x>\" title=\"a > b\" hidden>t</a>")
+    assert_eq(to("<img src=a/b srcset=\"a 1x, b 2x\" sizes=\"1px\" alt=\"\"/>"), "<img src=\"<a/b>\" alt=\"\"/>")
+    assert_eq(to("<a href='say \"x\"'>"), "<a href=\"<say &quot;x&quot;>\">")
+    assert_eq(to("1 < 2 <b>c</b><br/>"), "1 < 2 <b>c</b><br/>")
+    assert_eq(simple_html("<h2 id=\"a\">T <a class=\"b\">x</a></h2><blockquote><p>q</p></blockquote>"), "<p><strong>T x</strong></p> <p>q</p>")
+end podcast_link_tags

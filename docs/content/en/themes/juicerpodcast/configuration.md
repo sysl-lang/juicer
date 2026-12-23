@@ -23,9 +23,12 @@ theme    = "juicerpodcast"
 label = "Episodes"
 url   = "/"
 
-# Show artwork — used on the home hero and in the PodcastSeries JSON-LD.
-[juicerpodcast]
-cover = "/img/show-cover.jpg"
+# The podcast feed. The cover is on the home page too.
+[podcast]
+language = "en"
+category = "Society & Culture > Personal Journals"
+cover    = "/img/show-cover.jpg"
+explicit = false
 
 [[juicerpodcast.subscribe]]
 label = "Apple Podcasts"
@@ -33,18 +36,17 @@ url   = "https://podcasts.apple.com/..."
 
 [[juicerpodcast.subscribe]]
 label = "RSS"
-url   = "/feed.xml"
+url   = "/podcast.xml"
 ```
 
 An episode (`content/ep01.md`):
 
 ```markdown
 ---
-title: "Ep 01 — Pilot"
+title: "Pilot"
+episode: 1
 date: 2024-03-25
 audio: /audio/ep01.mp3
-audioType: audio/mpeg
-audioLength: 9821330
 duration: PT24M02S
 image: /img/ep01.jpg
 summary: The pilot episode.
@@ -71,8 +73,8 @@ Optional intro shown in the hero.
 |--------------------|-------------|---------|-------|
 | `title`            | `String`    | `"Untitled"` | Show name. |
 | `tagline`          | `String`    | unset   | Show tagline (in the topbar and under the hero title); appended to `<title>` when the page title equals the site title. |
-| `description`      | `String`    | unset   | `<meta name="description">` of a page without a summary. Also feeds `PodcastSeries.description`. |
-| `author`           | `String`    | `"Unnamed"` | Host name: footer copyright, author of the Atom feed and of the `PodcastSeries`. |
+| `description`      | `String`    | unset   | `<meta name="description">` of a page without a summary. Also the show's description in the podcast feed and in `PodcastSeries`. |
+| `author`           | `String`    | `"Unnamed"` | Host name: footer copyright, author of the feeds and of the `PodcastSeries`. |
 | `baseURL`          | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`            | `String`    | required | Set to `"juicerpodcast"`. |
 | `favicon`          | `String`    | unset   | Path to a favicon. |
@@ -81,17 +83,17 @@ Optional intro shown in the hero.
 | `links`            | `[[links]]` | unset   | Footer link entries, `{label, url}`. |
 | `sortBy`           | `String`    | `"weight"` | Order of the episodes on a season's page. Set it to `"date"` for the newest first. The home page, the tag pages and the feed are by date whatever it says. |
 | `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. |
-| `feeds`            | `Boolean`   | `true`  | Set `false` to disable the Atom feeds entirely, and with them the topbar's RSS icon (you almost never want this for a podcast). |
+| `feeds`            | `Boolean`   | `true`  | Set `false` to disable the Atom feeds entirely, and with them the topbar's RSS icon, unless there is a podcast feed for it to lead to. |
 
 ## Per-episode frontmatter
 
 | Key            | Type     | What |
 |----------------|----------|------|
 | `title`        | `String` | Required. |
-| `date`         | `String` | Needed for the episode to be on the home page, which is ordered by it. Also drives the feed `<updated>`. |
-| `audio`        | `String` | Required for the audio player + Atom enclosure + JSON-LD. Absolute URL or site-relative path. |
-| `audioType`    | `String` | MIME type — `audio/mpeg` (mp3), `audio/mp4` (m4a), `audio/ogg`. Feeds the enclosure `type=` attribute. |
-| `audioLength`  | `Int`    | Bytes — feeds the enclosure `length=` attribute. Run `ls -l audio.mp3` to find it. Shown beside the download link. |
+| `date`         | `String` | Needed for the episode to be on the home page, which is ordered by it. Also needed to be in the podcast feed, as the time it came out. |
+| `audio`        | `String` | Required for the audio player, the feeds and the JSON-LD. Absolute URL or site-relative path. |
+| `audioType`    | `String` | MIME type — `audio/mpeg` (mp3), `audio/x-m4a` (m4a). With `[podcast]` it is known by the file's extension. |
+| `audioLength`  | `Int`    | The recording's size in bytes, shown beside the download link. With `[podcast]` it is read from a file that is in the site. |
 | `duration`     | `String` | ISO 8601 — `PT42M30S`. Displayed as you write it in the meta line + JSON-LD. |
 | `guest`        | `String` | Shown in the meta line of the episode's page as "with" and the name. |
 | `image`        | `String` | Episode artwork. Without it the card shows a ▶ sign, and the episode's page no picture. |
@@ -101,22 +103,15 @@ Optional intro shown in the hero.
 | `transcript`   | `String` | Markdown string — rendered inside a `<details>` collapsible below the show notes and links. |
 | `tags`         | `List`   | Drives `/tags/<slug>/` archives. |
 
-Every page that is not a section's `_index.md` has this layout, an about page too: its text is under a "Show notes" heading, and it is an entry in the feed. "Previous" and "Next" at the bottom go through all the pages of a section.
+Every page that is not a section's `_index.md` has this layout, an about page too. Only the text of one with `audio:` is under a "Show notes" heading, and only such a page is in the podcast feed; the Atom feed has them all. "Previous" and "Next" at the bottom go through all the pages of a section.
 
-## Atom feed enclosures
+## The feeds
 
-juicer's feed generator emits `<link rel="enclosure">` per entry that has frontmatter `audio:` (or `enclosure:`). The element follows RFC 4287 §4.2.7.2 and is to Atom what `<enclosure>` is to RSS 2.0. juicer writes no RSS 2.0 feed, which is what [Apple Podcasts asks for](https://podcasters.apple.com/support/823-podcast-requirements).
+`[podcast]` in `site.toml` makes `/podcast.xml`, the feed for [Apple Podcasts](https://podcasters.apple.com/support/823-podcast-requirements), Spotify and the other directories. It has every page with `audio:` and a `date:`. The [configuration reference](/reference/config/) has all its keys and what it reads of an episode.
 
-```xml
-<link rel="enclosure"
-      href="https://echochamber.example/audio/ep04.mp3"
-      type="audio/mpeg"
-      length="18347281"/>
-```
+Then the topbar's RSS icon leads to it, each page's `<head>` has a `<link rel="alternate" type="application/rss+xml">` for it, and it is the `webFeed` of the JSON-LD.
 
-`audioType` and `audioLength` are optional but recommended — without them the link still emits, but does not say what the file is or how large. Frontmatter `enclosureType` and `enclosureLength` are accepted as aliases.
-
-`/feed.xml` has every page of the site that is not a section's `_index.md`; a season's section has a feed of its own, `/season-1/feed.xml`.
+`/feed.xml` is the Atom feed for feed readers. It has every page of the site that is not a section's `_index.md`, with the recording of one with `audio:` as an enclosure; a season's section has a feed of its own, `/season-1/feed.xml`.
 
 ## `[juicerpodcast]` palette + subscribe overrides
 
@@ -146,7 +141,7 @@ url   = "https://podcasts.apple.com/..."
 | `accentDark`  | `#ff8e7a`                | `accent` in dark mode. |
 | `fontSans`    | system sans-serif stack  | All text, headings included. |
 | `fontSerif`   | `'Iowan Old Style', Georgia, serif` | Sets `--font-serif`, which no rule of the theme uses either. |
-| `cover`       | unset                    | Show artwork, in the home page's hero and the `PodcastSeries` JSON-LD. |
+| `cover`       | that of `[podcast]`      | Show artwork, in the home page's hero and the `PodcastSeries` JSON-LD. |
 | `logo`        | unset                    | Path of a picture shown before the show's name in the topbar. |
 | `subscribe`   | unset                    | `{label, url}` entries, the buttons in the home page's hero. |
 

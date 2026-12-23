@@ -1,0 +1,1062 @@
+module sh.sysl.juicer
+
+import sh.sysl.markdown.escape_html
+import sh.sysl.squiggly
+import sh.sysl.toml
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.fs.{metadata, read_bytes}
+import sysl.path.{extension, parent}
+import sysl.text.{Search, StrBuilder, fields, parse_int, split, str_builder, to_lower}
+import sysl.time.{Instant, Offset, at_offset, day_of, month_name, month_of, weekday, weekday_name, year_of}
+
+// The podcast feed, `podcast.xml`: RSS 2.0 with the tags of Apple's `itunes` namespace and those of the Podcasting 2.0
+// namespace that suit, which is what the directories of podcasts read. A site has one if its configuration has a
+// table `[podcast]`; nothing here does anything for a site without.
+//
+// A site in one language has one show. In a site with several languages each is a show of its own, since a
+// directory takes a feed to be in one language.
+//
+// What is asked of a feed is in Apple's "A Podcaster's Guide to RSS" and "Podcast requirements", the RSS 2.0
+// specification, PSP-1 of the Podcast Standards Project and Spotify's "Podcast Delivery Specification".
+
+// ## The show
+
+/** The key of the configuration's table. */
+private const TABLE = "podcast"
+
+/** What a table may have. */
+private val SHOW_KEYS = ["title", "description", "language", "cover", "category", "explicit", "author", "owner", "type",
+                         "copyright", "link", "guid", "newFeedURL", "locked", "block", "complete"]
+
+// Those that are one show's alone, so that a language does not have the ones of the whole site.
+private val ONE_SHOW = ["guid", "newFeedURL"]
+
+/** A show, as its feed describes it. */
+private[juicer] struct Show
+    /** The language whose pages are its episodes, and with it that of those in no language if `with_rest`. */
+    pages_in: string
+    with_rest: bool
+
+    /** The address of its feed in the site: `/podcast.xml`. */
+    url: string
+
+    title: string
+    description: string
+    language: string
+    cover: string
+
+    /** Each with its subcategory or "", the first being the main one. */
+    categories: Buf[(string, string)]
+    explicit: bool
+    author: string
+    owner_name: string
+    owner_email: string
+    serial: bool
+    copyright: string
+    link: string
+    guid: string
+    new_feed_url: string
+    locked: Option[bool]
+    block: bool
+    complete: bool
+
+    has(self, language: string) -> bool = language == self.pages_in || self.with_rest && language == ""
+end Show
+
+/** The tables that a show's settings are in, the nearest first, each with the key at the top of the
+ * configuration that it is under.
+ */
+private struct ShowTables
+    settings: Settings
+    tables: Buf[(string, toml.Node)]
+
+    find(self, key: string) -> Option[(string, toml.Node)]
+        for (top, table) in self.tables
+            table.get(key) match
+                Some(n) -> return Some((top, n))
+                None -> ()
+
+        None
+
+    wrong(self, top: string, part: toml.Node, message: string) -> BuildError = self.settings.wrong_at(top, part, message)
+
+    /** An error about a setting that is absent, at the table. */
+    missing(self, message: string) -> BuildError = self.wrong(self.tables[0].0, self.tables[0].1, message)
+
+    /** An error about a setting that there is. */
+    wrong_key(self, key: string, message: string) -> BuildError = self.find(key) match
+        Some((top, n)) -> self.wrong(top, n, message)
+        None -> self.missing(message)
+
+    /** A string without the space around it, or "" for one that is absent. */
+    text(self, key: string) -> Result[string, BuildError] = self.find(key) match
+        None -> Ok("")
+        Some((top, n)) -> n.value match
+            toml.Str(s) -> Ok(s.trim())
+            _ -> Err(self.wrong(top, n, s"'$key' in [podcast] must be a string"))
+
+    truth(self, key: string) -> Result[Option[bool], BuildError] = self.find(key) match
+        None -> Ok(None)
+        Some((top, n)) -> n.value match
+            toml.Bool(b) -> Ok(Some(b))
+            _ -> Err(self.wrong(top, n, s"'$key' in [podcast] must be true or false"))
+end ShowTables
+
+/** The tables for the show of a language, or none if it is to have no show: where neither it nor the site has a
+ * table, and where the nearest of them is `podcast = false`.
+ */
+private show_tables(config: Config, language: string) -> Result[Option[ShowTables], BuildError]
+    val out: Buf[(string, toml.Node)] = buf()
+    val (own_top, own) = setting_in(config, language, TABLE)
+    val whole = config.settings.node(TABLE)
+
+    own match
+        None -> return Ok(None)
+        Some(n) ->
+            if n.value is toml.Bool(false) then return Ok(None)
+
+            out.push((own_top, n))
+
+    if own_top != TABLE then
+        whole match
+            Some(n) if !(n.value is toml.Bool(false)) -> out.push((TABLE, n))
+            _ -> ()
+
+    for (top, n) in out
+        if !(n.value is toml.Table(_)) then
+            return Err(config.settings.wrong_at(top, n, "'podcast' must be a table, or false for no podcast feed"))
+
+    Ok(Some(ShowTables(config.settings, out)))
+end show_tables
+
+/** The shows of a site whose configuration has `[podcast]`, one for each language that has an episode, with
+ * `episodes` for all of them. A site that asks for a show and has no episode is warned.
+ */
+private[juicer] shows_of(config: Config, episodes: Buf[Episode], files: SiteFiles,
+                         warnings: Buf[string]) -> Result[Buf[Show], BuildError]
+    val out: Buf[Show] = buf()
+    val written: Buf[string] = buf()
+    val top = if config.languages.len > 0 && config.default_language_in_root then config.default_language else ""
+
+    written.push(top)
+
+    for l in config.languages do if l != top then written.push(l)
+
+    for l in written
+        if !episodes.view().iter().any(e -> e.language == l || l == top && e.language == "") then continue
+
+        show_tables(config, l)? match
+            Some(t) -> out.push(show_from(config, t, l, l == top, files, warnings)?)
+            None -> ()
+
+    if out.is_empty() then
+        config.settings.node(TABLE) match
+            Some(n) if n.value is toml.Table(_) ->
+                val why = "there is no podcast feed, as no page has both 'audio' and a 'date'"
+
+                warnings.push(warning(config.settings.wrong(TABLE, why)))
+            Some(n) if !(n.value is toml.Bool(false)) -> _ = show_tables(config, "")?
+            _ -> ()
+
+    Ok(out)
+end shows_of
+
+private show_from(config: Config, t: ShowTables, language: string, at_top: bool, files: SiteFiles,
+                  warnings: Buf[string]) -> Result[Show, BuildError]
+    for (top, table) in t.tables
+        for f in table.fields
+            if !SHOW_KEYS.contains(f.key) then warn_once(warnings, t.wrong(top, f.node, s"there is no setting '${f.key}' in [podcast]; it is ignored"))
+
+    val or_else = (own: string, other: string) -> if own != "" then own else other.trim()
+    val said = config.settings.text("description")?
+    val name = text_in(config, language, "title", config.title)?
+    val by = text_in(config, language, "author", config.author)?
+
+    // What a configuration that says neither has.
+    val title = or_else(t.text("title")?, if name == "Untitled" then "" else name)
+    val author = or_else(t.text("author")?, if by == "Unnamed" then "" else by)
+    val description = or_else(t.text("description")?, text_in(config, language, "description", said)?)
+
+    if title == "" then return Err(t.missing("a podcast needs a 'title', in [podcast] or at the top of the configuration"))
+    if author == "" then return Err(t.missing("a podcast needs an 'author', in [podcast] or at the top of the configuration"))
+
+    if description == "" then
+        return Err(t.missing("a podcast needs a 'description', in [podcast] or at the top of the configuration"))
+
+    if description.len > MOST_ABOUT_SHOW then
+        val why = s"the podcast's description is ${description.len} bytes, and Apple Podcasts takes at most $MOST_ABOUT_SHOW"
+
+        warn_once(warnings, t.wrong_key("description", why))
+
+    val cover = t.text("cover")?
+
+    if cover == "" then return Err(t.missing("a podcast needs a 'cover' in [podcast]: a square JPEG or PNG of 1400 to 3000 pixels a side"))
+
+    artwork(files, cover) match
+        Fit | Elsewhere -> ()
+        Missing -> warn_once(warnings, t.wrong_key("cover", s"there is no file $cover in the site"))
+        Unfit(what, _, _) -> warn_once(warnings, t.wrong_key("cover", s"the cover $cover is $what; $ARTWORK"))
+
+    val explicit = t.truth("explicit")? match
+        Some(b) -> b
+        None -> return Err(t.missing("a podcast needs 'explicit' in [podcast]: true if it has explicit language or content, else false"))
+
+    val kind = t.text("type")?
+
+    if !["", "episodic", "serial"].contains(kind) then
+        return Err(t.wrong_key("type", "'type' in [podcast] must be \"episodic\" or \"serial\""))
+
+    val guid = t.find("guid") match
+        Some((top, _)) if is_own(config, language, at_top, top) -> t.text("guid")?
+        _ -> ""
+    val moved = t.find("newFeedURL") match
+        Some((top, _)) if is_own(config, language, at_top, top) -> t.text("newFeedURL")?
+        _ -> ""
+
+    if guid != "" && !is_uuid(guid) then
+        return Err(t.wrong_key("guid", "'guid' in [podcast] must be a UUID, such as 9b024349-ccf0-5f69-a609-6b82873eab3c"))
+
+    if moved != "" && !moved.contains("://") then
+        return Err(t.wrong_key("newFeedURL", "'newFeedURL' in [podcast] must be a whole address"))
+
+    val (owner_name, owner_email) = owner_of(t, author)?
+
+    Ok(Show(
+        pages_in = language,
+        with_rest = at_top,
+        url = if at_top then "/podcast.xml" else in_language(config, language, "/podcast.xml"),
+        title = title,
+        description = description,
+        language = spoken(config, t, language)?,
+        cover = cover,
+        categories = categories_of(t, warnings)?,
+        explicit = explicit,
+        author = author,
+        owner_name = owner_name,
+        owner_email = owner_email,
+        serial = kind == "serial",
+        copyright = t.text("copyright")?,
+        link = or_else(t.text("link")?, if at_top then "/" else in_language(config, language, "/")),
+        guid = guid,
+        new_feed_url = moved,
+        locked = t.truth("locked")?,
+        block = t.truth("block")?.unwrap_or(false),
+        complete = t.truth("complete")?.unwrap_or(false)))
+end show_from
+
+/** Whether what `ONE_SHOW` names is this show's, given the key that it was found under: what is said for the
+ * whole site is the default language's, or the only show's.
+ */
+private is_own(config: Config, language: string, at_top: bool, top: string) -> bool =
+    top != TABLE || at_top || language == config.default_language
+
+/** The most bytes of a show's description. */
+private const MOST_ABOUT_SHOW: usize = 4000
+
+/** The language of a show as a tag: what `language` says, or else that of its pages, or the `defaultLanguage` that
+ * the configuration gives. Nothing is assumed, since a directory lists a show by it.
+ */
+private spoken(config: Config, t: ShowTables, language: string) -> Result[string, BuildError]
+    val own = t.text("language")?
+    val given = if own != "" then own
+                elif language != "" then language
+                elif config.settings.find("defaultLanguage").is_some() || config.languages.len > 0 then config.default_language
+                else ""
+    val tag = given.replace_all("_", "-")
+
+    if tag == "" then
+        return Err(t.missing("a podcast needs a 'language', in [podcast] or as the configuration's 'defaultLanguage', such as \"en\""))
+
+    val parts = split(tag, "-")
+    val main = parts[0]
+    val wrong = main.len < 2 || main.len > 3 || !main.bytes.iter().all(b -> b.is_alpha()) ||
+                parts.iter().any(p -> p == "" || p.len > 8 || !p.bytes.iter().all(b -> b.is_alnum()))
+
+    if wrong then return Err(t.wrong_key("language", s"'$given' is not a language's code for a podcast, such as en or pt-BR"))
+
+    Ok(tag)
+end spoken
+
+/** The name and the address that a directory writes to, both "" where there is no `owner`. An address in a feed can
+ * be read by anybody, so there is one only where the site gives it.
+ */
+private owner_of(t: ShowTables, author: string) -> Result[(string, string), BuildError]
+    val (top, owner) = t.find("owner") match
+        Some(o) -> o
+        None -> return Ok(("", ""))
+
+    if !(owner.value is toml.Table(_)) then return Err(t.wrong(top, owner, "'owner' in [podcast] must be a table with 'name' and 'email'"))
+
+    var name = ""
+    var email = ""
+
+    for f in owner.fields
+        val text = f.node.value match
+            toml.Str(s) -> s.trim()
+            _ -> return Err(t.wrong(top, f.node, s"'${f.key}' of 'owner' in [podcast] must be a string"))
+
+        if f.key == "name" then name = text
+        elif f.key == "email" then
+            val at = text.index_of("@").unwrap_or(0)
+
+            if at == 0 || at + 1 == text.len || fields(text).len != 1 then
+                return Err(t.wrong(top, f.node, s"'$text' is not an e-mail address"))
+
+            email = text
+        else return Err(t.wrong(top, f.node, s"'owner' in [podcast] has 'name' and 'email', and no '${f.key}'"))
+    end for
+
+    if email == "" then return Err(t.wrong(top, owner, "'owner' in [podcast] needs an 'email', which is what the directories read it for"))
+
+    Ok((if name == "" then author else name, email))
+end owner_of
+
+private is_uuid(s: string) -> bool
+    if s.len != 36 then return false
+
+    for i in 0..<s.len
+        val dash = i == 8 || i == 13 || i == 18 || i == 23
+
+        if dash && s.bytes[i] != u8('-') || !dash && !s.bytes[i].is_hex_digit() then return false
+
+    true
+end is_uuid
+
+// ## Categories
+
+/** Apple's categories, which the other directories go by too, each with its subcategories, as a feed names them:
+ * https://podcasters.apple.com/support/1691-apple-podcasts-categories
+ */
+private val CATEGORIES: [](string, []string) = [
+    ("Arts", ["Books", "Design", "Fashion & Beauty", "Food", "Performing Arts", "Visual Arts"]),
+    ("Business", ["Careers", "Entrepreneurship", "Investing", "Management", "Marketing", "Non-Profit"]),
+    ("Comedy", ["Comedy Interviews", "Improv", "Stand-Up"]),
+    ("Education", ["Courses", "How To", "Language Learning", "Self-Improvement"]),
+    ("Fiction", ["Comedy Fiction", "Drama", "Science Fiction"]),
+    ("Government", []),
+    ("History", []),
+    ("Health & Fitness", ["Alternative Health", "Fitness", "Medicine", "Mental Health", "Nutrition", "Sexuality"]),
+    ("Kids & Family", ["Education for Kids", "Parenting", "Pets & Animals", "Stories for Kids"]),
+    ("Leisure", ["Animation & Manga", "Automotive", "Aviation", "Crafts", "Games", "Hobbies", "Home & Garden", "Video Games"]),
+    ("Music", ["Music Commentary", "Music History", "Music Interviews"]),
+    ("News", ["Business News", "Daily News", "Entertainment News", "News Commentary", "Politics", "Sports News", "Tech News"]),
+    ("Religion & Spirituality", ["Buddhism", "Christianity", "Hinduism", "Islam", "Judaism", "Religion", "Spirituality"]),
+    ("Science", ["Astronomy", "Chemistry", "Earth Sciences", "Life Sciences", "Mathematics", "Natural Sciences", "Nature",
+                 "Physics", "Social Sciences"]),
+    ("Society & Culture", ["Documentary", "Personal Journals", "Philosophy", "Places & Travel", "Relationships"]),
+    ("Sports", ["Baseball", "Basketball", "Cricket", "Fantasy Sports", "Football", "Golf", "Hockey", "Rugby", "Running",
+                "Soccer", "Swimming", "Tennis", "Volleyball", "Wilderness", "Wrestling"]),
+    ("Technology", []),
+    ("True Crime", []),
+    ("TV & Film", ["After Shows", "Film History", "Film Interviews", "Film Reviews", "TV Reviews"])]
+
+/** The categories in `category`: one or several, each `"Arts"` or, with a subcategory, `"Arts > Books"`. One that is
+ * Apple's in all but its capitals is written as Apple has it. Any other is a warning and is kept, as the list is not
+ * juicer's to close.
+ */
+private categories_of(t: ShowTables, warnings: Buf[string]) -> Result[Buf[(string, string)], BuildError]
+    val out: Buf[(string, string)] = buf()
+    val (top, n) = t.find("category") match
+        Some(c) -> c
+        None -> return Err(t.missing("a podcast needs a 'category' in [podcast], such as \"Arts\" or \"Arts > Books\""))
+
+    strings_in(n) match
+        Ok(_) -> ()
+        Err(part) -> return Err(t.wrong(top, part, s"'category' in [podcast] must be $STRINGS"))
+
+    val parts: Buf[toml.Node] = buf()
+
+    if n.value is toml.Arr(_) then parts.extend(n.items.view()) else parts.push(n)
+
+    for part in parts
+        val written = part.value.as_str().unwrap_or("")
+        val names = split(written, ">")
+        val name = names[0].trim()
+        val sub = if names.len > 1 then names[1].trim() else ""
+
+        if name == "" || names.len > 2 || names.len == 2 && sub == "" then
+            return Err(t.wrong(top, part, s"'$written' is not a category such as \"Arts\" or \"Arts > Books\""))
+
+        out.push(as_listed(name, sub) match
+            Some(c) -> c
+            None ->
+                val why = s"Apple Podcasts has no category '$written'; its list is at https://podcasters.apple.com/support/1691-apple-podcasts-categories"
+
+                warn_once(warnings, t.wrong(top, part, why))
+                (name, sub))
+    end for
+
+    if out.is_empty() then return Err(t.wrong(top, n, "a podcast needs a 'category'"))
+
+    Ok(out)
+end categories_of
+
+private as_listed(name: string, sub: string) -> Option[(string, string)]
+    for (c, subs) in CATEGORIES
+        if !c.eq_fold(name) then continue
+        if sub == "" then return Some((c, ""))
+
+        for s in subs do if s.eq_fold(sub) then return Some((c, s))
+
+    None
+end as_listed
+
+// ## The files of the site
+
+/** The files that a page or the configuration may name, by their addresses from the top of the site, and not encoded. */
+private[juicer] struct SiteFiles
+    private at: Address
+    private made: Map[string, Made]
+
+    /** The file at an address, or none where the site has no such file. */
+    private find(self, url: string) -> Option[Made] = self.made.get(decoded(self.local(url)))
+
+    /** Whether an address is another site's. */
+    private is_elsewhere(self, url: string) -> bool = names_its_place(self.local(url))
+
+    // An address from the top of the site, if it is one in the site, without what follows its path.
+    private local(self, url: string) -> string
+        val top = self.at.origin + self.at.path + "/"
+        val inside = if self.at.origin != "" && url.starts_with(top) then url[top.len - 1..]
+                     elif names_its_place(url) || url.starts_with("/") then url
+                     else "/" + url
+
+        path_part(inside)
+
+    private size(self, url: string) -> Option[ulong] = self.find(url) match
+        Some(Copy(file)) -> metadata(file) match
+            Ok(m) -> Some(ulong(m.size))
+            Err(_) -> None
+        Some(Bytes(b)) -> Some(ulong(b.len))
+        _ -> None
+
+    private bytes(self, url: string) -> Option[[]const u8] = self.find(url) match
+        Some(Copy(file)) -> read_bytes(file) match
+            Ok(b) -> Some(b)
+            Err(_) -> None
+        Some(Bytes(b)) -> Some(b)
+        _ -> None
+end SiteFiles
+
+/** The files there are before any page is laid out: the static ones, the assets and those beside pages. */
+private[juicer] site_files(site: Site, assets: BuiltAssets, bundles: Bundles) -> SiteFiles
+    val made: Map[string, Made] = map()
+
+    for f in site.static_files do made.put("/" + f.rel, Copy(f.path))
+    for f in assets.files do made.put("/" + f.rel, Bytes(f.bytes))
+    for f in bundles.files do made.put(decoded(f.url), Copy(f.asset.path))
+
+    SiteFiles(address(site.config.base_url), made)
+
+/** An address without its query and its fragment. */
+private path_part(url: string) -> string
+    for i in 0..<url.len do if url.bytes[i] == u8('?') || url.bytes[i] == u8('#') then return url[0..<i]
+
+    url
+
+/** What a picture is as artwork. */
+private enum Artwork
+    Fit
+    /** It is on another site, and has not been looked at. */
+    Elsewhere
+    Missing
+    /** What it is, whether an app can show it at all, and whether it is square. */
+    Unfit(what: string, readable: bool, square: bool)
+
+private const ARTWORK = "Apple Podcasts takes a square JPEG or PNG of 1400 to 3000 pixels a side, without transparency"
+
+private artwork(files: SiteFiles, url: string) -> Artwork
+    if files.is_elsewhere(url) then return Elsewhere
+
+    val bytes = files.bytes(url) match
+        Some(b) -> b
+        None -> return Missing
+    val kind = image_kind(bytes) match
+        Some(k) -> k
+        None -> return Unfit("no image that juicer knows", false, true)
+    val h = image_header(kind, bytes) match
+        Ok(h) -> h
+        Err(why) -> return Unfit(s"damaged ($why)", false, true)
+
+    val ext = to_lower(extension(path_part(url)).unwrap_or(""))
+    val named = kind match
+        ImageKind.Jpeg -> ext == "jpg" || ext == "jpeg"
+        _ -> ext == kind.extension()
+    val readable = kind is ImageKind.Jpeg || kind is ImageKind.Png
+    val square = h.width() == h.height()
+
+    if readable && named && square && h.width() >= 1400 && h.width() <= 3000 && !h.alpha then return Fit
+
+    val clear = if h.alpha then " with transparency" else ""
+    val misnamed = if named then "" else s" named as if it were another kind"
+
+    Unfit(s"a ${kind.title()}$clear of ${h.width()} x ${h.height()} pixels$misnamed", readable, square)
+end artwork
+
+// ## Episodes
+
+/** An episode: a page with a recording, a date and a kind of file. */
+private[juicer] struct Episode
+    /** The page's number. */
+    number: usize
+    language: string
+    at: Instant
+    offset: Offset
+    file: Enclosure
+    guid: string
+    season: string
+    episode: string
+
+    /** `trailer` or `bonus`, or "" for an ordinary one. */
+    kind: string
+
+    /** Its length in seconds, or "". */
+    duration: string
+    image: string
+    explicit: Option[bool]
+
+    /** Files that hold what is said, each with what kind of file it is. */
+    transcripts: Buf[(string, string)]
+end Episode
+
+/** What kind of file an extension stands for. The first six are those that Apple Podcasts takes, with the names it
+ * has for them.
+ */
+private media_type(ext: string) -> string = ext match
+    "mp3" -> "audio/mpeg"
+    "m4a" -> "audio/x-m4a"
+    "mp4" -> "video/mp4"
+    "m4v" -> "video/x-m4v"
+    "mov" -> "video/quicktime"
+    "pdf" -> "application/pdf"
+    "aac" -> "audio/aac"
+    "ogg" | "oga" -> "audio/ogg"
+    "opus" -> "audio/opus"
+    "wav" -> "audio/wav"
+    "flac" -> "audio/flac"
+    "webm" -> "video/webm"
+    _ -> ""
+
+private transcript_type(ext: string) -> string = ext match
+    "vtt" -> "text/vtt"
+    "srt" -> "application/x-subrip"
+    "json" -> "application/json"
+    "html" | "htm" -> "text/html"
+    "txt" -> "text/plain"
+    _ -> ""
+
+/** Whether a site asks for a podcast feed, for any of its languages. */
+private[juicer] has_podcast(config: Config) -> bool
+    val asks = (n: Option[toml.Node]) -> n match
+        Some(n) -> !(n.value is toml.Bool(false))
+        None -> false
+
+    if asks(config.settings.node(TABLE)) then return true
+
+    for l in config.languages do if asks(setting_in(config, l, TABLE).1) then return true
+
+    false
+end has_podcast
+
+/** The episodes among these pages, in their order. An index page is none, as it is in no feed.
+ *
+ * What is found out about a recording goes in the page's record, where the page does not say it: its size in
+ * `audioLength` and what kind of file it is in `audioType`, or in `enclosureLength` and `enclosureType` for one that
+ * `enclosure` names. A page with a recording that cannot be an episode is a warning.
+ */
+private[juicer] read_episodes(config: Config, pages: Buf[&Described], files: SiteFiles, bundles: Bundles,
+                              warnings: Buf[string]) -> Result[Buf[Episode], BuildError]
+    val out: Buf[Episode] = buf()
+    val guids: Map[string, usize] = map()
+
+    for i in 0..<pages.len()
+        val p = pages[i]
+
+        if p.parsed.page.is_index then continue
+
+        val e = episode_of(*p, i, files, bundles, warnings) match
+            Some(e) -> e
+            None -> continue
+
+        // The same in two languages is two shows' own. The show at the top has the pages in no language too.
+        val show = if e.language == "" && config.default_language_in_root then config.default_language else e.language
+        val key = s"$show ${e.guid}"
+
+        guids.get(key) match
+            Some(n) ->
+                // The one that has a `guid` is the one with a line to show.
+                val (at, other) = if p.parsed.front.get("guid").is_some() then (p, pages[n]) else (pages[n], p)
+                val why = s"the episode has the same 'guid', '${e.guid}', as ${path_here(other.parsed.page.path)}; give one of them another"
+
+                return Err(at.parsed.page.places.wrong("guid", why))
+            None -> guids.put(key, i)
+
+        out.push(e)
+    end for
+
+    Ok(out)
+end read_episodes
+
+private episode_of(p: Described, number: usize, files: SiteFiles, bundles: Bundles, warnings: Buf[string]) -> Option[Episode]
+    val from = p.parsed
+    val page = from.page
+    val said = enclosure_of(*from, p.record, warnings)?
+    val key = if front_text(*page, p.record, ["enclosure"], buf()) != "" then "enclosure" else "audio"
+    val tell = (about: string, why: string) -> warn_once(warnings, page.places.wrong(about, why))
+    val ext = to_lower(extension(path_part(said.url)).unwrap_or(""))
+    val kind = if said.kind != "" then said.kind else media_type(ext)
+    val there = files.size(said.url)
+
+    if kind != "" && said.kind == "" then p.record.put(key + "Type", squiggly.Str(kind))
+
+    there match
+        Some(n) if said.length == "" -> p.record.put(key + "Length", squiggly.Int(long(n)))
+        _ -> ()
+
+    if !from.date.given then
+        tell(key, s"the page is not in the podcast feed: an episode needs a 'date'")
+        return None
+
+    if kind == "" then
+        tell(key, s"the page is not in the podcast feed: say what kind of file ${said.url} is in '${key}Type', such as audio/mpeg")
+        return None
+
+    if !["mp3", "m4a", "mp4", "m4v", "mov", "pdf"].contains(ext) then
+        tell(key, s"Apple Podcasts does not take ${said.url}: an episode's address ends in .mp3, .m4a, .mp4, .m4v, .mov or .pdf")
+
+    val length = there match
+        Some(n) ->
+            val size = n.to_string()
+
+            if said.length != "" && said.length != size then
+                tell(key + "Length", s"${said.url} is $size bytes, and '${key}Length' says ${said.length}")
+
+            if said.length != "" then said.length else size
+        None ->
+            if !files.is_elsewhere(said.url) then tell(key, s"there is no file ${said.url} in the site")
+            elif said.length == "" then tell(key, s"give the size of ${said.url} in bytes in '${key}Length', which a podcast feed needs")
+
+            // What the RSS Advisory Board asks for where a size cannot be found out.
+            if said.length != "" then said.length else "0"
+
+    Some(Episode(
+        number = number,
+        language = page.language,
+        at = from.date.at,
+        offset = from.date.offset,
+        file = Enclosure(said.url, kind, length),
+        guid = guid_of(*from),
+        season = ordinal(*from, "season", warnings),
+        episode = ordinal(*from, "episode", warnings),
+        kind = episode_kind(*from, warnings),
+        duration = duration_of(*from, warnings),
+        image = image_of(p, files, warnings),
+        explicit = from.front.get("explicit").unwrap_or(squiggly.Null) match
+            squiggly.Bool(b) -> Some(b)
+            squiggly.Null -> None
+            _ ->
+                tell("explicit", "'explicit' must be true or false; it is ignored")
+                None,
+        transcripts = transcripts_of(*from, files, bundles, warnings)))
+end episode_of
+
+/** What an episode is known by for as long as it is there. A program that meets one it does not know takes it for a
+ * new episode, and downloads it again for everybody. So it is `guid` if the page has one, and otherwise the place of
+ * the page's file, without what orders it: not its address, which has the site's in it and may have its title.
+ *
+ * The directory of its language is not in it, so that a site can come to have a second language.
+ */
+private guid_of(p: ParsedPage) -> string
+    val own = p.front.get("guid").unwrap_or(squiggly.Null)
+    val written = if own == squiggly.Null then "" else squiggly.text_of(own).trim()
+
+    if written != "" then return written
+
+    val parts: Buf[string] = buf()
+
+    for d in p.page.folders() do parts.push(d)
+
+    parts.push(p.page.name)
+    parts.join("/")
+end guid_of
+
+/** A whole number above 0, or "". */
+private ordinal(p: ParsedPage, key: string, warnings: Buf[string]) -> string
+    val v = p.front.get(key).unwrap_or(squiggly.Null)
+
+    if v == squiggly.Null then return ""
+
+    parse_int(squiggly.text_of(v).trim()) match
+        Ok(n) if n > 0 -> n.to_string()
+        _ ->
+            warn_once(warnings, p.page.places.wrong(key, s"'$key' must be a whole number above 0; the podcast feed is without it"))
+            ""
+end ordinal
+
+private episode_kind(p: ParsedPage, warnings: Buf[string]) -> string
+    val v = p.front.get("episodeType").unwrap_or(squiggly.Null)
+    val kind = if v == squiggly.Null then "" else to_lower(squiggly.text_of(v).trim())
+
+    if kind == "trailer" || kind == "bonus" then return kind
+
+    if kind != "" && kind != "full" then
+        warn_once(warnings, p.page.places.wrong("episodeType", "'episodeType' must be full, trailer or bonus; it is taken for full"))
+
+    ""
+end episode_kind
+
+private duration_of(p: ParsedPage, warnings: Buf[string]) -> string
+    val v = p.front.get("duration").unwrap_or(squiggly.Null)
+
+    if v == squiggly.Null then return ""
+
+    seconds_in(squiggly.text_of(v).trim()) match
+        Some(n) -> n.to_string()
+        None ->
+            val why = "'duration' must be a length of time such as PT42M30S or 42:30; the podcast feed is without it"
+
+            warn_once(warnings, p.page.places.wrong("duration", why))
+            ""
+end duration_of
+
+/** The seconds in a length of time: ISO 8601's `PT1H2M30S`, a clock's `1:02:30` or `42:30`, or seconds alone. A part
+ * of a second is left out.
+ */
+private[juicer] seconds_in(written: string) -> Option[long]
+    if !(written.starts_with("P") || written.starts_with("p")) then
+        val parts = split(written, ":")
+        var total: long = 0
+
+        if parts.len > 3 then return None
+
+        for i in 0..<parts.len
+            val n = count(parts[i])?
+
+            if i > 0 && (n > 59 || parts[i].len != 2) then return None
+
+            total = total * 60 + n
+
+        return Some(total)
+
+    var total: long = 0
+    var from: usize = 1
+    var in_time = false
+    var last = 5
+    var any = false
+
+    for i in 1..<written.len
+        val c = written.bytes[i].to_upper()
+
+        if c.is_digit() || c == u8('.') || c == u8(',') then continue
+
+        if c == u8('T') then
+            if in_time || i != from then return None
+
+            in_time = true
+        else
+            // Each unit once, the larger first. A month and a year have no length of their own.
+            val (rank, unit) = if c == u8('W') && !in_time then (4, 604800i64)
+                               elif c == u8('D') && !in_time then (3, 86400i64)
+                               elif c == u8('H') && in_time then (2, 3600i64)
+                               elif c == u8('M') && in_time then (1, 60i64)
+                               elif c == u8('S') && in_time then (0, 1i64)
+                               else return None
+
+            if rank >= last then return None
+
+            val number = written[from..<i]
+            val point = number.replace_all(",", ".").index_of(".")
+            val whole = point match
+                Some(k) if unit == 1 && count(number[k + 1..]).is_some() -> number[0..<k]
+                Some(_) -> return None
+                None -> number
+
+            total += count(whole)? * unit
+            last = rank
+            any = true
+
+        from = i + 1
+    end for
+
+    if any && from == written.len then Some(total) else None
+end seconds_in
+
+/** Digits alone, and not so many that a sum of them could be too large. */
+private count(s: string) -> Option[long]
+    if s == "" || s.len > 9 || !s.bytes.iter().all(b -> b.is_digit()) then return None
+
+    parse_int(s).ok().map(n -> long(n))
+
+/** The page's `image` if it is artwork. One that is not square is a picture of another sort, and the episode has the
+ * show's cover without a word; one that is meant for artwork and is not fit for it is a warning.
+ */
+private image_of(p: Described, files: SiteFiles, warnings: Buf[string]) -> string
+    val page = p.parsed.page
+    val url = p.record.get("image").unwrap_or(squiggly.Null) match
+        squiggly.Str(s) -> s.trim()
+        _ -> ""
+
+    if url == "" then return ""
+
+    artwork(files, url) match
+        Fit | Elsewhere -> url
+        Missing ->
+            warn_once(warnings, page.places.wrong("image", s"there is no file $url in the site"))
+            ""
+        Unfit(_, _, false) -> ""
+        Unfit(what, readable, _) ->
+            warn_once(warnings, page.places.wrong("image", s"the image $url is $what; $ARTWORK"))
+            if readable then url else ""
+end image_of
+
+/** The files that `transcriptFile` names, one or several. */
+private transcripts_of(p: ParsedPage, files: SiteFiles, bundles: Bundles, warnings: Buf[string]) -> Buf[(string, string)]
+    val out: Buf[(string, string)] = buf()
+    val names: Buf[squiggly.Value] = buf()
+
+    p.front.get("transcriptFile").unwrap_or(squiggly.Null) match
+        squiggly.Null -> ()
+        squiggly.List(items) -> for x in items do names.push(x)
+        v -> names.push(v)
+
+    for i in 0..<names.len()
+        val written = squiggly.text_of(names[i]).trim()
+        val url = bundles.beside(parent(p.page.path).unwrap_or(""), written).unwrap_or(written)
+        val kind = transcript_type(to_lower(extension(path_part(url)).unwrap_or("")))
+        val tell = (why: string) -> warn_once(warnings, p.page.places.wrong_item("transcriptFile", i, why))
+
+        if !(names[i] is squiggly.Str(_)) || kind == "" then
+            tell("'transcriptFile' must name a .vtt, .srt, .json, .html or .txt file; it is ignored")
+            continue
+
+        if !files.is_elsewhere(url) && files.find(url).is_none() then
+            tell(s"there is no file $written in the site")
+            continue
+
+        out.push((url, kind))
+    end for
+
+    out
+end transcripts_of
+
+// ## The feed
+
+/** The address of the feed for the pages of a language: of their own show, or else of the site's, or none. */
+private[juicer] podcast_url(config: Config, shows: Buf[Show], language: string) -> Option[string]
+    for s in shows do if s.has(language) then return Some(s.url)
+    for s in shows do if s.with_rest || s.pages_in == config.default_language then return Some(s.url)
+
+    None
+
+/** The feed's text. The newest episode is first; two of one time are in the site's order. */
+private[juicer] podcast_feed(at: Address, show: Show, episodes: Buf[Episode], pages: Buf[&Described], finished: Buf[Finished],
+                             warnings: Buf[string]) -> string
+    val own: Buf[Episode] = buf()
+    val recordings: Map[string, string] = map()
+
+    for e in episodes do if show.has(e.language) then own.push(e)
+
+    own.sort_stable_by((a, b) -> a.at > b.at)
+
+    var out = str_builder()
+
+    out.push(XML_HEAD)
+    out.push("<rss version=\"2.0\" xmlns:itunes=\"http://www.itunes.com/dtds/podcast-1.0.dtd\"" +
+             " xmlns:podcast=\"https://podcastindex.org/namespace/1.0\" xmlns:atom=\"http://www.w3.org/2005/Atom\"" +
+             " xmlns:content=\"http://purl.org/rss/1.0/modules/content/\">\n<channel>\n")
+    push_show(&out, at, show)
+
+    if !own.is_empty() then element(&out, "  ", "pubDate", mail_date(own[0].at, own[0].offset))
+
+    for e in own
+        val p = pages[e.number]
+        val places = p.parsed.page.places
+        val url = whole_url(at, e.file.url)
+
+        recordings.get(url) match
+            Some(other) -> warn_once(warnings, places.wrong("audio",
+                s"the recording is that of ${path_here(other)} too, and Apple Podcasts shows one episode for each"))
+            None -> recordings.put(url, p.parsed.page.path)
+
+        if show.serial && e.episode == "" && e.kind == "" then
+            warn_once(warnings, places.wrong("audio", "the episode needs its number in 'episode', since the podcast is serial"))
+
+        push_episode(&out, at, show, e, *p, finished[e.number])
+    end for
+
+    out.push("</channel>\n</rss>\n")
+    out.finish()
+end podcast_feed
+
+private element(out: *StrBuilder, indent: string, name: string, text: string) =
+    if text != "" then out.push(s"$indent<$name>${xml(text)}</$name>\n")
+
+private push_show(out: *StrBuilder, at: Address, show: Show)
+    val say = (name: string, text: string) -> element(out, "  ", name, text)
+
+    say("title", show.title)
+    say("link", whole_url(at, show.link))
+    out.push(s"  <atom:link href=\"${xml(whole_url(at, show.url))}\" rel=\"self\" type=\"application/rss+xml\"/>\n")
+    say("description", show.description)
+    say("language", show.language)
+    say("copyright", show.copyright)
+    say("generator", "juicer")
+    say("itunes:author", show.author)
+
+    if show.owner_email != "" then
+        out.push(s"  <itunes:owner><itunes:name>${xml(show.owner_name)}</itunes:name>")
+        out.push(s"<itunes:email>${xml(show.owner_email)}</itunes:email></itunes:owner>\n")
+
+    out.push(s"  <itunes:image href=\"${xml(whole_url(at, show.cover))}\"/>\n")
+
+    for (name, sub) in show.categories
+        out.push(s"  <itunes:category text=\"${xml(name)}\"")
+        out.push(if sub == "" then "/>\n" else s"><itunes:category text=\"${xml(sub)}\"/></itunes:category>\n")
+
+    say("itunes:explicit", if show.explicit then "true" else "false")
+    say("itunes:type", if show.serial then "serial" else "episodic")
+    say("itunes:new-feed-url", show.new_feed_url)
+
+    if show.block then say("itunes:block", "Yes")
+    if show.complete then say("itunes:complete", "Yes")
+
+    say("podcast:guid", show.guid)
+
+    show.locked match
+        Some(b) -> say("podcast:locked", if b then "yes" else "no")
+        None -> ()
+end push_show
+
+private push_episode(out: *StrBuilder, at: Address, show: Show, e: Episode, p: Described, f: Finished)
+    val page_url = whole_url(at, p.place.url)
+    val say = (name: string, text: string) -> element(out, "    ", name, text)
+    val notes = links_from(f.html, page_url).trim()
+    val short = brief_notes(notes, f.summary.text, page_url)
+
+    out.push("  <item>\n")
+    say("title", title_of(p.parsed.front).unwrap_or(p.parsed.page.name))
+    say("link", page_url)
+    out.push(s"    <guid isPermaLink=\"false\">${xml(e.guid)}</guid>\n")
+    say("pubDate", mail_date(e.at, e.offset))
+    out.push(s"    <enclosure url=\"${xml(whole_url(at, e.file.url))}\" length=\"${e.file.length}\" type=\"${xml(e.file.kind)}\"/>\n")
+
+    if short != "" then out.push(s"    <description>${cdata(short)}</description>\n")
+    if notes != "" && notes != short then out.push(s"    <content:encoded>${cdata(notes)}</content:encoded>\n")
+
+    say("itunes:duration", e.duration)
+
+    if e.image != "" then out.push(s"    <itunes:image href=\"${xml(whole_url(at, e.image))}\"/>\n")
+
+    say("itunes:explicit", if e.explicit.unwrap_or(show.explicit) then "true" else "false")
+    say("itunes:season", e.season)
+    say("itunes:episode", e.episode)
+    say("itunes:episodeType", if e.kind == "" then "full" else e.kind)
+
+    for (url, kind) in e.transcripts
+        out.push(s"    <podcast:transcript url=\"${xml(whole_url(at, url))}\" type=\"$kind\"/>\n")
+
+    out.push("  </item>\n")
+end push_episode
+
+/** The most characters that Apple Podcasts takes in an episode's description. */
+private const MOST_NOTES: usize = 10000
+
+/** The show notes in the few tags that the apps show. Where they are too long for them, the page's summary and a link to the
+ * page.
+ */
+private brief_notes(notes: string, summary: string, page_url: string) -> string
+    val short = simple_html(notes)
+
+    if short != "" && short.chars.count() <= MOST_NOTES then return short
+
+    val words = if summary == "" then "" else s"<p>${escape_html(summary)}</p>"
+
+    if short == "" then words else s"$words<p><a href=\"${escape_html(page_url)}\">${escape_html(page_url)}</a></p>"
+end brief_notes
+
+/** Text as it is, in a section that holds markup. What XML cannot hold is left out. */
+private[juicer] cdata(s: string) -> string
+    val bytes = s.bytes
+    var out = str_builder()
+    var from: usize = 0
+    var i: usize = 0
+
+    out.push("<![CDATA[")
+
+    while i < bytes.len
+        val b = bytes[i]
+        val noncharacter = b == 0xef && i + 2 < bytes.len && bytes[i + 1] == 0xbf && bytes[i + 2] >= 0xbe
+        val size: usize = if noncharacter then 3 else 1
+
+        if noncharacter || b < 32 && b != 9 && b != 10 && b != 13 then
+            out.push(s[from..<i])
+            from = i + size
+        elif b == u8('>') && i >= 2 && bytes[i - 1] == u8(']') && bytes[i - 2] == u8(']') then
+            // The end of a section cannot be in one, and is divided between two.
+            out.push(s[from..<i])
+            out.push("]]><![CDATA[")
+            from = i
+
+        i += size
+    end while
+
+    out.push(s[from..])
+    out.push("]]>")
+    out.finish()
+end cdata
+
+/** A time as RFC 2822 has it: `Sat, 01 Apr 2023 19:00:00 +0000`. */
+private[juicer] mail_date(at: Instant, offset: Offset) -> string
+    val t = at_offset(at, offset)
+    val zone = timestamp_zone(at, offset)
+
+    s"${weekday_name(weekday(t.date))[0..<3]}, ${digits(long(day_of(t.date)), 2)} ${month_name(month_of(t.date))[0..<3]} " +
+        s"${digits(long(year_of(t.date)), 4)} ${clock_text(at, offset)} $zone"
+end mail_date
+
+/** The time of day in a time's text, `19:00:00`. */
+private clock_text(at: Instant, offset: Offset) -> string = sysl.time.timestamp_text(at, offset)[11..<19]
+
+private timestamp_zone(at: Instant, offset: Offset) -> string
+    val text = sysl.time.timestamp_text(at, offset)
+
+    if text.ends_with("Z") then "+0000" else text[text.len - 6..].replace_all(":", "")
+
+/** HTML whose links lead to where they lead on the page at `base`, wherever it is read. */
+private links_from(html: string, base: string) -> string = with_links(html, link -> resolved(base, link))
+
+/** What a link on the page at `base` leads to. */
+private[juicer] resolved(base: string, link: string) -> string
+    val to = link.trim()
+    val host_at = base.index_of("://") match
+        Some(i) -> i + 3
+        None -> return to
+    val path_at = base.index_of_byte_from(u8('/'), host_at).unwrap_or(base.len)
+
+    if to.starts_with("//") then return base[0..<host_at - 2] + to
+    if names_its_place(to) then return to
+    if to == "" then return base
+    if to.starts_with("#") then return base + to
+    if to.starts_with("?") then return path_part(base) + to
+    if to.starts_with("/") then return base[0..<path_at] + to
+
+    val path = path_part(to)
+    val dirs: Buf[string] = buf()
+    val parts = split(path, "/")
+
+    for d in split(if path_at == base.len then "/" else base[path_at..], "/") do dirs.push(d)
+
+    // What follows the last slash is the page itself.
+    _ = dirs.pop()
+
+    for i in 0..<parts.len
+        val last = i + 1 == parts.len
+
+        if parts[i] == "." || parts[i] == ".." then
+            if parts[i] == ".." && dirs.len() > 1 then _ = dirs.pop()
+            if last then dirs.push("")
+        else dirs.push(parts[i])
+
+    base[0..<path_at] + dirs.join("/") + to[path.len..]
+end resolved

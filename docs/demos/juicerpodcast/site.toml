@@ -1,6 +1,6 @@
 # Demo site for juicerpodcast — Echo Chamber, a fictional weekly
-# show. Four episodes, with the audio enclosures wired into the
-# Atom feed via juicer's `audio:` frontmatter support.
+# show. Four episodes, each a page with `audio:` in its frontmatter,
+# in the podcast feed at /podcast.xml and in the Atom feed.
 
 title       = "Echo Chamber"
 tagline     = "A weekly conversation with one interesting person"
@@ -30,9 +30,14 @@ url   = "/tags/"
 label = "Mastodon"
 url   = "https://mastodon.social/@example"
 
-# Show artwork (used on the home hero and in the podcast JSON-LD).
-[juicerpodcast]
-cover = "/img/show-cover.jpg"
+# The podcast feed, /podcast.xml. The title, the description and the
+# author are those above. The cover is on the home page too.
+[podcast]
+language  = "en"
+category  = "Society & Culture > Personal Journals"
+cover     = "/img/show-cover.jpg"
+explicit  = false
+copyright = "Sara Lindholm"
 
 # Subscribe-strip buttons on the home page.
 [[juicerpodcast.subscribe]]
@@ -49,4 +54,4 @@ url   = "https://pca.st/"
 
 [[juicerpodcast.subscribe]]
 label = "RSS"
-url   = "/feed.xml"
+url   = "/podcast.xml"

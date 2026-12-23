@@ -15,6 +15,7 @@ The merged site config (`site.toml` overlaid on the baseline) plus a few compute
 | `.site.<config>` | varies              | Every key from `site.toml` |
 | `.site.toc`      | `List[TOCItem]`     | The navigation: `nav` if it is set, else every page. A list of labels, each `{label}`, and of runs of pages, each `{headings}`, where a page is `{href, html, title}` |
 | `.site.feedURL`  | `String?`           | Address of the feed for the page's language, for `relURL`; absent with `feeds = false` |
+| `.site.podcastURL` | `String?`         | Address of the [podcast feed](/reference/config/) for the page's language or else the site's, for `relURL`; absent without `[podcast]` |
 | `.site.start`    | `String?`           | URL of the conventional landing page |
 | `.site.pages`    | `List[Map]`         | Every page's enriched record |
 | `.site.pagesByPath` | `Map[String, Map]`  | Same records, keyed by `relPermalink` |

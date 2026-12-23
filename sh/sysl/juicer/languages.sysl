@@ -345,10 +345,10 @@ private[juicer] struct Sites
 
 /** The site for each language, from the whole of it. It has the settings that the language has of its
  * own over the site's, a table being merged with the site's a key at a time. `pages` and `toc` are of
- * that language, `root` is its home page, and `feedURL` its feed or else the site's. `pagesByPath` has every page, since an address is of
+ * that language, `root` is its home page, `feedURL` its feed or else the site's, and `podcastURL` its podcast feed or else the site's. `pagesByPath` has every page, since an address is of
  * one language already.
  */
-private[juicer] sites_by_language(config: Config, graph: Graph, pages: Buf[&Described],
+private[juicer] sites_by_language(config: Config, graph: Graph, pages: Buf[&Described], shows: Buf[Show],
                                   whole: squiggly.Value) -> Result[Sites, BuildError]
     val out: Map[string, squiggly.Value] = map()
 
@@ -373,6 +373,10 @@ private[juicer] sites_by_language(config: Config, graph: Graph, pages: Buf[&Desc
 
         if config.settings.truth("feeds", true)? then
             site.put("feedURL", squiggly.Str(in_language(config, if has_feed(mine) then l else "", "/feed.xml")))
+
+        podcast_url(config, shows, l) match
+            Some(url) -> site.put("podcastURL", squiggly.Str(url))
+            None -> ()
 
         out.put(l, site)
     end for

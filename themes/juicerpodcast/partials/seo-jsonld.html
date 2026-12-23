@@ -11,9 +11,11 @@
   "name": "{{ jsonStr .site.title }}",
   "url": "{{ jsonStr .page.permalink }}"{{ if .site.description }},
   "description": "{{ jsonStr .site.description }}"{{ end }}{{ if .site.juicerpodcast.cover }},
-  "image": "{{ jsonStr (absURL .site.juicerpodcast.cover) }}"{{ end }}{{ if .site.author }},
-  "author": { "@type": "Person", "name": "{{ jsonStr .site.author }}" }{{ end }}{{ if .site.feedURL }},
-  "webFeed": "{{ jsonStr (absURL .site.feedURL) }}"{{ end }}
+  "image": "{{ jsonStr (absURL .site.juicerpodcast.cover) }}"{{ else }}{{ if .site.podcast.cover }},
+  "image": "{{ jsonStr (absURL .site.podcast.cover) }}"{{ end }}{{ end }}{{ if .site.author }},
+  "author": { "@type": "Person", "name": "{{ jsonStr .site.author }}" }{{ end }}{{ if .site.podcastURL }},
+  "webFeed": "{{ jsonStr (absURL .site.podcastURL) }}"{{ else }}{{ if .site.feedURL }},
+  "webFeed": "{{ jsonStr (absURL .site.feedURL) }}"{{ end }}{{ end }}
 }
 </script>
 {{ else }}{{ if .page.audio }}

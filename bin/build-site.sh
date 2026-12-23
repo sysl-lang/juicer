@@ -9,7 +9,7 @@
 #
 # It fails if juicer warns of anything, since a warning here is a mistake in these pages, in a demo or in
 # a theme; if a link, a picture, a style sheet or a script leads to nothing in what was built; or if a
-# fragment names no place on its page.
+# fragment names no place on its page; or if the podcast feed of a demo is not one that the directories take.
 
 set -euo pipefail
 
@@ -37,5 +37,6 @@ if grep -q 'warning:' "$log"; then
 fi
 
 python3 tools/check_links.py "$out" "$base" || failed=1
+python3 tools/check_podcast.py "$out/themes/juicerpodcast/demo/podcast.xml" "$out" "$base" || failed=1
 
 exit "$failed"
