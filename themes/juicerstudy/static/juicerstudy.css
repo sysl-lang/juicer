@@ -993,6 +993,9 @@ hr {
   width: 100%;
   display: block;
 }
+/* The image says its size, so that the page does not move when it arrives, and
+   is still as high as its width asks for. */
+.juicerstudy-hero-figure img { height: auto; }
 .juicerstudy-hero-figure figcaption {
   padding: 0.6rem 1rem 0.8rem;
   font-size: 0.875rem;
