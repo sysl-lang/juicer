@@ -1,0 +1,999 @@
+module sh.sysl.juicer
+
+import sh.sysl.httpd
+import sh.sysl.json
+import sh.sysl.kairos.{Loop, Timer, event_loop}
+import sh.sysl.kairos.uv.{Uv, uv}
+import sh.sysl.libuv
+import sh.sysl.markdown.escape_html
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.encoding.{Component, percent_decode_string, percent_string}
+import sysl.fs.{IoError, Meta, canonicalize, entries, exists, is_dir, link_metadata, metadata, read_bytes}
+import sysl.path.{extension, file_name, join, parent}
+import sysl.seq.Sequence
+import sysl.text.{Search, parse_long, str_builder}
+import sysl.time.{Duration, Instant, millis, now}
+
+// `juicer serve`: a site built, served to its author, and built again whenever its files change.
+//
+// Everything is on one thread and one event loop. A build runs whole between two turns of the loop,
+// and so no request ever sees a site that is half replaced; what is asked for during a build waits.
+//
+// **The open pages learn of a build from a long poll.** The state of the site is two numbers, the
+// version of the last good build and the number of the failure since, if there is one. A page asks
+// `/__juicer/wait` with the two it knows, and is answered once either is different. Every number is
+// greater than all before it, also over a restart, because the first is taken from the clock.
+//
+// **What is watched is what a build reads**: the site's directory, and wherever its settings, its
+// themes and symbolic links lead out of it. This is worked out again for each build. What a build
+// writes, and the files that editors make for themselves, are passed over.
+
+/** What a preview is told and what it does with it. `locate` reads the site's configuration and says
+ * where the site is to be written, and `build` makes the site there.
+ */
+private[juicer] struct Serving
+    source: string
+    host: string
+    port: int
+    locate: &Fn() -> Result[(Config, string), BuildError]
+    build: &Fn(Config, string) -> Result[unit, BuildError]
+
+    /** For what a person wants to know, and for what is wrong. */
+    say: &Fn(string) -> unit
+    report: &Fn(string) -> unit
+
+    /** How long the files have to be left alone before a build, and the longest that a build waits for
+     * that when they never are.
+     */
+    calm: Duration = millis(100)
+    patience: Duration = millis(1000)
+
+    /** How long a page's question is held before it is told that nothing is new. */
+    hold: Duration = millis(20000)
+end Serving
+
+/** Build the site, serve it, and go on doing both until the program is stopped. An error is one that
+ * leaves nothing to serve: a mistake in the site is not one.
+ *
+ * Nothing handles Ctrl-C, so it ends the program at once, whatever is being waited for or built.
+ * `publish` leaves nothing behind that the next build cannot deal with.
+ */
+private[juicer] serve_site(o: ServeOptions, locate: &Fn() -> Result[(Config, string), BuildError],
+                           build: &Fn(Config, string) -> Result[unit, BuildError], say: &Fn(string) -> unit,
+                           report: &Fn(string) -> unit) -> Result[unit, BuildError]
+    val io = uv()
+    val lp = event_loop(io)
+
+    _ = start_preview(io, lp, Serving(o.build.source, o.host, o.port, locate, build, say, report))?
+
+    lp.run()
+    Ok(())
+end serve_site
+
+/** A site being served. */
+private[juicer] struct Preview
+    private io: &Uv
+    private lp: &Loop[Uv]
+    private how: Serving
+    private srv: Option[&httpd.Server]
+
+    /** What the pages are told. */
+    live: &Live
+
+    // The site as it was last built, which a failed build leaves as it is.
+    private site: Option[Built]
+
+    private places: Places
+    private trees: Buf[&Tree]
+
+    // What the build would read and is not there, and the files read through a link from elsewhere.
+    // Neither can be watched as a tree is, so they are looked at now and then.
+    private missing: Buf[string]
+    private linked: Buf[Linked]
+    private look: Option[Timer]
+
+    // What each changed file held when its change was heard of.
+    private held: Map[string, u64]
+
+    // The files changed since the last build, when the first of them was heard of, and the build that
+    // is due for them.
+    private changed: Buf[string]
+    private since: Duration
+    private due: Option[Timer]
+    private nudged: bool
+
+    // What has been said of directories that cannot be watched, which is said once.
+    private unwatched: Buf[string]
+
+    /** How many builds there have been, good or bad. */
+    builds: int
+
+    port(self) -> int = self.srv.expect("a server").port()
+
+    /** Where the site is, for a person to open. */
+    url: string
+
+    /** Whether a change has been heard of that no build has taken up. */
+    is_due(self) -> bool = self.nudged || self.due.is_some()
+end Preview
+
+/** Listen, build the site for the first time, and leave the rest to `lp`. The port is taken before
+ * the build, so that one in use is reported at once. If the first build fails the preview goes on, and
+ * shows why: with what an earlier run of juicer built, if that is there.
+ */
+private[juicer] start_preview(io: &Uv, lp: &Loop[Uv], how: Serving) -> Result[&Preview, BuildError]
+    val source = absolute(how.source)?
+
+    if !is_dir(source) then return Err(mistake_in(source, "there is no site here: this is not a directory"))
+
+    val at = listening_address(io, lp, how.host, how.port)?
+
+    // Asked before listening, when any answer is another program's.
+    val rivals = others_on(io, lp, at)
+    val places = Places([source], [], "")
+    val p: &Preview = Preview(io, lp, how, None, live_from(now()), None, places, buf(), buf(), buf(), None, map(), buf(),
+                              millis(0), None, false, buf(), 0, "")
+
+    // Without this the end of a connection that is being written to would end the program.
+    libuv.ignore_sigpipe()
+
+    p.srv = Some(httpd.serve(io, lp, at, (r) -> answer(p, r)) match
+        Ok(s) -> s
+        Err(httpd.AddressInUse) ->
+            return Err(mistake(s"port ${how.port} on ${how.host} is in use by another program; choose another with --port"))
+        Err(httpd.Failed(e)) ->
+            return Err(mistake(s"cannot listen on ${how.host}, port ${how.port}: ${e.message()}")))
+
+    build_now(p)
+
+    val base = p.site match
+        Some(b) -> b.base
+        None -> ""
+
+    p.url = s"http://${name_to_open(how.host, rivals)}:${p.port()}${encoded(base)}/"
+
+    if !rivals.is_empty() then how.report(s"warning: ${rivalry(how.host, p.port(), p.url, rivals)}")
+
+    how.say(s"serving ${p.url} (Ctrl-C to stop)")
+    Ok(p)
+end start_preview
+
+/** Stop serving and watching, dropping the questions that pages have open. */
+private[juicer] stop_preview(p: &Preview)
+    p.srv.expect("a server").stop()
+
+    for t in p.trees do t.close()
+
+    p.trees.clear()
+
+    for t in [p.look, p.due]
+        t match
+            Some(t) -> _ = p.lp.cancel(t)
+            None -> ()
+
+    p.look = None
+    p.due = None
+end stop_preview
+
+// ## Building
+
+private build_now(p: &Preview)
+    val changed = p.changed
+    val began = now()
+
+    p.due = None
+    p.changed = buf()
+
+    val result = attempt(p)
+
+    p.builds += 1
+
+    val took = (now() - began).us / 1000
+
+    result match
+        Ok(_) ->
+            p.live.succeed()
+            p.how.say(s"built in $took ms${after(p, changed)}")
+        Err(e) ->
+            val text = e.seen_here().to_string()
+
+            p.live.fail(text)
+            p.how.report(text)
+
+    // What changed while the site was being built is found now and not when the system says so, which
+    // it may not after as many changes as a build makes.
+    compare_trees(p)
+end build_now
+
+private attempt(p: &Preview) -> Result[unit, BuildError]
+    val located = p.how.locate()
+
+    located match
+        Ok((c, destination)) -> p.places = places_of(c, destination)
+        // The last known places, one of which is the file that is wrong.
+        Err(_) -> ()
+
+    // Before anything is read, so that no change to it is missed.
+    watch(p)
+
+    val (c, destination) = located?
+    val built = Built(destination, percent_decode_string(address(c.base_url).path.bytes, Component).unwrap_or(""),
+                      c.html_dir)
+
+    p.how.build(c, destination) match
+        Ok(_) -> p.site = Some(built)
+        Err(e) ->
+            if p.site.is_none() && exists(join(destination, WRITTEN)) then p.site = Some(built)
+
+            return Err(e)
+
+    Ok(())
+end attempt
+
+// Which files a build is for: ", after a change to content/a.md and 2 more".
+private after(p: &Preview, changed: Buf[string]) -> string
+    if changed.is_empty() then return ""
+
+    val more = if changed.len() > 1 then s" and ${changed.len() - 1} more" else ""
+
+    s", after a change to ${path_here(changed[0])}$more"
+
+// ## What the pages are told
+
+/** A page's question that is being held: the event it waits for, and the waker of the task that does. */
+private struct Held
+    over: bool
+    waker: Option[&Fn() -> unit]
+
+    finish(*self)
+        self.over = true
+
+        self.waker.take() match
+            Some(w) -> w()
+            None -> ()
+    end finish
+
+    arm(*self, w: &Fn() -> unit)
+        if self.over then w() else self.waker = Some(w)
+end Held
+
+/** The state of the site as the open pages know it. */
+private[juicer] struct Live
+    /** The last good build. */
+    version: long
+
+    /** The failed build since then and what was wrong, or 0 and "". */
+    failure: long
+    error: string
+
+    private last: long
+    private held: Buf[&Held]
+
+    private next(*self) -> long
+        self.last += 1
+        self.last
+
+    private wake(*self)
+        for h in self.held.copy() do h.finish()
+
+    succeed(*self)
+        self.version = self.next()
+        self.failure = 0
+        self.error = ""
+        self.wake()
+
+    fail(*self, error: string)
+        self.failure = self.next()
+        self.error = error
+        self.wake()
+
+    private forget(*self, h: &Held)
+        for i in 0..<self.held.len()
+            if self.held[i] === h
+                self.held.remove(i)
+                return
+
+    /** What a page that has the version `since` is told. */
+    told(self, since: long) -> string =
+        s"{\"reload\":${self.version != since},\"version\":${self.version},\"failed\":${self.failure},\"error\":${json.quoted(self.error)}}"
+end Live
+
+private[juicer] live_from(t: Instant) -> &Live
+    val first = t.us / 1000
+
+    Live(first, 0, "", first, buf())
+
+private async wait(p: &Preview, r: &httpd.Request) -> httpd.Response
+    val live = p.live
+    val since = number_in(r, "since")
+    val failed = number_in(r, "failed")
+
+    // Any difference and not only a greater number, so that a page is right even if the clock went back.
+    if since == live.version && failed == live.failure && r.param("hold") != Some("0")
+        val h: &Held = Held(false, None)
+
+        live.held.push(h)
+        defer live.forget(h)
+
+        val t = p.lp.after(p.how.hold, (l) -> h.finish())
+        defer p.lp.cancel(t)
+
+        await park((w) -> h.arm(w))
+    end if
+
+    httpd.response(200, live.told(since).bytes).header("Content-Type", "application/json").header("Cache-Control", "no-store")
+end wait
+
+private number_in(r: &httpd.Request, name: string) -> long = parse_long(r.param(name).unwrap_or("0")).unwrap_or(0)
+
+/** The script in every served page. It asks for a version after the page's own and reloads the page when
+ * there is one, and shows what is wrong with a failed build until then.
+ *
+ * - A page that is hidden asks now and then instead of waiting. A browser opens few connections to one
+ *   server, six in most, and pages that all waited would leave none to load another with.
+ * - A page that is left stops at once, for the same reason. One that is come back to with the browser's
+ *   Back button may be as it was left, and starts again.
+ * - What is wrong is set as text, never as HTML.
+ */
+private[juicer] const LIVE_SCRIPT: string = raw"""
+    <script>
+    (function() {
+      if (window.__juicerLive) return;
+      window.__juicerLive = true;
+      var since = __VERSION__;
+      var failed = __FAILED__;
+      var controller = null;
+      var timer = null;
+      function show(text) {
+        var box = document.getElementById('juicer-error');
+        if (!text) {
+          if (box) box.remove();
+          return;
+        }
+        if (!box) {
+          box = document.createElement('pre');
+          box.id = 'juicer-error';
+          box.setAttribute('role', 'alert');
+          box.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;margin:0;padding:1em;' +
+            'max-height:50vh;overflow:auto;white-space:pre-wrap;text-align:left;' +
+            'font:14px/1.5 ui-monospace,monospace;color:#fff;background:#8b1a1a;';
+          document.documentElement.appendChild(box);
+        }
+        box.textContent = text;
+      }
+      function stop() {
+        clearTimeout(timer);
+        if (controller) controller.abort();
+        controller = null;
+      }
+      function poll() {
+        stop();
+        var mine = controller = new AbortController();
+        fetch('/__juicer/wait?since=' + since + '&failed=' + failed + (document.hidden ? '&hold=0' : ''),
+              { cache: 'no-store', signal: mine.signal })
+          .then(function(r) {
+            if (!r.ok) throw new Error('status ' + r.status);
+            return r.json();
+          })
+          .then(function(data) {
+            if (mine !== controller) return;
+            if (data.reload) { location.reload(); return; }
+            since = data.version;
+            if (failed !== data.failed) show(data.error);
+            failed = data.failed;
+            if (document.hidden) timer = setTimeout(poll, 2000);
+            else poll();
+          })
+          .catch(function(e) {
+            if (e.name === 'AbortError' || mine !== controller) return;
+            timer = setTimeout(poll, 1000);
+          });
+      }
+      window.addEventListener('pagehide', stop);
+      window.addEventListener('pageshow', function(e) { if (e.persisted) poll(); });
+      document.addEventListener('visibilitychange', poll);
+      poll();
+    })();
+    </script>
+    """
+
+/** A page with the script in it, before the last `</body>` or at the end where there is none. `failed`
+ * is the failure that the page already shows. The page need not be UTF-8.
+ */
+private[juicer] with_script(html: []const u8, version: long, failed: long = 0) -> []u8
+    val script = LIVE_SCRIPT.trim().replace_all("__VERSION__", version.to_string())
+                            .replace_all("__FAILED__", failed.to_string())
+    val out: Buf[u8] = buf()
+
+    end_of_body(html) match
+        Some(i) ->
+            out.extend(html[0..<i])
+            out.extend(script.bytes)
+            out.extend("\n".bytes)
+            out.extend(html[i..<html.len])
+        None ->
+            out.extend(html)
+            out.extend(script.bytes)
+
+    out.into_view()
+end with_script
+
+private end_of_body(html: []const u8) -> Option[usize]
+    val tag = "</body>".bytes
+    var at = html.len
+
+    while at >= tag.len
+        val from = at - tag.len
+        var same = true
+
+        for i in 0..<tag.len do if html[from + i].to_lower() != tag[i] then same = false
+
+        if same then return Some(from)
+
+        at -= 1
+
+    None
+end end_of_body
+
+// ## Answering
+
+/** Where the last good build is: its directory, the path of the site's `baseURL` without its last slash,
+ * and the directory that pages may be under without their addresses having it.
+ */
+private[juicer] struct Built
+    destination: string
+    base: string
+    html_dir: string
+
+/** What is at an address. */
+private[juicer] enum Found derives Eq
+    /** This file. */
+    At(file: string)
+
+    /** Another address, which is a path from the top of the server. */
+    Moved(location: string)
+
+    Nothing
+
+private async answer(p: &Preview, r: &httpd.Request) -> httpd.Response
+    if !is_ours(r.header("Host").unwrap_or(""), p.how.host) then
+        return httpd.text("This is juicer's preview of a site. It answers to an IP address, to 'localhost' and to the name given with --host.\n", 403)
+
+    if r.method != "GET" && r.method != "HEAD" then
+        return httpd.text("Only GET and HEAD are answered here.\n", 405).header("Allow", "GET, HEAD")
+
+    if r.path == "/__juicer/wait" then return await wait(p, r)
+
+    val site = p.site match
+        Some(s) -> s
+        None -> return unbuilt(p.live)
+
+    find(site, r.decoded_path.unwrap_or("")) match
+        At(file) -> send(p, file, 200)
+        Moved(location) ->
+            httpd.response(302).header("Location", if r.query == "" then location else s"$location?${r.query}")
+                               .header("Cache-Control", "no-store")
+        Nothing -> not_found(p, site)
+end answer
+
+/** Whether a request with this `Host` is meant for the preview, `told` being the name that it was told to
+ * listen on.
+ *
+ * Another website can have its own name lead to this machine, and its pages could then read the site as
+ * their own. The browser still sends that name, so names are refused but for those that are known. An
+ * address that is a number cannot be made to lead elsewhere.
+ */
+private[juicer] is_ours(host: string, told: string) -> bool
+    if host.starts_with("[") then
+        val end = host.index_of("]").unwrap_or(0)
+
+        return end > 0 && is_port(host[end + 1..<host.len]) && libuv.ip6(host[1..<end], 0).is_ok()
+
+    val at = host.index_of(":").unwrap_or(host.len)
+    val name = host[0..<at]
+
+    is_port(host[at..<host.len]) && (name.eq_fold("localhost") || libuv.ip4(name, 0).is_ok() || name != "" && name.eq_fold(told))
+end is_ours
+
+// Whether this is what may follow a name in a `Host`: nothing, or a colon and digits.
+private is_port(s: string) -> bool
+    if s == "" then return true
+    if !s.starts_with(":") then return false
+
+    for b in s.bytes[1..<s.len] do if !b.is_digit() then return false
+
+    true
+
+/** What is at `address`, the decoded path of a request.
+ *
+ * Only a file in the destination is ever found. The parts of the path are looked at after its escapes are
+ * undone, and what it names is found with every symbolic link in it followed.
+ */
+private[juicer] find(site: Built, address: string) -> Found
+    if site.base != "" && (address == "/" || address == site.base) then return Moved(encoded(site.base) + "/")
+    if !address.starts_with(site.base + "/") then return Nothing
+
+    val parts = sysl.text.split(address[site.base.len + 1..<address.len], "/")
+    val last = parts.len - 1
+
+    for i in 0..last
+        val part = parts[i]
+
+        if part == "" && i < last || part == "." || part == ".." || part.has_byte(0) then return Nothing
+
+    // What is in the destination and is no part of the site: juicer's record and work, and a repository.
+    if parts[0].starts_with(".juicer-") || parts.contains(".git") then return Nothing
+
+    val rel = parts.join("/")
+
+    for top in [site.destination, join(site.destination, site.html_dir)]
+        val there = metadata(join(top, rel)) match
+            Ok(m) -> m
+            Err(_) -> continue
+
+        val file = if there.is_dir() then join(join(top, rel), "index.html") else join(top, rel)
+
+        if !is_inside(site.destination, file) then continue
+
+        // The links in a page count from its directory, which the address has to end with.
+        if there.is_dir() && parts[last] != "" then return Moved(encoded(address) + "/")
+        if there.is_dir() || parts[last] != "" then return At(file)
+
+    Nothing
+end find
+
+// Whether `file` is a file, and is under `dir` once links are followed.
+private is_inside(dir: string, file: string) -> bool = (canonicalize(dir), canonicalize(file)) match
+    (Ok(d), Ok(f)) -> is_under(f, d) && metadata(f).map(_.is_file()).unwrap_or(false)
+    _ -> false
+
+private encoded(address: string) -> string
+    val parts: Buf[string] = buf()
+
+    for part in sysl.text.split(address, "/") do parts.push(percent_string(part.bytes, Component))
+
+    parts.join("/")
+
+private send(p: &Preview, file: string, code: int) -> httpd.Response
+    val kind = content_type(file_name(file).unwrap_or(""))
+    val bytes = read_bytes(file) match
+        Ok(b) -> b
+        Err(e) -> return httpd.text(s"${path_here(file)}: ${e.message()}\n", 500)
+
+    page(code, kind, if kind.starts_with("text/html") then with_script(bytes, p.live.version) else bytes)
+end send
+
+private page(code: int, kind: string, body: []const u8) -> httpd.Response =
+    httpd.response(code, body).header("Content-Type", kind).header("Cache-Control", "no-store")
+
+private const HTML = "text/html; charset=utf-8"
+
+private not_found(p: &Preview, site: Built) -> httpd.Response = find(Built(site.destination, "", site.html_dir), "/404.html") match
+    At(file) -> send(p, file, 404)
+    _ -> page(404, HTML, with_script("<!DOCTYPE html>\n<title>Not found</title>\n<body><h1>Not found</h1>\n<p>The site has no page here, and no layout named 404.</p></body>\n".bytes, p.live.version))
+
+// Every address of a site that has never been built. The page shows the error itself, and its script
+// what is wrong after that.
+private unbuilt(live: &Live) -> httpd.Response
+    val text = s"<!DOCTYPE html>\n<meta charset=\"utf-8\">\n<title>The site could not be built</title>\n<body><h1>The site could not be built</h1>\n<pre id=\"juicer-error\" style=\"white-space:pre-wrap\">${escape_html(live.error)}</pre></body>\n"
+
+    page(500, HTML, with_script(text.bytes, live.version, live.failure))
+
+/** The type a file is served as, by its extension. */
+private[juicer] content_type(name: string) -> string = lower(extension(name).unwrap_or("")) match
+    "html" | "htm" -> HTML
+    "css" -> "text/css; charset=utf-8"
+    "js" | "mjs" -> "application/javascript"
+    "json" | "map" -> "application/json"
+    "svg" -> "image/svg+xml"
+    "png" -> "image/png"
+    "jpg" | "jpeg" -> "image/jpeg"
+    "gif" -> "image/gif"
+    "webp" -> "image/webp"
+    "avif" -> "image/avif"
+    "ico" -> "image/x-icon"
+    "txt" | "md" -> "text/plain; charset=utf-8"
+    "woff" -> "font/woff"
+    "woff2" -> "font/woff2"
+    "ttf" -> "font/ttf"
+    "otf" -> "font/otf"
+    "xml" -> "application/xml; charset=utf-8"
+    "webmanifest" -> "application/manifest+json"
+    "wasm" -> "application/wasm"
+    "pdf" -> "application/pdf"
+    "mp3" -> "audio/mpeg"
+    "mp4" -> "video/mp4"
+    "webm" -> "video/webm"
+    _ -> "application/octet-stream"
+
+private lower(s: string) -> string
+    var b = str_builder()
+
+    for c in s.chars do b.push_char(c.to_lower())
+
+    b.finish()
+
+// ## Listening
+
+private listening_address(io: &Uv, lp: &Loop[Uv], host: string, port: int) -> Result[libuv.Address, BuildError]
+    // Not left to the resolver, which may prefer the address of the other kind.
+    if host.eq_fold("localhost") then return Ok(loopback(port))
+
+    libuv.ip(host, port) match
+        Ok(a) -> return Ok(a)
+        Err(_) -> ()
+
+    val unknown = (why: string) -> mistake(s"cannot listen on '$host' (--host): $why")
+
+    lp.block_on(io.resolve(host, port.to_string())) match
+        Ok(Ok(found)) -> if found.len > 0 then Ok(found[0].address) else Err(unknown("it has no address"))
+        Ok(Err(e)) -> Err(unknown(e.message()))
+        Err(e) -> Err(unknown(e.to_string()))
+end listening_address
+
+private loopback(port: int) -> libuv.Address = libuv.ip4("127.0.0.1", port).expect("a loopback address")
+
+private loopback6(port: int) -> libuv.Address = libuv.ip6("::1", port).expect("a loopback address")
+
+private is_wildcard(host: string) -> bool = host == "0.0.0.0" || host == "::"
+
+private is_loopback(host: string) -> bool = host == "127.0.0.1" || host.eq_fold("localhost")
+
+/** Which of the addresses that a browser on this machine may take for the preview's, `at` among them,
+ * another program answers on. One that listens on every address of the machine does not keep the preview
+ * from listening on one of them, on macOS, and neither is told.
+ */
+private others_on(io: &Uv, lp: &Loop[Uv], at: libuv.Address) -> Buf[string]
+    val out: Buf[string] = buf()
+    val port = at.port()
+
+    // The system will choose a port that is free.
+    if port == 0 then return out
+
+    if answers(io, lp, at) then out.push(at.ip())
+
+    for a in [loopback(port), loopback6(port)] do if a != at && answers(io, lp, a) then out.push(a.ip())
+
+    out
+end others_on
+
+private answers(io: &Uv, lp: &Loop[Uv], at: libuv.Address) -> bool =
+    lp.block_on(lp.timeout(millis(300), io.connect(at))) match
+        Ok(Some(Ok(c))) ->
+            c.close()
+            true
+        _ -> false
+
+// `localhost`, unless it may lead to the other program.
+private name_to_open(host: string, rivals: Buf[string]) -> string =
+    if is_loopback(host) || is_wildcard(host) then (if rivals.is_empty() then "localhost" else "127.0.0.1")
+    else if host.contains(":") then s"[$host]"
+    else host
+
+private rivalry(host: string, port: int, url: string, rivals: Buf[string]) -> string =
+    if is_wildcard(host) then s"another server answers on port $port of ${rivals.join(" and ")}, and this site only on the machine's other addresses; choose another port with --port"
+    else s"another server answers on port $port too. This site is at $url and not at the machine's other addresses or names, 'localhost' among them; choose another port with --port to be sure of it"
+
+// ## Watching
+
+/** A watched directory, with everything in it. */
+private struct Tree
+    dir: string
+    watch: Option[&libuv.TreeWatch]
+
+    /** Whether the directory itself has gone. */
+    gone: bool
+
+    close(self) = self.watch match
+        Some(w) -> w.close()
+        None -> ()
+
+    compare(self) = self.watch match
+        Some(w) -> w.refresh()
+        None -> ()
+end Tree
+
+/** A file outside what is watched that a link in it leads to, as it was last seen. */
+private struct Linked
+    path: string
+    was: Option[Meta]
+
+/** What a build reads and what it does not, as real paths: `watch` compares them with those that
+ * changes are reported by.
+ */
+private[juicer] struct Places
+    /** The directories a build reads, the site's own first. Some may not be there. */
+    read: []string
+
+    /** Directories in those that it does not read, but for what `read` has in them. */
+    left_out: []string
+
+    /** Where the site is written, or "" before that is known. */
+    destination: string
+end Places
+
+private[juicer] places_of(c: Config, destination: string) -> Places
+    val read: Buf[string] = buf()
+    val left_out: Buf[string] = buf()
+
+    read.push(settled(c.source))
+
+    for dir in [c.content_dir, c.layout_dir, c.partial_dir, c.shortcode_dir, c.static_dir, c.data_dir]
+        read.push(settled(c.at(dir)))
+
+    // One that is not installed yet is watched for too.
+    for name in c.themes do read.push(settled(c.at(join(c.theme_dir, name))))
+
+    theme_chain(c, buf()) match
+        Ok(themes) -> for t in themes do read.push(settled(t.root))
+        // A theme that one of them inherits may be what is missing.
+        Err(_) -> read.push(settled(c.at(c.theme_dir)))
+
+    left_out.push(settled(c.at(c.public_dir)))
+
+    for dir in c.exclude_dirs do left_out.push(settled(c.at(dir)))
+
+    Places(read.into_view(), left_out.into_view(), settled(destination))
+end places_of
+
+/** A path with every link in it followed, as far as there is anything there. */
+private[juicer] settled(file: string) -> string = canonicalize(file) match
+    Ok(p) -> p
+    Err(_) -> (parent(file), file_name(file)) match
+        (Some(dir), Some(name)) if dir != file -> join(settled(dir), name)
+        _ -> file
+
+/** Whether `file` is `dir` or under it. */
+private[juicer] is_under(file: string, dir: string) -> bool =
+    dir != "" && (file == dir || file.starts_with(if dir.ends_with("/") then dir else dir + "/"))
+
+/** Whether a change to what is at `file`, which is under the watched directory `top`, may change the site. */
+private[juicer] matters(places: Places, top: string, file: string, is_directory: bool) -> bool
+    if is_under(file, places.destination) then return false
+
+    // A directory made to hold the destination.
+    if is_directory && is_under(places.destination, file) then return false
+
+    for part in sysl.text.split(file[top.len..<file.len], "/") do if part == ".git" || is_scratch(part) then return false
+
+    for dir in places.left_out
+        // The site's own directory is never left out, whatever the settings call it.
+        if !is_under(file, dir) || dir == places.read[0] then continue
+
+        var is_read = false
+
+        for r in places.read do if is_under(file, r) && is_under(r, dir) then is_read = true
+
+        if !is_read then return false
+
+    true
+end matters
+
+/** Whether a file or directory with this name is one that an editor, or the system, makes for itself. */
+private[juicer] is_scratch(name: string) -> bool
+    // Vim tests whether it can write a directory with this one.
+    if name == "4913" || name == ".DS_Store" then return true
+
+    // Emacs: a copy, an unsaved file and a lock. Many editors name their copies as Emacs does.
+    if name.ends_with("~") || name.starts_with("#") && name.ends_with("#") || name.starts_with(".#") then return true
+
+    // LibreOffice, GNOME's editors, and JetBrains'.
+    if name.starts_with(".~lock.") || name.starts_with(".goutputstream-") || name.ends_with("___") then return true
+
+    // macOS makes a directory `a.md.sb-1a2b3c4d-Xy12Zw` for a document that is being saved.
+    if name.contains(".sb-") then return true
+
+    val ext = lower(extension(name).unwrap_or(""))
+
+    // Vim's `.a.md.swp`, then `.swo` and on; the last few are Kate's, Chrome's and everyone's.
+    if name.starts_with(".") && ext.len == 3 && ext.starts_with("sw") then return true
+
+    ext == "tmp" || ext == "temp" || ext == "bak" || ext == "crswap" || ext == "kate-swp" || ext == "swpx"
+end is_scratch
+
+/** Watch what the next build will read, and stop watching what it will not. */
+private watch(p: &Preview)
+    val dirs: Buf[string] = buf()
+    val missing: Buf[string] = buf()
+    val files: Buf[string] = buf()
+
+    for dir in p.places.read
+        if is_dir(dir) then add_place(dirs, dir)
+        else if !dirs.view().any(d -> is_under(dir, d)) then missing.push(dir)
+
+    // More are added while it goes.
+    var i: usize = 0
+
+    while i < dirs.len()
+        find_links(p.places, dirs[i], dirs[i], dirs, files, missing)
+        i += 1
+
+    val kept: Buf[&Tree] = buf()
+
+    for t in p.trees
+        if !t.gone && dirs.view().contains(t.dir) && !within_another(dirs, t.dir) then kept.push(t) else t.close()
+
+    p.trees = kept
+
+    var started = false
+
+    for dir in dirs
+        if within_another(dirs, dir) || kept.view().any(t -> t.dir == dir) then continue
+
+        start_watching(p, dir)
+        started = true
+
+    // Where a tree's watcher starts, macOS may lose what happens in the others at that moment.
+    if started && p.trees.len() > 1 then _ = p.lp.after(millis(700), (l) -> compare_trees(p))
+
+    p.missing = missing
+
+    val was = p.linked
+
+    p.linked = buf()
+
+    for file in files
+        val old = was.view().find(l -> l.path == file)
+
+        p.linked.push(old.unwrap_or(Linked(file, metadata(file).ok())))
+
+    look_now_and_then(p)
+end watch
+
+// Add a directory that none of those here holds.
+private add_place(dirs: Buf[string], dir: string)
+    if !dirs.view().any(d -> is_under(dir, d)) then dirs.push(dir)
+
+private within_another(dirs: Buf[string], dir: string) -> bool = dirs.view().any(d -> d != dir && is_under(dir, d))
+
+private start_watching(p: &Preview, dir: string)
+    val t: &Tree = Tree(dir, None, false)
+
+    libuv.watch_tree(dir, (r) -> hear(p, t, r), p.io.on_loop()) match
+        Ok(w) ->
+            t.watch = Some(w)
+            p.trees.push(t)
+        Err(e) -> cannot_watch(p, dir, e)
+end start_watching
+
+private cannot_watch(p: &Preview, dir: string, e: libuv.Error)
+    val text = s"warning: not every change in ${path_here(dir)} will be noticed: ${e.message()}"
+
+    if p.unwatched.view().contains(text) then return
+
+    p.unwatched.push(text)
+    p.how.report(text)
+end cannot_watch
+
+/** Find the links in `dir`, which is in the watched `top`, that lead out of what is watched: to
+ * directories, which join `dirs`, to `files`, and to what is not there.
+ */
+private find_links(places: Places, top: string, dir: string, dirs: Buf[string], files: Buf[string], missing: Buf[string])
+    val names = entries(dir) match
+        Ok(ns) -> ns
+        Err(_) -> return
+
+    for name in names
+        val file = join(dir, name)
+        val m = link_metadata(file) match
+            Ok(m) -> m
+            Err(_) -> continue
+
+        if !m.is_link() && !m.is_dir() || !matters(places, top, file, false) then continue
+
+        if m.is_dir()
+            find_links(places, top, file, dirs, files, missing)
+            continue
+
+        metadata(file) match
+            Ok(to) ->
+                val target = settled(file)
+
+                // One that leads back up is not followed by a build either.
+                if to.is_dir() then
+                    if !is_under(top, target) then add_place(dirs, target)
+                else if !dirs.view().any(d -> is_under(target, d)) then files.push(file)
+            Err(_) -> missing.push(file)
+    end for
+end find_links
+
+private look_now_and_then(p: &Preview)
+    val wanted = !p.missing.is_empty() || !p.linked.is_empty()
+
+    if wanted && p.look.is_none()
+        p.look = Some(p.lp.every(millis(500), (l) -> look_again(p)))
+    elif !wanted
+        p.look.take() match
+            Some(t) -> _ = p.lp.cancel(t)
+            None -> ()
+end look_now_and_then
+
+private look_again(p: &Preview)
+    val missing: Buf[string] = buf()
+
+    // Once for each: the build that is then due looks for it itself.
+    for file in p.missing do if exists(file) then heard(p, file) else missing.push(file)
+
+    p.missing = missing
+
+    for i in 0..<p.linked.len()
+        val l = p.linked[i]
+        val is = metadata(l.path).ok()
+
+        if !same_state(l.was, is)
+            p.linked[i] = Linked(l.path, is)
+            heard(p, l.path)
+end look_again
+
+private same_state(a: Option[Meta], b: Option[Meta]) -> bool = (a, b) match
+    (Some(x), Some(y)) -> x.same_file(y) && x.size == y.size && x.modified == y.modified
+    (None, None) -> true
+    _ -> false
+
+/** Have every tree compared with what it was last known to be. Changes are heard before this returns. */
+private[juicer] compare_trees(p: &Preview)
+    for t in p.trees.copy() do t.compare()
+
+private hear(p: &Preview, t: &Tree, r: Result[libuv.TreeChange, libuv.Error]) = r match
+    Ok(change) ->
+        val file = join(t.dir, change.path)
+
+        if matters(p.places, t.dir, file, change.is_dir) && (change.is_dir || is_new(p, file, change.kind)) then heard(p, file)
+    Err(e) ->
+        if e.code == libuv.ENOENT
+            // The next build watches it again, or waits for it to come back.
+            t.gone = true
+            heard(p, t.dir)
+        else
+            cannot_watch(p, t.dir, e)
+end hear
+
+// Above this a file is not read to see whether it is as it was.
+private const LARGE: long = 67108864
+
+/** Whether a file holds anything but what it did when a change to it was last heard of. One save is
+ * often heard of more than once, and a program that a build runs may write a file of the site's again as it
+ * was, which would otherwise be the reason for a build without end.
+ */
+private is_new(p: &Preview, file: string, kind: libuv.TreeChangeKind) -> bool
+    val small = metadata(file).map(_.size <= LARGE).unwrap_or(false)
+    val bytes = if kind is libuv.Removed || !small then None else read_bytes(file).ok()
+
+    bytes match
+        Some(b) ->
+            val hash = b.hash()
+
+            if p.held.get(file) == Some(hash) then return false
+
+            p.held.put(file, hash)
+        None -> _ = p.held.remove(file)
+
+    true
+end is_new
+
+/** Take note of a change, and see to it that a build follows. */
+private heard(p: &Preview, file: string)
+    if !p.changed.view().contains(file) then p.changed.push(file)
+    if p.nudged then return
+
+    // Changes are heard of in the middle of the loop's wait, or of a build, and the loop's clock is as it
+    // was before that. It is right again when a timer is called.
+    p.nudged = true
+    _ = p.lp.after(millis(0), (l) -> settle(p))
+end heard
+
+/** Have the build wait until the files have been left alone for a while, but not for ever. */
+private settle(p: &Preview)
+    p.nudged = false
+
+    val at = p.lp.now()
+
+    p.due.take() match
+        Some(t) -> _ = p.lp.cancel(t)
+        None -> p.since = at
+
+    val left = p.since + p.how.patience - at
+
+    p.due = Some(p.lp.after(if left < p.how.calm then left else p.how.calm, (l) -> build_now(p)))
+end settle

@@ -1,5 +1,8 @@
 github.com/sysl-lang/highlighter v0.4.0 sha256:c1aefa9969cb48313caf778cbcd7499e5971ee62d7f590442668b399225e128d
 github.com/sysl-lang/json v0.5.0 sha256:baef206d0a740543aa06ef3a0ba4bdbbdc2a6689191b261294f95a75e6c62622
+github.com/sysl-lang/kairos v0.1.21 sha256:e87eeb5e15a8876b5e593aff6b0b8e56a462645f49faa4ec9d0100c22d0655de
+github.com/sysl-lang/libuv v0.1.25 sha256:b25f1f0cb2ff0ca99a12f7a6bcf3bdad996b84b7eb1f89f60911c22c3b8c1b8f
+github.com/sysl-lang/llhttp v0.2.7 sha256:f32c9e08d22e6295da81af73a805d3016825cb66f12945d84d9831d4b95967be
 github.com/sysl-lang/markdown v0.5.6 sha256:1a44fbbb7f0c5ea1f917d2df4dbd95752510cb01d59ccb8493a87d00e3bab78e
 github.com/sysl-lang/oniguruma v0.1.6 sha256:444521d28ab7d470ab3d7fb754c656ca5d896a42c452412ba75cf067a7d894f4
 github.com/sysl-lang/parsing v0.15.6 sha256:0ddb872299597d3744be8013595a48c32ccabc3939bf9f94183759c1361c067b
