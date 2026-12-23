@@ -339,3 +339,8 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 10 | A name that is only a number keeps it: `404.md` is `404` | The Scala juicer strips it as an ordering prefix and leaves `-` | – |
 | 11 | `.git` is never read | With the `simple` baseline it would be copied into the site | – |
 | 12 | `config` writes values as TOML | They can be pasted back into a site's configuration | The Scala juicer's `{key: value}` |
+| 13 | A theme is fetched beside the installed one and swapped in; one with a symlink leading outside it is refused | A failed fetch leaves the old theme alone, and a build cannot publish files from outside the site | The Scala juicer deletes first and copies links |
+| 14 | `theme add --force` refuses the site's own directories, and `theme upgrade <name>` fails for a theme with no record | Neither should pass in silence | – |
+| 15 | Deferred shortcodes are read before Markdown and filled in after it. One written by another shortcode's template is not expanded | Markdown changes the quotes in their arguments, and their line would be lost. No bundled theme writes one | Finding them in the HTML, as the Scala juicer does |
+| 16 | A `layout:` that names a missing layout is an error | The Scala juicer renders `baseof` alone, which looks like an empty page | – |
+| 17 | `relURL` and its kin leave `mailto:`, `tel:` and `//host` addresses alone | The Scala juicer prefixes them, which breaks them | – |
