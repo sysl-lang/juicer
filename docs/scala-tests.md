@@ -156,7 +156,7 @@ the Scala tests are without it here, as `htmlDir` is `""` unless a site sets it 
 | not disturb a document whose headings are all distinct | covered | markup: headings that differ have the ids of their words |
 | leave no duplicate id anywhere in the page | covered | markup: a repeated heading's id is numbered |
 | skip a suffix that a real heading has already taken | covered | markup: a number another heading already has is passed over |
-| dedupe an explicit id, which shares the same namespace | changed | 1. markup: attributes are text, as on GitHub |
+| dedupe an explicit id, which shares the same namespace | changed | D1. markup: a slug is numbered past an own id anywhere in the page …; the heading that says its id keeps it, and the other is numbered |
 | resolve a type and its constructor separately under the github style | covered | markup: ids that differ only in case are one id |
 | carry the suffix into the page TOC, not just the HTML | covered | markup: a heading's id is the one in the HTML and in the contents |
 

@@ -1,6 +1,7 @@
 module sh.sysl.juicer
 @tests
 
+import sysl.fs.read_text
 import sysl.path.join
 import sysl.text.Search
 
@@ -127,7 +128,8 @@ end undated_galleries
 
 @test("one of a thing is counted in the singular, and more in the plural")
 counts()
-    for (theme, one, more) in [("juicercook", "1 recipe<", "2 recipes<"), ("juicerpodcast", "1 episode<", "2 episodes<"),
+    for (theme, one, more) in [("juicercook", "1 recipe<", "2 recipes<"), ("juicerwiki", "1 note<", "2 notes<"),
+                               ("juicerpodcast", "1 episode<", "2 episodes<"),
                                ("juicerblog", "1 post tagged", "2 posts tagged")]
         val f = themed(theme)
 
@@ -136,13 +138,46 @@ counts()
         write_page(f, "a.md", "A", "tags: [x]\n")
         built(f)
         has(on_one_line(f.out("tags/x/index.html")), one)
-        has(on_one_line(f.out("tags/index.html")), if theme == "juicerblog" then "1 tag across" else "1 tag<")
+        if theme != "juicerwiki" then
+            has(on_one_line(f.out("tags/index.html")), if theme == "juicerblog" then "1 tag across" else "1 tag<")
+
         write_page(f, "b.md", "B", "tags: [x, y]\n")
         built(f)
         has(on_one_line(f.out("tags/x/index.html")), more)
-        has(on_one_line(f.out("tags/index.html")), if theme == "juicerblog" then "2 tags across" else "2 tags<")
+
+        // The wiki's list of tags says nothing of how many there are.
+        if theme != "juicerwiki" then
+            has(on_one_line(f.out("tags/index.html")), if theme == "juicerblog" then "2 tags across" else "2 tags<")
     end for
 end counts
+
+@test("juicerstudy says how many pieces a section has to those who hear the page")
+piece_counts()
+    val f = themed("juicerstudy")
+
+    defer f.remove()
+
+    write_page(f, "one/_index.md", "One")
+    write_page(f, "one/a.md", "A")
+    write_page(f, "two/_index.md", "Two")
+    write_page(f, "two/a.md", "A")
+    write_page(f, "two/b.md", "B")
+    write_page(f, "two/in/_index.md", "In")
+    write_page(f, "two/in/c.md", "C")
+    built(f)
+
+    val out = f.out("one/a/index.html")
+
+    has(out, "nav-heading-count\" aria-label=\"1 piece\"")
+    has(out, "nav-heading-count\" aria-label=\"2 pieces\"")
+    has(out, "nav-subheading-count\" aria-label=\"1 piece\"")
+end piece_counts
+
+@test("the logos of juicerlanding are turned light on a dark page")
+dark_logos()
+    val css = read_text(repository("themes/juicerlanding/static/juicerlanding.css")).expect("the theme's style sheet")
+
+    has(css, "[data-theme=\"dark\"] .juicerlanding-trust-list li:hover img {\n  filter: grayscale(100%) invert(1);")
 
 @test("a juicergallery counts its photos")
 photo_counts()

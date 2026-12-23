@@ -137,6 +137,16 @@ Chaque `<hN>` reçoit un `id` dérivé de son contenu en texte brut. La table de
 
 devient `<h2 id="hello-world">Hello, world!</h2>` — regardez le fragment dans votre barre d'adresse si vous cliquez sur un titre de cette page.
 
+L'`id` change quand les mots changent, et les liens venus d'ailleurs ne le trouvent plus.
+Un titre qui se termine par un `id` entre accolades garde celui-là, quels que soient ses mots :
+
+```markdown
+## Joindre un hôte {#joindre}
+```
+
+devient `<h2 id="joindre">Joindre un hôte</h2>`. GitHub ne lit pas cette forme et affiche
+les accolades. Un `id` ne contient pas d'espace, et les accolades ne contiennent que lui.
+
 ## Listes de définitions
 
 ```markdown

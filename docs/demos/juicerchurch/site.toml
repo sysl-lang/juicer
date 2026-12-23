@@ -65,10 +65,6 @@ bio    = "Tom has served Grace since 2014. Husband to Linda, dad to three. Preac
 avatar = "/img/pastor-tom.svg"
 email  = "tom@gracecommunity.example"
 
-[[authors.links]]
-label = "Email"
-url   = "mailto:tom@gracecommunity.example"
-
 [[authors]]
 id     = "pastor-mark"
 name   = "Mark Inouye"
