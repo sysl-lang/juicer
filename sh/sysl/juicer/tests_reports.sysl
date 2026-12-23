@@ -101,6 +101,9 @@ warnings_from_here()
     f.write("layouts/_default/folder.html", "F")
     f.write("layouts/_default/file.html", "A")
     f.write("static/index.html", "S")
+    f.write("static/s.css", "S")
+    f.write("content/b.md", "---\ntitle: B\nnoindex: 1\nenclosure: 2\naudio: /b.mp3\naudioLength: long\n" +
+                            "aliases: [/s.css, /B/]\n---\n")
     f.write("grammars/broken.tmLanguage.json", "{\n")
     f.write("grammars/x.tmLanguage.json",
             "{\"scopeName\":\"source.x\",\"patterns\":[{\"match\":\"(\",\"name\":\"string\"}]}")
@@ -124,6 +127,9 @@ warnings_from_here()
                   "content/_index.md:3: 'cascade'", "content/_index.md:6: the link to '/gone/'",
                   "content/a.md:3: 'date'", "content/a.md:4: 'headingShift'", "content/a.md:5: 'slugStyle'",
                   "content/a.md:6: 'weight'", "content/_index.md: this and 'static/index.html'",
+                  "content/b.md:3: 'noindex'", "content/b.md:4: 'enclosure'", "content/b.md:6: 'audioLength'",
+                  "content/b.md:7: the site has 'static/s.css' at the alias '/s.css'",
+                  "content/b.md:7: the alias '/B/' is left out: it differs only in case from the address of the page 'content/b.md'",
                   "grammars/broken.tmLanguage.json:", "grammars/x.tmLanguage.json: "]
         assert(starts_one(all.view(), start), s"a warning should start '$start':\n$said")
 

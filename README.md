@@ -4,7 +4,7 @@ A static site generator written in [sysl](https://sysl.sh): Markdown content, TO
 themes in, a finished site out.
 
 **Status: early. It builds the pages of a site, and not yet everything around them.** Still missing are
-files kept beside a page, languages, tags, feeds and the sitemap, Sass and image sizes, and `serve`. A template that
+files kept beside a page, languages, tags, Sass and image sizes, and `serve`. A template that
 calls a function that is not there yet stops the build with a message naming it. This is the port of the Scala
 [juicer](https://github.com/edadma/juicer), which is the one to use until this one replaces it.
 
@@ -62,6 +62,13 @@ title = "Mon site"
 
 A link is to the page in the language it is written in, and to the default language's where there is no
 such page. `i18n`, `relLangURL` and `absLangURL` go by the page's language unless they are given another.
+
+Beside the pages a build writes `sitemap.xml`, `robots.txt`, `search.json`, an Atom feed of the site in `feed.xml`
+and one for each section that has pages, and `404.html` where there is a layout `404`. `feeds = false` and
+`robots = false` in `site.toml` leave those out, `disallow` lists paths for `robots.txt`, and `noindex = true`
+asks crawlers to leave the whole site alone. In a page's front matter, `noindex: true` keeps it out of the
+sitemap, and `aliases: [/old-address/]` makes redirects to it. A file of the site's own at one of these
+places, such as `static/robots.txt`, is used instead.
 
 A mistake in the site is reported as `juicer: <file>:<line>: <message>`, and the site that was built
 before it is left as it was. Files that a page or a static file no longer accounts for are removed. What

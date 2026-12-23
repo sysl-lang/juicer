@@ -36,7 +36,8 @@ enum Made
     /** What is in this file. */
     Copy(path: string)
 
-/** Make every file of `site`: the static files, the pages, and the templates that are neither. A page
+/** Make every file of `site`: the static files, the pages, the templates that are neither, and the files
+ * generated from the whole, which have `now` where their format asks for a time and there is no other. A page
  * dated after `now` is left out unless `future` asks for it. Warnings are added to `warnings`, those
  * that reading the site gave not being repeated.
  */
@@ -84,7 +85,12 @@ render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Re
 
     for a in bundles.files do out.add(a.file, Copy(a.asset.path), a.asset.path)?
 
-    check_links(links, out.addresses(placed, bundles.files), warnings)
+    val generated = add_generated(host, out, graph, pages, finished, sites, now)?
+    val known = out.addresses(placed, bundles.files)
+
+    for url in generated do _ = known.add(bare(url))
+
+    check_links(links, known, warnings)
     Ok(out.files.into_view())
 end render_site
 
@@ -213,6 +219,9 @@ private[juicer] struct Described
      */
     full: squiggly.Value
 
+    /** The numbers of the pages that are this one in other languages, in the order of `languages`. */
+    translations: Buf[usize]
+
     private put(self, key: string, v: squiggly.Value)
         self.record.put(key, v)
         self.full.put(key, v)
@@ -266,7 +275,7 @@ private describe_pages(config: Config, markup: Markup, placed: Buf[&Placed],
         val words = if p.text.is_deferred() then html_text(p.text.without_calls(escape_html(text))?) else text
 
         set_words(record, p.text.without_calls(summary.html)?.trim(), words)
-        out.push(Described(p, place, contents(p.doc), summary, record, squiggly.new_obj()))
+        out.push(Described(p, place, contents(p.doc), summary, record, squiggly.new_obj(), buf()))
     end for
 
     Ok(out)
@@ -564,7 +573,7 @@ end lay_out
 // ## The files
 
 /** The files made so far, each place taken once. */
-private struct Outputs
+private[juicer] struct Outputs
     config: Config
     files: Buf[Output]
 

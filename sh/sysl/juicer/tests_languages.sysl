@@ -495,3 +495,80 @@ broken_by_language()
     page(f, "fr/install.md", "I", "", "[a](only.md) [b](/only/)\n[c](none.md)\n[d](/none/)")
     assert_eq(warned(f), "content/fr/install.md:6: the link to 'none.md' leads to '/fr/none.md', where the site has nothing\n" +
                          "content/fr/install.md:7: the link to '/none/' leads to '/none/', where the site has nothing")
+
+// ## Generated files
+
+@test("the sitemap has each page's translations beside it, but none that is noindex")
+sitemap_languages()
+    val f = site_of("x", "x", IN_ROOT)
+
+    defer f.remove()
+
+    page(f, "en/only.md", "Only")
+    page(f, "en/half.md", "Half")
+    page(f, "fr/half.md", "Half", "noindex: true\n")
+    built(f)
+
+    val map = f.out("sitemap.xml")
+
+    assert(map.contains("xmlns:xhtml=\"http://www.w3.org/1999/xhtml\""), map)
+    assert(map.contains("  <url><loc>http://x/install/</loc>\n" +
+                        "    <xhtml:link rel=\"alternate\" hreflang=\"en\" href=\"http://x/install/\"/>\n" +
+                        "    <xhtml:link rel=\"alternate\" hreflang=\"fr\" href=\"http://x/fr/install/\"/>\n  </url>\n"), map)
+    assert(map.contains("  <url><loc>http://x/only/</loc></url>\n"), map)
+    assert(map.contains("  <url><loc>http://x/half/</loc></url>\n"), map)
+end sitemap_languages
+
+@test("the sitemap of a site with one language has no translations in it")
+sitemap_one_language()
+    val f = site_of("x", "x", "")
+
+    defer f.remove()
+
+    built(f)
+    assert(!f.out("sitemap.xml").contains("xhtml"), f.out("sitemap.xml"))
+
+@test("each language has feeds of its own pages, at its own addresses and under its own title")
+feeds_by_language()
+    val own = "[languageSettings.fr]\ntitle = \"Le S\"\n"
+    val f = site_of("x", "x", IN_ROOT + own)
+
+    defer f.remove()
+
+    page(f, "en/guide/_index.md", "Guide")
+    page(f, "en/guide/intro.md", "Intro")
+    page(f, "fr/guide/_index.md", "Le guide")
+    page(f, "fr/guide/intro.md", "Entrée")
+    built(f)
+    assert(f.out("guide/feed.xml").contains("<title>S · Guide</title>"), f.out("guide/feed.xml"))
+    assert(f.out("fr/guide/feed.xml").contains("<title>Le S · Le guide</title>"), f.out("fr/guide/feed.xml"))
+    assert(!f.has("en"), "the default language is at the top")
+
+    val top = f.out("feed.xml")
+    val french = f.out("fr/feed.xml")
+
+    assert(top.contains("<title>Intro</title>") && !top.contains("Entrée"), top)
+    assert(french.contains("<title>Le S</title>") && french.contains("Entrée") && french.contains("Installer") &&
+           !french.contains("Intro<"), french)
+
+    // Where no language is at the top, the feed there is of them all.
+    f.write("zz.toml", BOTH + own)
+    built(f)
+    assert(f.out("feed.xml").contains("Entrée") && f.out("feed.xml").contains("Intro<"), f.out("feed.xml"))
+    assert(f.has("en/feed.xml") && f.has("en/guide/feed.xml"), "the default language's own")
+end feeds_by_language
+
+@test("the search index says what language a page is in, and a redirect is laid out in it")
+search_and_redirects_by_language()
+    val f = site_of("x", "x", IN_ROOT)
+
+    defer f.remove()
+
+    f.write("layouts/_default/alias.html", "{{ .site.root.title }} {{ relLangURL '/a/' }}")
+    page(f, "fr/install.md", "I", "aliases: [/vieux/]\n")
+    page(f, "none.md", "None")
+    built(f)
+    assert(f.out("search.json").contains("\"lang\":\"fr\""), f.out("search.json"))
+    assert_eq(sysl.text.split(f.out("search.json"), "\"lang\"").len - 1, 4)
+    assert_eq(f.out("vieux/index.html"), "Accueil /fr/a/")
+end search_and_redirects_by_language

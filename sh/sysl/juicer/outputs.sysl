@@ -1,0 +1,707 @@
+module sh.sysl.juicer
+
+import sh.sysl.json.{array_builder, object_builder}
+import sh.sysl.markdown.{encode_href, escape_html}
+import sh.sysl.squiggly
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, Set, map, set}
+import sysl.encoding.{Percent, percent_decode_string}
+import sysl.path.{join, normalize, parent}
+import sysl.text.{Search, StrBuilder, parse_int, split, str_builder}
+import sysl.time.{Instant, Offset, timestamp_text}
+import sysl.unicode.{Form, fold, normalize as normal_form}
+
+// The files made from the site as a whole and not from one of its own: `sitemap.xml`, `robots.txt`, the
+// Atom feeds, `search.json`, `404.html`, and a page at each of the `aliases` that leads on to the page
+// that has them.
+//
+// A file of the site's or of a theme's at one of these places is used instead of it. The text of each
+// format is made by a function that is given what goes in it, and `add_generated` decides which there are.
+
+/** Add the generated files to `out`, which has every other file. `pages` and `finished` are in step. It
+ * answers the addresses of the generated files, which `htmlDir` can make different from their places.
+ */
+private[juicer] add_generated(host: Host, out: Outputs, graph: Graph, pages: Buf[&Described], finished: Buf[Finished],
+                              sites: Sites, now: Instant) -> Result[Buf[string], BuildError]
+    val config = host.site.config
+    val settings = config.settings
+    val at = address(config.base_url)
+    val g = Additions(config, out, taken_places(out, pages), buf())
+
+    if !at.origin.contains("://") then
+        val why = "'baseURL' must be a whole address, such as https://example.com, for the sitemap and the feeds"
+
+        out.warnings.push(warning(settings.wrong("baseURL", why)))
+
+    g.offer("sitemap.xml", "/sitemap.xml", sitemap(sitemap_urls(at, pages, out.warnings)))?
+
+    if settings.truth("robots", true)? then
+        g.offer("robots.txt", "/robots.txt", robots(whole_url(at, "/sitemap.xml"), disallowed(settings)?))?
+
+    if settings.truth("feeds", true)? then add_feeds(g, at, graph, pages, finished, now)?
+
+    g.offer("search.json", "/search.json", search_index(pages, finished))?
+
+    if g.is_free("404.html") then
+        host.layout([], "404")? match
+            Some(t) -> g.offer("404.html", "/404.html", host.render(t, not_found_data(at, sites.whole))?)?
+            None -> ()
+
+    add_redirects(host, g, at, pages, sites)?
+    Ok(g.addresses)
+end add_generated
+
+// ## Places
+
+/** What has a place already. */
+private enum Holder
+    /** A file or a template of the site's or a theme's: its path. */
+    Own(origin: string)
+
+    /** A page: its path. */
+    OfPage(origin: string)
+
+    /** A generated file: its place. */
+    Generated(rel: string)
+
+    /** A redirect: the page it leads to, by number, and that page's path. */
+    Redirect(number: usize, origin: string)
+
+private struct Holding
+    /** The place as it is written, which another may differ from in case alone. */
+    place: string
+    by: Holder
+
+/** The places that are taken. A file is under its path in the destination, `old/index.html`, and under its
+ * address, `/old`, so the two cannot be confused. They are compared without regard to case, since a
+ * disk may make no difference between two that differ in nothing else.
+ */
+private struct Places
+    private held: Map[string, Holding]
+
+    // The directories that files are in.
+    private dirs: Set[string]
+
+    find(self, place: string) -> Option[Holding] = self.held.get(fold(place))
+
+    is_dir(self, rel: string) -> bool = self.dirs.has(fold(rel))
+
+    /** Take a file's path and its address. */
+    take(self, rel: string, at: string, by: Holder)
+        self.held.put(fold(rel), Holding(rel, by))
+        self.held.put(fold(bare(at)), Holding(bare(at), by))
+
+        for d in directories(rel) do _ = self.dirs.add(fold(d))
+end Places
+
+/** The directories a file is in, from the innermost out, without the destination itself. */
+private directories(rel: string) -> Buf[string]
+    val out: Buf[string] = buf()
+    var at = parent(rel)
+
+    loop
+        at match
+            Some(d) if d != "" && d != "." && d != "/" ->
+                out.push(d)
+                at = parent(d)
+            _ -> return out
+end directories
+
+private taken_places(out: Outputs, pages: Buf[&Described]) -> Places
+    val places = Places(map(), set())
+
+    for i in 0..<out.files.len()
+        val (origin, is_page) = out.origins[i]
+        val rel = out.files[i].rel
+
+        places.take(rel, "/" + rel, if is_page then OfPage(origin) else Own(origin))
+
+    // A page's file is not its address where `htmlDir` is set.
+    for p in pages do places.take(p.place.file, p.place.url, OfPage(p.parsed.page.path))
+
+    places
+end taken_places
+
+/** The generated files as they are added. */
+private struct Additions
+    config: Config
+    out: Outputs
+    places: Places
+    addresses: Buf[string]
+
+    is_free(self, rel: string) -> bool = self.places.find(rel).is_none()
+
+    /** Add a file, unless the site or a theme has one of its own there. */
+    offer(self, rel: string, at: string, text: string) -> Result[unit, BuildError] =
+        if self.is_free(rel) then self.add(rel, at, text, rel, Generated(rel)) else Ok(())
+
+    /** Add a file at a place that is free. */
+    add(self, rel: string, at: string, text: string, origin: string, by: Holder) -> Result[unit, BuildError]
+        self.places.take(rel, at, by)
+        self.addresses.push(at)
+        self.out.add(rel, Text(text), origin)
+end Additions
+
+/** An address in the site as a whole URL, with what a URL cannot hold percent-encoded. */
+private[juicer] whole_url(at: Address, url: string) -> string =
+    if names_its_place(url) then encode_href(url) else at.origin + encode_href(at.path_to(url))
+
+// ## XML
+
+/** Text for an XML element or an attribute in either kind of quotes. A tab and the ends of lines are kept as
+ * they are by being written as references. The other control characters cannot be in XML in any form,
+ * and are left out.
+ */
+private[juicer] xml(s: string) -> string
+    val bytes = s.bytes
+    var out = str_builder()
+    var from: usize = 0
+    var i: usize = 0
+
+    while i < bytes.len
+        val b = bytes[i]
+        val noncharacter = b == 0xef && i + 2 < bytes.len && bytes[i + 1] == 0xbf && bytes[i + 2] >= 0xbe
+        val size: usize = if noncharacter then 3 else 1
+
+        if noncharacter || b < 32 || b == u8('&') || b == u8('<') || b == u8('>') || b == u8('"') || b == u8('\'') then
+            out.push(s[from..<i])
+            out.push(reference_for(b))
+            from = i + size
+
+        i += size
+    end while
+
+    out.push(s[from..])
+    out.finish()
+end xml
+
+private reference_for(b: u8) -> string
+    if b == u8('&') then "&amp;"
+    elif b == u8('<') then "&lt;"
+    elif b == u8('>') then "&gt;"
+    elif b == u8('"') then "&quot;"
+    elif b == u8('\'') then "&apos;"
+    elif b == 9 then "&#9;"
+    elif b == 10 then "&#10;"
+    elif b == 13 then "&#13;"
+    else ""
+end reference_for
+
+private const XML_HEAD = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+
+// ## The sitemap
+
+/** A whole URL, and those of the same page in each language it is in, `(language, URL)`, its own included. */
+private[juicer] struct SitemapUrl
+    url: string
+    versions: Buf[(string, string)]
+
+/** The addresses of the pages that are to be found by search engines, which is all but those whose
+ * front matter says `noindex: true`.
+ */
+private sitemap_urls(at: Address, pages: Buf[&Described], warnings: Buf[string]) -> Buf[SitemapUrl]
+    val hidden: Buf[bool] = buf()
+    val out: Buf[SitemapUrl] = buf()
+
+    for p in pages do hidden.push(is_hidden(*p, warnings))
+
+    for i in 0..<pages.len()
+        if hidden[i] then continue
+
+        val in_languages: Buf[(string, string)] = buf()
+
+        for (l, url) in versions(*pages[i], pages, t -> !is_hidden(t, buf())) do in_languages.push((l, whole_url(at, url)))
+
+        out.push(SitemapUrl(whole_url(at, pages[i].place.url), in_languages))
+
+    out
+end sitemap_urls
+
+/** Whether a page is kept from search engines. For a `noindex` that is neither true nor false it is, as a
+ * theme's test of it has it, with a warning.
+ */
+private is_hidden(p: Described, warnings: Buf[string]) -> bool =
+    p.parsed.front.get("noindex").unwrap_or(squiggly.Null) match
+        squiggly.Null -> false
+        squiggly.Bool(b) -> b
+        v ->
+            val why = s"'noindex' must be true or false, and this is ${v.kind()}; the page is left out of the sitemap"
+
+            warnings.push(warning(p.parsed.page.places.wrong("noindex", why)))
+            true
+
+/** `sitemap.xml` for these. */
+private[juicer] sitemap(urls: Buf[SitemapUrl]) -> string
+    var out = str_builder()
+    var translated = false
+
+    for u in urls do if !u.versions.is_empty() then translated = true
+
+    out.push(XML_HEAD)
+    out.push("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"")
+
+    if translated then out.push(" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\"")
+
+    out.push(">\n")
+
+    for url in urls do push_url(&out, url)
+
+    out.push("</urlset>\n")
+    out.finish()
+end sitemap
+
+private push_url(out: *StrBuilder, u: SitemapUrl)
+    out.push(s"  <url><loc>${xml(u.url)}</loc>")
+
+    for (language, url) in u.versions
+        // A language tag has no underscore, though a directory may.
+        val tag = language.replace_all("_", "-")
+
+        out.push(s"\n    <xhtml:link rel=\"alternate\" hreflang=\"${xml(tag)}\" href=\"${xml(url)}\"/>")
+
+    out.push(if u.versions.is_empty() then "</url>\n" else "\n  </url>\n")
+end push_url
+
+// ## robots.txt
+
+/** What crawlers are asked to leave alone: all of it if the site is `noindex`, else the paths in
+ * `disallow`, as they are written.
+ */
+private disallowed(settings: Settings) -> Result[[]string, BuildError]
+    val paths = settings.names("disallow")?
+
+    for p in paths do
+        for b in p.bytes do
+            if b < 32 then return Err(settings.wrong("disallow", "a path in 'disallow' must be on one line"))
+
+    Ok(if settings.truth("noindex")? then ["/"] else paths)
+end disallowed
+
+/** `robots.txt`: what is disallowed, where nothing is said in as many words, and the sitemap's whole URL. */
+private[juicer] robots(sitemap_url: string, disallow: []const string) -> string
+    var out = str_builder()
+
+    out.push("User-agent: *\n")
+
+    if disallow.len == 0 then out.push("Disallow:\n")
+
+    for p in disallow do out.push(s"Disallow: $p\n")
+
+    out.push(s"\nSitemap: $sitemap_url\n")
+    out.finish()
+end robots
+
+// ## Feeds
+
+/** A feed: some pages under a title, newest first. */
+private[juicer] struct Feed
+    title: string
+
+    /** Its own address in the site: `/blog/feed.xml`. */
+    url: string
+    entries: Buf[FeedEntry]
+
+/** A page as a feed has it. */
+private[juicer] struct FeedEntry
+    title: string
+    url: string
+
+    /** When it is from, as its front matter says; none where that does not. */
+    date: Option[Instant]
+    updated: string
+    summary: string
+    html: string
+    enclosure: Option[Enclosure]
+
+/** A file that comes with an entry, such as an episode's sound: its address or URL, what kind of file it is
+ * and its length in bytes, as far as they are known.
+ */
+private[juicer] struct Enclosure
+    url: string
+    kind: string
+    length: string
+
+/** The feed of the whole site, and one for each section that has pages, which the top of the site leaves to
+ * the first. An index page is in none of them.
+ *
+ * The feed at a language's home is of every page in it, under the title the site has in that language.
+ * Where the default language is at the top, the feed there is its own, with the pages in no language;
+ * otherwise it is of the pages in every language.
+ */
+private add_feeds(g: Additions, at: Address, graph: Graph, pages: Buf[&Described], finished: Buf[Finished],
+                  now: Instant) -> Result[unit, BuildError]
+    val config = g.config
+    val entries: Buf[FeedEntry] = buf()
+
+    for i in 0..<pages.len() do entries.push(feed_entry(*pages[i], finished[i], g.out.warnings))
+
+    val all: Buf[FeedEntry] = buf()
+
+    val top = if config.default_language_in_root then config.default_language else ""
+
+    for p in graph.order
+        val page = p.parsed.page
+
+        if !page.is_index && (top == "" || page.language == "" || page.language == top) then all.push(entries[p.number])
+
+    val title = text_in(config, top, "title", config.title)?
+
+    g.offer("feed.xml", "/feed.xml", atom(at, text_in(config, top, "author", config.author)?, Feed(title, "/feed.xml", all), now))?
+
+    for s in graph.sections
+        val inside = within_language(config, s.parts)
+        val language = if inside.len < s.parts.len then s.parts[0] else ""
+        val url = section_address(config, s.parts) + "feed.xml"
+
+        if url == "/feed.xml" then continue
+
+        val own: Buf[FeedEntry] = buf()
+
+        if inside.len > 0 then
+            for p in s.pages do own.push(entries[p.number])
+        else
+            for p in graph.order
+                if p.parsed.page.language == language && !p.parsed.page.is_index then own.push(entries[p.number])
+
+        if own.is_empty() then continue
+
+        val site = text_in(config, language, "title", config.title)?
+        val name = s.index.and_then(p -> title_of(p.parsed.front)).unwrap_or(s.parts[s.parts.len - 1])
+
+        g.offer(normalize(join(config.html_dir, url[1..])), url,
+                atom(at, text_in(config, language, "author", config.author)?,
+                     Feed(if inside.len == 0 then site else s"$site · $name", url, own), now))?
+    end for
+
+    Ok(())
+end add_feeds
+
+private feed_entry(p: Described, f: Finished, warnings: Buf[string]) -> FeedEntry
+    val from = p.parsed
+
+    FeedEntry(
+        title = title_of(from.front).unwrap_or(from.page.name),
+        url = p.place.url,
+        date = if from.date.given then Some(from.date.at) else None,
+        updated = timestamp_text(from.date.at, from.date.offset),
+        summary = f.summary.text,
+        html = f.html,
+        enclosure = enclosure_of(*from, warnings))
+end feed_entry
+
+/** What `enclosure`, or else `audio`, names in a page's front matter, with `enclosureType` and
+ * `enclosureLength`, or else `audioType` and `audioLength`.
+ */
+private enclosure_of(p: ParsedPage, warnings: Buf[string]) -> Option[Enclosure]
+    val url = front_text(*p.page, p.front, ["enclosure", "audio"], warnings)
+
+    if url == "" then return None
+
+    val kind = front_text(*p.page, p.front, ["enclosureType", "audioType"], warnings)
+
+    for key in ["enclosureLength", "audioLength"]
+        val value = p.front.get(key).unwrap_or(squiggly.Null)
+
+        if value == squiggly.Null then continue
+
+        val written = squiggly.text_of(value).trim()
+
+        if is_number(written) then return Some(Enclosure(url, kind, written))
+
+        warnings.push(warning(p.page.places.wrong(key, s"'$key' must be a number of bytes; it is ignored")))
+
+    Some(Enclosure(url, kind, ""))
+end enclosure_of
+
+private is_number(s: string) -> bool
+    for b in s.bytes do if b < u8('0') || b > u8('9') then return false
+
+    s != ""
+
+/** The first of these settings that says something, or nothing. */
+private front_text(page: Page, front: squiggly.Value, keys: []const string, warnings: Buf[string]) -> string
+    for key in keys
+        front.get(key).unwrap_or(squiggly.Null) match
+            squiggly.Null -> ()
+            squiggly.Str(s) -> if s.trim() != "" then return s.trim()
+            v ->
+                val why = s"'$key' must be a string, and this is ${v.kind()}; it is ignored"
+
+                warnings.push(warning(page.places.wrong(key, why)))
+
+    ""
+end front_text
+
+/** A feed as Atom 1.0. Its entries are put in order: the newest first, and after them those without a date, as they come.
+ *
+ * Atom wants a time for each entry and for the feed. The feed's is its newest entry's. An entry that has no
+ * date, and a feed without one that has, are given `now`, the time of the build.
+ */
+private[juicer] atom(at: Address, author: string, feed: Feed, now: Instant) -> string
+    val entries = feed.entries.copy()
+    val built = timestamp_text(now, Offset(0))
+    val url = xml(whole_url(at, feed.url))
+    var out = str_builder()
+
+    entries.sort_stable_by((a, b) -> (a.date, b.date) match
+        (Some(x), Some(y)) -> x > y
+        (Some(_), None) -> true
+        _ -> false)
+
+    val newest = if entries.is_empty() || entries[0].date.is_none() then built else entries[0].updated
+
+    out.push(XML_HEAD)
+    out.push("<feed xmlns=\"http://www.w3.org/2005/Atom\">\n")
+    out.push(s"  <title>${xml(feed.title)}</title>\n")
+    out.push(s"  <link href=\"$url\" rel=\"self\"/>\n")
+    out.push(s"  <link href=\"${xml(whole_url(at, "/"))}\"/>\n")
+    out.push(s"  <id>$url</id>\n")
+    out.push(s"  <updated>$newest</updated>\n")
+
+    // A feed has to name an author.
+    out.push(s"  <author><name>${xml(if author == "" then feed.title else author)}</name></author>\n")
+
+    for e in entries do push_entry(&out, at, e, if e.date.is_some() then e.updated else built)
+
+    out.push("</feed>\n")
+    out.finish()
+end atom
+
+private push_entry(out: *StrBuilder, at: Address, e: FeedEntry, updated: string)
+    val url = xml(whole_url(at, e.url))
+
+    out.push("  <entry>\n")
+    out.push(s"    <title>${xml(e.title)}</title>\n")
+    out.push(s"    <link href=\"$url\"/>\n")
+
+    e.enclosure match
+        Some(f) ->
+            out.push(s"    <link rel=\"enclosure\" href=\"${xml(whole_url(at, f.url))}\"")
+
+            if f.kind != "" then out.push(s" type=\"${xml(f.kind)}\"")
+            if f.length != "" then out.push(s" length=\"${f.length}\"")
+
+            out.push("/>\n")
+        None -> ()
+
+    out.push(s"    <id>$url</id>\n")
+    out.push(s"    <updated>$updated</updated>\n")
+
+    if e.summary != "" then out.push(s"    <summary>${xml(e.summary)}</summary>\n")
+
+    // The links in it are from the top of the site or within the page, and a reader has neither.
+    if e.html != "" then out.push(s"    <content type=\"html\" xml:base=\"$url\">${xml(e.html)}</content>\n")
+
+    out.push("  </entry>\n")
+end push_entry
+
+// ## The search index
+
+/** `search.json`: of every page the `title`, the `url` as a link from any page of the site, and as plain
+ * text the `summary` and the `content`, and its `lang` if it has a language. The themes' scripts read it.
+ */
+private search_index(pages: Buf[&Described], finished: Buf[Finished]) -> string
+    var out = array_builder()
+
+    for i in 0..<pages.len()
+        val p = pages[i]
+        var entry = object_builder()
+
+        entry.put_str("title", title_of(p.parsed.front).unwrap_or(""))
+        entry.put_str("url", squiggly.text_of(p.record.get("url").expect("a page's address")))
+        entry.put_str("summary", finished[i].summary.text)
+        entry.put_str("content", finished[i].text)
+
+        if p.parsed.page.language != "" then entry.put_str("lang", p.parsed.page.language)
+
+        out.push(entry.finish())
+
+    out.finish().to_string()
+end search_index
+
+// ## The page for what is not there
+
+/** What the layout `404` is rendered with. `.page` has what the parts that a theme puts in every page ask
+ * for. It has no `permalink`, as it is shown at whatever address was wrong, and it is `noindex`.
+ */
+private not_found_data(at: Address, site: squiggly.Value) -> squiggly.Value
+    val page = squiggly.new_obj()
+    val data = squiggly.new_obj()
+    val url = squiggly.Str(at.path_to("/404.html"))
+
+    page.put("title", squiggly.Str("Page not found"))
+    page.put("url", url)
+    page.put("relPermalink", url)
+    page.put("permalink", squiggly.Str(""))
+    page.put("summary", squiggly.Str(""))
+    page.put("author", squiggly.Null)
+    page.put("authors", squiggly.new_list())
+    page.put("ancestors", squiggly.new_list())
+    page.put("noindex", squiggly.Bool(true))
+    data.put("site", site)
+    data.put("page", page)
+    data
+end not_found_data
+
+// ## Redirects
+
+/** Add a page at each address in the `aliases` of a page, which leads on to that page. It is laid out by the
+ * layout `alias` where there is one.
+ *
+ * A redirect takes no place that is another's. At that of a page, or of another page's redirect, it is
+ * an error, as a reader could reach only one. Where the site has a file of its own that file is used, and
+ * where one differs from a page in case alone it is left out, both with a warning.
+ */
+private add_redirects(host: Host, g: Additions, at: Address, pages: Buf[&Described],
+                      sites: Sites) -> Result[unit, BuildError]
+    val layout = host.layout([], "alias")?
+
+    for i in 0..<pages.len()
+        val p = pages[i]
+        val aliases = aliases_of(*p.parsed)?
+
+        for n in 0..<aliases.len
+            // As a page that lists nothing would have it.
+            if aliases[n].trim() == "" then continue
+
+            val wrong = (why: string) -> p.parsed.page.places.wrong_item("aliases", n, why)
+            val to = redirect_place(g.config, aliases[n]) match
+                Ok(r) -> r
+                Err(why) -> return Err(wrong(s"the alias '${aliases[n]}' $why"))
+
+            if !may_redirect(g, to, aliases[n], i, wrong)? then continue
+
+            val target = encode_href(at.path_to(p.place.url))
+            val whole = whole_url(at, p.place.url)
+            val text = layout match
+                Some(t) ->
+                    val data = squiggly.new_obj()
+
+                    put_whereabouts(data, g.config, p.parsed.page.path)
+                    data.put("site", sites.seen_by(*p.parsed.page))
+                    data.put("page", p.full)
+                    data.put("target", squiggly.Str(target))
+                    data.put("absTarget", squiggly.Str(whole))
+                    host.render(t, data)?
+                None -> redirect(target, whole)
+
+            g.add(to.file, to.url, text, p.parsed.page.path, Redirect(i, p.parsed.page.path))?
+        end for
+    end for
+
+    Ok(())
+end add_redirects
+
+/** The `aliases` of a page: a list, which may be written as one string. */
+private aliases_of(p: ParsedPage) -> Result[[]string, BuildError]
+    val must = "'aliases' must be an address, such as /old/, or a list of them"
+
+    p.front.get("aliases").unwrap_or(squiggly.Null) match
+        squiggly.Null -> Ok([])
+        squiggly.Str(s) -> Ok([s])
+        squiggly.List(items) ->
+            val out: Buf[string] = buf()
+
+            for i in 0..<items.len()
+                items[i] match
+                    squiggly.Str(s) -> out.push(s)
+                    v -> return Err(p.page.places.wrong_item("aliases", i, s"$must, and this is ${v.kind()}"))
+
+            Ok(out.into_view())
+        v -> Err(p.page.places.wrong("aliases", s"$must, and this is ${v.kind()}"))
+end aliases_of
+
+/** Where a redirect goes: its address, and its file in the destination. */
+private struct RedirectPlace
+    url: string
+    file: string
+
+/** The place of an alias, or what is wrong with it. An address from the top of the site is a directory's, as
+ * a page's is, unless it is written as that of an HTML file: `/old.html`.
+ */
+private redirect_place(config: Config, alias: string) -> Result[RedirectPlace, string]
+    val written = alias.trim()
+
+    if names_its_place(written) then return Err("must be an address in this site, such as /old/")
+    if written.contains("?") || written.contains("#") then return Err("cannot have a '?' or a '#': no file is found by them")
+
+    val parts: Buf[string] = buf()
+
+    // A server decodes an address before it looks for the file.
+    for part in split(normal_form(Form.Nfc, percent_decode_string(written.bytes, Percent.Component).unwrap_or(written)), "/")
+        if part == "." || part == ".." then return Err(s"cannot hold '$part'")
+
+        for b in part.bytes do if b < 32 || b == 127 then return Err("cannot hold a control character")
+
+        if part != "" then parts.push(part)
+
+    val dir = parts.join("/")
+
+    if dir == "" then return Ok(RedirectPlace("/", "index.html"))
+
+    val is_file = !written.ends_with("/") && (dir.ends_with(".html") || dir.ends_with(".htm"))
+
+    Ok(RedirectPlace(if is_file then "/" + dir else s"/$dir/",
+                     normalize(join(config.html_dir, if is_file then dir else join(dir, "index.html")))))
+end redirect_place
+
+/** Whether a redirect of page number `number` can go to its place. It is false where it is left out: it is there
+ * already, or it has given way to a file of the site's or to a page of nearly the same name.
+ */
+private may_redirect(g: Additions, to: RedirectPlace, alias: string, number: usize,
+                     wrong: &Fn(string) -> BuildError) -> Result[bool, BuildError]
+    val here = g.places.find(bare(to.url)).or_else(() -> g.places.find(to.file))
+    val holding = here match
+        Some(h) -> h
+        None ->
+            for d in directories(to.file)
+                if g.places.find(d).is_some() then
+                    return Err(wrong(s"the alias '$alias' would need a directory where '$d' is a file"))
+
+            if g.places.is_dir(to.file) then
+                return Err(wrong(s"the alias '$alias' would be a file where '${to.file}' is a directory"))
+
+            return Ok(true)
+
+    val same = holding.place == bare(to.url) || holding.place == to.file
+
+    // An error's files are named from the site, and a warning's from the current directory.
+    val from = (path: string) -> if same then path_from(g.config.source, path) else path_here(path)
+
+    val rival = holding.by match
+        Redirect(n, _) if n == number -> return Ok(false)
+        Own(path) ->
+            g.out.warnings.push(warning(wrong(s"the site has '${path_here(path)}' at the alias '$alias'; that is used")))
+            return Ok(false)
+        OfPage(path) -> s"the page '${from(path)}'"
+        Generated(rel) -> s"the '$rel' that juicer makes"
+        Redirect(_, path) -> s"an alias of '${from(path)}'"
+
+    if same then return Err(wrong(s"the alias '$alias' is also the address of $rival"))
+
+    g.out.warnings.push(warning(wrong(s"the alias '$alias' is left out: it differs only in case from the address of $rival, " +
+                                      "and some disks make no difference between them")))
+    Ok(false)
+end may_redirect
+
+/** The page at an alias, without a layout. `target` is the address it leads to as a link, and `whole` the same
+ * as a whole URL.
+ */
+private redirect(target: string, whole: string) -> string
+    val to = escape_html(target)
+
+    s"""
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <meta http-equiv="refresh" content="0; url=${to}">
+          <link rel="canonical" href="${escape_html(whole)}">
+          <title>Redirecting…</title>
+        </head>
+        <body>
+          <p>This page has moved. Redirecting to <a href="${to}">${to}</a>.</p>
+        </body>
+        </html>
+        """
+end redirect

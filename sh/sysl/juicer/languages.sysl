@@ -84,6 +84,14 @@ private[juicer] setting_in(config: Config, language: string, key: string) -> (st
         Some(n) -> (BY_LANGUAGE, Some(n))
         None -> (key, config.settings.node(key))
 
+/** A string setting as a language has it, or else `site`, the whole site's. */
+private[juicer] text_in(config: Config, language: string, key: string, site: string) -> Result[string, BuildError] =
+    settings_of(config, language).and_then(n -> n.get(key)) match
+        None -> Ok(site)
+        Some(n) -> n.value match
+            toml.Str(s) -> Ok(s)
+            _ -> Err(config.settings.wrong_at(BY_LANGUAGE, n, s"'$key' must be a string"))
+
 /** Warn of each language that no page is written in. */
 private[juicer] check_written(config: Config, pages: Buf[&Page], warnings: Buf[string])
     for l in config.languages
@@ -180,6 +188,22 @@ private[juicer] put_whereabouts(data: squiggly.Value, config: Config, file: stri
 
 // ## Pages
 
+/** The addresses of a page in each language it is in, `(language, address)`, its own first. There are none
+ * for a page without translations. `is_shown` says of a translation whether it is to be among them.
+ */
+private[juicer] versions(p: Described, pages: Buf[&Described], is_shown: &Fn(Described) -> bool) -> Buf[(string, string)]
+    val out: Buf[(string, string)] = buf()
+
+    out.push((p.parsed.page.language, p.place.url))
+
+    for n in p.translations
+        val t = pages[n]
+
+        if is_shown(*t) then out.push((t.parsed.page.language, t.place.url))
+
+    if out.len() > 1 then out else buf()
+end versions
+
 /** The pages of `order` by language, in that order. */
 private[juicer] by_language(order: Buf[&Placed]) -> Buf[Buf[&Placed]]
     val places: Map[string, usize] = map()
@@ -237,7 +261,9 @@ private[juicer] connect_languages(config: Config, graph: Graph, pages: Buf[&Desc
             val other = if own || page.language == "" then None else places.get(place_within(l, *page))
 
             other match
-                Some(n) -> translations.push(pages[n].record)
+                Some(n) ->
+                    translations.push(pages[n].record)
+                    p.translations.push(n)
                 None -> ()
 
             val url = if own then Some(url_in(*p)) else other.map(n -> url_in(*pages[n])).or_else(() -> homes.get(l))
