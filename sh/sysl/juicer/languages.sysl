@@ -359,16 +359,16 @@ private[juicer] sites_by_language(config: Config, graph: Graph, pages: Buf[&Desc
         val mine: Buf[&Described] = buf()
         val listed = squiggly.new_list()
 
-        for p in pages do if p.parsed.page.language == l then mine.push(p)
+        for placed in graph.order do if placed.parsed.page.language == l then mine.push(pages[placed.number])
 
-        for placed in graph.order do if placed.parsed.page.language == l then listed.push(pages[placed.number].full)
+        for p in mine do listed.push(p.full)
 
         // Over any setting of the same name, as for the whole site.
         for key in ["pagesByPath", "now", "data", "i18n"] do site.put(key, whole.get(key).unwrap_or(squiggly.Null))
 
         site.put("pages", listed)
         site.put("root", home_of(graph, l, pages))
-        site.put("toc", navigation(config, l, graph.in_sections_order(mine, pages), pages)?)
+        site.put("toc", navigation(config, l, mine, pages)?)
 
         if config.settings.truth("feeds", true)? then
             site.put("feedURL", squiggly.Str(in_language(config, if has_feed(mine) then l else "", "/feed.xml")))

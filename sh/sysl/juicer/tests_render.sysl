@@ -528,6 +528,24 @@ default_nav()
     assert_eq(f.out("index.html"), "</about/ About>[guide]</guide/a/ A></guide/b/ B>")
 end default_nav
 
+@test("without a nav the navigation is in reading order: sections by weight, and a section's pages before those of the sections in it")
+default_nav_order()
+    val f = site_with(NAV)
+
+    defer f.remove()
+
+    page(f, "a/_index.md", "A", more = "weight: 2\n")
+    page(f, "a/x.md", "X")
+    page(f, "a/deep/_index.md", "Deep")
+    page(f, "a/deep/d.md", "D")
+    page(f, "a/first.md", "First", more = "weight: 1\n")
+    page(f, "b/_index.md", "B", more = "weight: 1\n")
+    page(f, "b/y.md", "Y")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"),
+              "[b]</b/ B></b/y/ Y>[a]</a/ A></a/first/ First></a/x/ X>[deep]</a/deep/ Deep></a/deep/d/ D>")
+end default_nav_order
+
 @test("a nav that names no page, or is not a list of names, is an error in the file that has it")
 wrong_nav()
     assert_eq(home("x", "", "", "nav = [\"gone.md\"]\n"),

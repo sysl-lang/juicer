@@ -396,29 +396,6 @@ private[juicer] struct Graph
 
         out
     end ancestors
-
-    /** `listed`, which has every page of each section it has any of, with those of a section that is by date or
-     * by title in the section's order, in the places that they have between them. `pages` is all of the site's.
-     */
-    in_sections_order(self, listed: Buf[&Described], pages: Buf[&Described]) -> Buf[&Described]
-        val out: Buf[&Described] = buf()
-        val seen: Map[string, usize] = map()
-
-        for p in listed
-            val key = section_key(p.parsed.page.section)
-            val s = self.by_key.get(key).expect("a page's section")
-
-            if p.parsed.page.is_index || s.by == ByWeight then
-                out.push(p)
-                continue
-
-            val n = seen.get(key).unwrap_or(0)
-
-            seen.put(key, n + 1)
-            out.push(pages[s.pages[n].number])
-
-        out
-    end in_sections_order
 end Graph
 
 private[juicer] section_graph(config: Config, pages: Buf[&Placed], warnings: Buf[string]) -> Result[Graph, BuildError]

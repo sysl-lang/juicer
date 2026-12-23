@@ -588,7 +588,7 @@ In all three, pages with a `weight` come before the others, the lowest first.
 
 `sortBy` orders pages and not sections. The sections in a section, `.section.subsections`, are always by the `weight` of their `_index.md`, then by the name of their folder, and those without a weight come last.
 
-`.site.toc` follows `nav` where there is one, whatever `sortBy` says. Without a `nav`, the pages of a section that is by date or by title are in that order there too.
+`.site.toc` follows `nav` where there is one, whatever `sortBy` says. Without a `nav` it is in reading order, as `.site.pages` is: sections and pages by `weight`, or as `sortBy` has them.
 
 ### Where `.page.prev` and `.page.next` lead
 

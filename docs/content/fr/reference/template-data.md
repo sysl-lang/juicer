@@ -587,7 +587,7 @@ Dans les trois cas, les pages qui ont un `weight` viennent avant les autres, le 
 
 `sortBy` ordonne les pages et non les sections. Les sections d'une section, `.section.subsections`, sont toujours par `weight` de leur `_index.md`, puis par nom de dossier, et celles qui n'ont pas de poids viennent en dernier.
 
-`.site.toc` suit `nav` s'il y en a un, quoi que dise `sortBy`. Sans `nav`, les pages d'une section ordonnée par date ou par titre y sont aussi dans cet ordre.
+`.site.toc` suit `nav` s'il y en a un, quoi que dise `sortBy`. Sans `nav`, il est dans l'ordre de lecture, comme `.site.pages` : sections et pages par `weight`, ou selon `sortBy`.
 
 ### Où mènent `.page.prev` et `.page.next`
 

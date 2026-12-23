@@ -46,10 +46,7 @@ one_order()
         five(f, "")
         built(f)
 
-        // Without a `nav`, the navigation of a section by weight is in the order of the files.
-        val toc = if by == "weight" then "old;Mid;Undated;New;Pin;" else order
-
-        assert_eq(f.out("index.html"), s"$by:$order|$order|$order|$order|$toc")
+        assert_eq(f.out("index.html"), s"$by:$order|$order|$order|$order|$order")
     end for
 end one_order
 
