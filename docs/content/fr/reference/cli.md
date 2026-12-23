@@ -54,7 +54,7 @@ juicer build -s docs -d _site -b https://example.github.io/repo/
 
 ## `serve`
 
-Construit le site, le sert, et le reconstruit à chaque changement.
+Construit le site, le sert sur `localhost`, et le reconstruit à chaque changement.
 
 ```bash
 juicer serve -s docs
@@ -76,9 +76,9 @@ juicer serve -s docs --host 0.0.0.0 -p 4000
 `serve` surveille le site et ses thèmes, reconstruit quand un fichier change, et
 place un petit script avant `</body>` dans chaque page HTML qu'il envoie. Le script
 interroge `/__juicer/wait`, à quoi le serveur répond quand il y a une nouvelle
-construction ou, après un moment, qu'il n'y en a pas. La page se recharge alors ; si
-une construction échoue, les pages ouvertes montrent l'erreur et le dernier site
-valide reste en place.
+construction ou, après un moment, pour dire qu'il n'y en a pas. À une nouvelle
+construction, la page se recharge ; si une construction échoue, les pages ouvertes
+montrent l'erreur et le dernier site valide reste en place.
 
 Le sondage long — pas le SSE — a été choisi parce que le SSE fuit une connexion
 lors du déchargement de page selon les navigateurs, et le regroupement par limite
@@ -87,7 +87,8 @@ rechargement à chaud a silencieusement cessé de fonctionner ». Un `fetch` neu
 cycle n'a ni l'un ni l'autre problème.
 
 Une construction attend que rien n'ait changé depuis 100 ms, et une seconde au plus :
-enregistrer cinq fichiers à la fois donne une seule construction. Les enregistrements
+enregistrer cinq fichiers à la fois donne une seule construction et un seul
+rechargement. Les enregistrements
 vers le répertoire de sortie (`-d`) sont ignorés pour éviter les boucles de
 construction-qui-se-déclenche-elle-même.
 

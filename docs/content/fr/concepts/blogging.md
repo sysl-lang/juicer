@@ -4,10 +4,10 @@ summary: Mots-clés, catégories, pagination, dates, temps de lecture — l'ense
 weight: 40
 ---
 
-Les fonctionnalités de site de documentation de juicer (sections, `_index.md`, partials, thèmes) conviennent telles quelles à un blogue, mais un vrai blogue veut habituellement quatre choses de plus : un moyen d'étiqueter les articles, des pages d'archive qui regroupent les articles par mot-clé, des pages de liste paginées pour que la page d'accueil ne traîne pas, et des dates de publication analysées pour que les pages de liste puissent trier par récence. Cette page couvre tout cela, plus les estimations de temps de lecture et le thème `juicerblog` fourni qui exerce chaque fonctionnalité.
+Les fonctionnalités de site de documentation de juicer (sections, `_index.md`, partials, thèmes) conviennent telles quelles à un blogue, mais un vrai blogue veut habituellement quatre choses de plus : un moyen d'étiqueter les articles, des pages d'archive qui regroupent les articles par mot-clé, des pages de liste paginées pour que la page d'accueil ne traîne pas, et des dates de publication analysées pour que les pages de liste puissent trier par récence. Cette page couvre tout cela, plus les estimations de temps de lecture et le thème `juicerblog` fourni.
 
 [= note =]
-Chaque fonctionnalité de cette page est **optionnelle**. Un site de documentation qui ne définit pas de frontmatter `tags`, ne configure pas `paginate` et ne fournit pas de frontmatter `date` n'en reçoit aucune page.
+Chaque fonctionnalité de cette page est **optionnelle**. Un site de documentation qui ne définit pas de frontmatter `tags`, ne fournit pas de frontmatter `date` et ne montre aucun paginateur dans ses layouts n'en reçoit aucune page.
 [= /note =]
 
 ## Mots-clés et catégories
@@ -53,7 +53,7 @@ Cet article serait atteignable à `/categories/behind-the-scenes/` ainsi qu'à `
 
 ### Gabarits
 
-Les archives de mots-clés et de catégories ont besoin de leurs propres layouts. Le thème `juicerblog` livre une paire par défaut ; si vous montez votre propre thème, déposez ces deux layouts sous `layouts/_default/` :
+Les archives de mots-clés et de catégories ont besoin de leurs propres layouts. Le thème `juicerblog` livre une paire pour les mots-clés ; si vous montez votre propre thème, déposez ces deux layouts sous `layouts/_default/` :
 
 | Fichier layout    | Ce qu'il rend |
 |-------------------|---------------|
@@ -106,7 +106,7 @@ Cela indique à juicer :
 [= steps =]
 ## Découper les pages de section
 
-Pour chaque page d'index de section (chaque `_index.md`), prendre les pages enfants de la section et les diviser en tranches de 10.
+Pour chaque page d'index de section (chaque `_index.md`), prendre les pages qui sont directement dans la section (pas celles de ses sous-sections) et les diviser en tranches de 10.
 
 ## Rendre la tranche 1 vers `index.html`
 
@@ -117,17 +117,19 @@ La première tranche atterrit à l'URL naturelle de la section — `/posts/index
 La deuxième tranche atterrit à `/posts/page/2/index.html`, la troisième à `/posts/page/3/`, et ainsi de suite. Compatible avec l'hébergement statique : chaque URL est un vrai répertoire avec un vrai fichier.
 [= /steps =]
 
-Si une section a moins de pages que `paginate`, seule la première tranche est émise et `total` vaut `1` — votre gabarit n'a pas besoin de traiter ce cas spécialement.
+Si une section n'a pas plus de pages que `paginate`, seule la première tranche est émise et `total` vaut `1` — votre gabarit n'a pas besoin de traiter ce cas spécialement.
+
+Sans `paginate`, la taille est de 10 ; `paginate = 0` met toutes les pages dans une seule tranche. Un layout qui ne montre rien de `.section.paginator` donnerait sans cesse la même page : il n'obtient donc que la première.
 
 ### `sortBy`
 
 | Valeur    | Ordre                                                        |
 |-----------|--------------------------------------------------------------|
-| `"date"`  | `.page.date` décroissant (plus récent d'abord) ; le défaut du blogue |
-| `"title"` | `.page.title` croissant (alphabétique)                       |
-| `"weight"`| frontmatter `weight` croissant — comme le défaut de juicer   |
+| `"date"`  | `.page.date` décroissant (plus récent d'abord), les pages sans date en dernier |
+| `"title"` | `.page.title` croissant (alphabétique, sans égard aux majuscules) |
+| `"weight"`| frontmatter `weight` croissant, puis par nom de fichier ; le défaut |
 
-Une page avec un frontmatter `weight` supplante quel que soit le tri utilisé par la section, vous pouvez donc épingler un article « Bienvenue » au-dessus des listings triés par date.
+Les pages avec un frontmatter `weight` viennent d'abord, par poids, quel que soit le tri utilisé par la section ; vous pouvez donc épingler un article « Bienvenue » au-dessus des listings triés par date.
 
 ### Surcharges par section
 
@@ -145,7 +147,7 @@ A handful of short, alphabetised notes.
 
 ### Gabarits
 
-Les données que voient les layouts — tant les layouts `_index` que les archives de mots-clés :
+Les données que voit le layout d'une section. Les archives de mots-clés ne sont pas paginées : elles ont toutes leurs pages dans `.term.pages`.
 
 ```squiggly
 {{ .section.paginator.current }}     // 1-based index of THIS slice
@@ -210,7 +212,7 @@ Deux champs de plus calculés automatiquement pour chaque page :
 
 | Champ                | Type | Quoi |
 |----------------------|------|------|
-| `.page.wordCount`    | int  | Nombre de mots du corps HTML rendu (après les shortcodes, avant le retrait) |
+| `.page.wordCount`    | int  | Nombre de mots du corps rendu, shortcodes compris et balises HTML exclues |
 | `.page.readingTime`  | int  | Minutes — `ceil(wordCount / 200)`, avec un plancher de 1 pour les pages non vides |
 
 Le chiffre de 200 mots par minute est la moyenne popularisée par Medium. Si vous voulez une autre cadence, rendez `wordCount` directement et divisez-le vous-même dans le gabarit :
@@ -243,24 +245,25 @@ posts = ":year/:month/:slug/"
 notes = ":slug/"
 ```
 
-Chaque clé est le **nom de section** (le premier segment de chemin après le retrait
-de `htmlDir`). Chaque valeur est un gabarit d'URL avec des jetons de substitution.
-Un article sous `content/posts/2024-03-12-hello.md` avec `date: 2024-03-12` dans
-son frontmatter se rend en :
+Chaque clé est le **nom de section** : le premier dossier sous `content/`, ou sous
+le dossier de la langue dans un site qui en a plusieurs. Chaque valeur est un gabarit
+d'URL avec des jetons de substitution, pour chaque page de ce dossier et des dossiers
+qu'il contient. Un article à `content/posts/hello.md` avec `date: 2024-03-12` dans son
+frontmatter se rend en :
 
 | URL par défaut                | Avec `posts = ":year/:month/:slug/"` |
 |-------------------------------|--------------------------------------|
-| `/posts/2024-03-12-hello/`    | `/2024/03/2024-03-12-hello/`         |
+| `/posts/hello/`               | `/2024/03/hello/`                    |
 
-(Astuce : quand vous utilisez des permaliens préfixés par date, retirez le préfixe
-de date du nom de fichier et laissez `stripPrefix` faire son travail — gardez l'URL propre.)
+(Astuce : ne mettez pas la date dans le nom de fichier. `stripPrefix` ne retire que le
+premier nombre : `2024-03-12-hello.md` a donc le slug `03-12-hello`.)
 
 ### Les jetons disponibles
 
 | Jeton       | Se résout en |
 |-------------|--------------|
-| `:slug`     | Le nom de fichier nettoyé (préfixes numériques retirés, suites non alphanumériques réduites) |
-| `:title`    | `slugify(.page.title)` — le `title` du frontmatter mis en minuscules et replié en ASCII |
+| `:slug`     | Le nom de fichier nettoyé (nombre de tête retiré, suites non alphanumériques réduites) |
+| `:title`    | `slugify(.page.title)` — le `title` du frontmatter mis en minuscules et replié en ASCII ; le slug s'il n'y a pas de titre |
 | `:year`     | Année à 4 chiffres depuis `.page.date` |
 | `:month`    | Mois à 2 chiffres depuis `.page.date` |
 | `:day`      | Jour à 2 chiffres depuis `.page.date` |
@@ -305,8 +308,8 @@ Si un gabarit de permalien utilise `:year` / `:month` / `:day` pour un article q
 n'a pas de frontmatter `date:`, juicer retombe sur la date de modification (mtime)
 du fichier markdown source. Cela signifie qu'un article fraîchement écrit obtient
 la date courante même quand vous avez oublié de définir le frontmatter — pratique
-pour les brouillons, mais bon à savoir quand vous faites `git mv` sur des fichiers
-et trouvez l'URL déplacée. C'est le seul usage de cette date : les gabarits ne voient
+pour les brouillons, mais bon à savoir quand un clone tout neuf donne une nouvelle
+date à chaque fichier et que l'URL change. C'est le seul usage de cette date : les gabarits ne voient
 toujours aucune date pour la page.
 [= /tip =]
 
@@ -347,7 +350,8 @@ Seules les pages avec un frontmatter `date:` **explicite** entrent dans les
 archives — sinon un site de documentation qui active la
 fonctionnalité trouverait soudain chaque page de référence dans l'archive de
 l'année courante. La règle est « si vous avez défini une date, vous y êtes ; sinon,
-vous n'y êtes pas ».
+vous n'y êtes pas ». Les pages d'index de section et les pages avec
+`static: true` en sont exclues, même datées.
 [= /note =]
 
 ### Données d'archive d'année
@@ -355,14 +359,14 @@ vous n'y êtes pas ».
 Le layout `date-year.html` voit :
 
 ```squiggly
-{{ .year }}                // 2024 (BigDecimal)
+{{ .year }}                // 2024
 {{ .pages }}               // every dated post in 2024, newest first
 {{ .pages[0].title }}      // most recent post's title
 {{ .months }}              // per-month roll-up, ascending by month number
-{{ .months[0].month }}     // 1 (BigDecimal)
+{{ .months[0].month }}     // 1
 {{ .months[0].monthName }} // "January"
 {{ .months[0].url }}       // "/2024/01/"
-{{ .months[0].count }}     // 4 (BigDecimal)
+{{ .months[0].count }}     // 4
 {{ .months[0].pages }}     // pages in that month, newest first
 ```
 
@@ -386,7 +390,7 @@ Le layout `date-month.html` voit :
 
 ```squiggly
 {{ .year }}        // 2024
-{{ .month }}       // 3 (BigDecimal)
+{{ .month }}       // 3
 {{ .monthName }}   // "March"
 {{ .pages }}       // posts in March 2024, newest first
 ```
@@ -503,8 +507,8 @@ récents — et le sens croissant correspond à cela.
 
 ## Nom de fichier, comme départage stable
 
-Deux articles non ordonnés du même jour retombent sur l'ordre du nom de fichier,
-pour que le résultat soit déterministe quel que soit l'ordre de parcours du système
+Les articles non ordonnés du même instant retombent sur l'ordre de leurs chemins de
+fichier, et ceux qui n'ont pas de date viennent après les autres, pour que le résultat soit déterministe quel que soit l'ordre de parcours du système
 de fichiers.
 [= /steps =]
 
@@ -592,14 +596,16 @@ l'avatar, le nom et les liens externes :
 Une valeur `author:` du frontmatter qui ne correspond à aucun id du registre
 retombe sur un enregistrement embryonnaire `{id: "<typo>"}`. Les gabarits qui
 lisent `.page.author.name` obtiennent une chaîne vide plutôt qu'un échec dur — la
-construction ne casse pas sur une faute de frappe, mais l'archive d'auteur est
-vide. Auditez `.site.authors` si un nom disparaît de façon inattendue.
+construction ne casse pas sur une faute de frappe, mais il n'y a pas d'archive pour
+cet id. Si le site a un registre, la construction donne un avertissement avec l'id,
+le fichier et la ligne.
 [= /note =]
 
 ### Archives d'auteurs
 
-Deux pages d'archive par registre d'auteurs sont émises, chacune conditionnée par
-un layout optionnel :
+Deux sortes de pages d'archive sont émises pour le registre, chacune conditionnée par
+un layout optionnel. Elles résident sous `/authors/`, sauf si `authorsPath` dans
+`site.toml` en décide autrement :
 
 | Layout                              | Motif d'URL              | Ce qu'il liste |
 |-------------------------------------|--------------------------|----------------|
@@ -795,8 +801,8 @@ ogImage: /img/posts/short-title-card.png
 ```
 
 [= note =]
-Le thème `juicerblog` appelle `{{ ogTags .page }}` depuis son `partials/head.html`,
-donc chaque page obtient le bloc meta automatiquement sans que vous ayez à faire
+Le thème `juicerblog` appelle `{{ ogTags .page }}` depuis `partials/seo.html`, qu'il
+tient de `juicercommon`, donc chaque page obtient le bloc meta automatiquement sans que vous ayez à faire
 quoi que ce soit dans l'article lui-même. Les sites qui veulent contrôler le lieu de
 l'appel (ou le sauter pour certaines pages) peuvent supplanter le partial.
 [= /note =]
@@ -804,7 +810,7 @@ l'appel (ou le sauter pour certaines pages) peuvent supplanter le partial.
 ## Le thème `juicerblog`
 
 Juicer livre un thème de blogue par défaut sous `themes/juicerblog/` qui exerce
-chaque fonctionnalité de cette page — plus la coloration syntaxique côté serveur,
+chaque fonctionnalité de cette page sauf les archives de catégories — plus la coloration syntaxique côté serveur,
 les signatures d'auteur, les badges de progression de série, une mince ligne de
 progression de lecture, des boutons de copie de bloc de code, et une paire de
 layouts accueil / archive. La référence complète du thème réside dans sa propre
@@ -813,7 +819,7 @@ section : voir [juicerblog](/themes/juicerblog/) pour l'aperçu et
 boutons de configuration, conventions de frontmatter, mise en place de la coloration
 syntaxique et motifs de surcharge.
 
-Le moyen le plus rapide de voir chaque fonctionnalité de blogue fonctionner ensemble
+Le moyen le plus rapide de voir les fonctionnalités de blogue fonctionner ensemble
 est la démo fournie :
 
 ```bash
@@ -822,6 +828,6 @@ juicer serve -s docs/demos/juicerblog
 
 Cela lance un aperçu en direct de `docs/demos/juicerblog/` — 9 articles datés
 couvrant juil.–déc. 2024, trois auteurs avec une co-signature multi-auteurs, une
-série de 3 articles, dateArchives + permaliens + alias, coloration syntaxique, tout
+série de 3 articles, dateArchives + alias, coloration syntaxique, tout
 le tralala. Touchez n'importe quel fichier markdown dans la source et la page se
 recharge en moins d'une seconde.

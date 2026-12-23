@@ -24,9 +24,7 @@ The body of the page goes here.
 
 ## Engine-level keys
 
-These are read by juicer itself. Every bundled theme can rely on
-them being present (or normalized to a sensible default) on every
-page record in templates.
+These are read by juicer itself.
 
 ### Page identity
 
@@ -34,15 +32,17 @@ page record in templates.
 |----------|----------|------|
 | `title`  | `String` | Page title. Write one on every page: without it `.page.title` is absent. Feeds then use the file's name. |
 | `summary`| `String` | Explicit page summary. Auto-derived from a `<!--more-->` marker or the first paragraph (capped at 30 words) when absent. |
-| `layout` | `String` | Override the default layout. For a single page, `file` is the default; for `_index.md`, `folder`. Setting `layout: home` (etc.) renders the page through `_default/home.html` instead. |
+| `layout` | `String` | Override the default layout. For a single page, `file` is the default; for `_index.md`, `folder`. Setting `layout: home` (etc.) renders the page through `_default/home.html` instead. A layout that does not exist stops the build. |
+| `headingShift` | `Int` | How far the page's Markdown headings are moved down, in place of the site's `headingShift`: a whole number from -5 to 5. |
 
 ### Publishing & visibility
 
 | Key      | Type                          | What |
 |----------|-------------------------------|------|
-| `date`   | ISO-8601 string or YAML date  | Publication date. Three input shapes recognized: `2024-03-12T10:30:00Z` (with offset), `2024-03-12T10:30:00` (local, assumed UTC), `2024-03-12` (date only, midnight UTC). |
-| `draft`  | `Boolean`                     | When `true`, the page is excluded from the build unless `--drafts` is passed. Drafts are invisible to TOC, sitemap, search index, and section listings. |
-| `static` | `Boolean`                     | Mark a page as **non-post** even though it lives in a posts-style section. Excluded from `.site.posts`, `.site.pagesByYear`, and tag/author archive listings. Used for about/colophon/contact pages on a blog. |
+| `date`   | ISO-8601 string or YAML date  | Publication date. Three input shapes recognized: `2024-03-12T10:30:00Z` (with offset), `2024-03-12T10:30:00` (local, assumed UTC), `2024-03-12` (date only, midnight UTC). Anything else is a warning, and the page has no date. |
+| `draft`  | `Boolean`                     | When `true`, the page is excluded from the build unless `--drafts` is passed. Drafts are invisible to TOC, sitemap, search index, and section listings. It must be `true` or `false`, without quotes; anything else is an error. |
+| `noindex` | `Boolean`                    | When `true`, the page is left out of the sitemap, and the bundled themes ask search engines not to list it. It must be `true` or `false`, as `draft` must. |
+| `static` | `Boolean`                     | Mark a page as **non-post** even though it lives in a posts-style section. Excluded from `.site.posts`, `.site.pagesByYear`, and the `dateArchives` pages. The archives of its tags and authors still list it. Used for about/colophon/contact pages on a blog. |
 
 ```yaml
 ---
@@ -62,7 +62,7 @@ static: true
 [= note =]
 **The `date` rule:** only pages with **explicit** `date:`
 frontmatter are included in `.site.posts`, `.site.pagesByYear`,
-and `dateArchives` output, and only they have a date in templates.
+and `dateArchives` output (`_index.md` and `static: true` pages never are), and only they have a date in templates.
 Where pages are ordered by date, those without one come last, by
 their path. The time at which a file was last changed is used for
 nothing but `:year`, `:month` and `:day` in a permalink pattern.
@@ -100,7 +100,7 @@ non-alphanumerics → `-`. So `"Functional Programming"` becomes
 | Key       | Type           | What |
 |-----------|----------------|------|
 | `author`  | `String`       | Single author ID — references an `id` in `[[authors]]` in `site.toml`. Singular shorthand for `authors: [<id>]`. |
-| `authors` | `[String]`     | Multiple author IDs. When both `author:` and `authors:` are absent, `.page.author` is `null` and `.page.authors` is the empty list. |
+| `authors` | `[String]` or `String` | Multiple author IDs; it wins over `author:`. When both `author:` and `authors:` are absent, `.page.author` is `null` and `.page.authors` is the empty list. |
 
 ```yaml
 ---
@@ -110,15 +110,15 @@ authors: [ed, alice]
 ```
 
 Author IDs that don't match any `[[authors]].id` fall through to a
-stub `{id: "<typo>"}` record so templates don't fail; the per-author
-archive is empty in that case.
+stub `{id: "<typo>"}` record so templates don't fail. There is no archive
+for such an ID, and where the site has a registry the build warns of it.
 
 ### Series
 
 | Key            | Type     | What |
 |----------------|----------|------|
 | `series`       | `String` | Series name. Pages with the same `series:` value (case-sensitive) form an ordered group. |
-| `seriesOrder`  | `Int`    | Position within the series. Pages without `seriesOrder` sort by `date` ascending after the ordered pages. |
+| `seriesOrder`  | `Int`    | Position within the series. Pages without `seriesOrder` sort by `date` ascending after the ordered pages, and those without a date last. |
 
 ```yaml
 ---
@@ -143,8 +143,10 @@ aliases:
 ---
 ```
 
-Each alias must include both leading and trailing slashes:
-`/old-url/`, not `old-url` or `/old-url`.
+An alias is an address from the top of the site. `/old-url/`, `/old-url`
+and `old-url` are the same one, written to `old-url/index.html`; one that
+ends in `.html`, such as `/old.html`, is that file. An alias at the
+address of another page is an error.
 
 ### Events
 
@@ -154,7 +156,7 @@ events.
 
 | Key            | Type     | What |
 |----------------|----------|------|
-| `recurring`    | `String` | `"weekly"` for a weekly recurring event. The event expands onto every matching weekday in `.site.calendar`. |
+| `recurring`    | `String` or `Boolean` | `"weekly"`, or `true`, for a weekly recurring event. The event expands onto every matching weekday in `.site.calendar`. |
 | `recurringDay` | `String` | Day name (`"Monday"`, …, `"Sunday"`) for the recurrence. Defaults to the start date's day of week when absent. |
 
 ```yaml
@@ -189,7 +191,7 @@ computes from `.page.title`, `.page.summary`, `.page.image`, etc.
 
 | Key             | Type     | What |
 |-----------------|----------|------|
-| `description`   | `String` | Fallback for the OpenGraph description when `summary` isn't appropriate. |
+| `description`   | `String` | The OpenGraph and Twitter description when there is no `ogDescription`; used before `summary`. |
 | `image`         | `String` | Default page image — used by `og:image` and as a card thumbnail by themes that show one. |
 | `ogTitle`       | `String` | Override the page title in OpenGraph and Twitter card tags. |
 | `ogDescription` | `String` | Override the description in OpenGraph and Twitter card tags. |
@@ -208,13 +210,15 @@ ogImage: /img/posts/short-title-card.png
 ### Computed (not set by you)
 
 These fields appear on `.page.<key>` in templates but are not read
-from frontmatter — they're set by juicer during build:
+from frontmatter — they're set by juicer during build, over anything the
+page has under the same name:
 
 | Key                  | What |
 |----------------------|------|
-| `permalink`          | Canonical site-relative URL — `/posts/the-post/`. |
-| `relPermalink`       | Same as `permalink` (Hugo parity). |
-| `url`                | Same as `permalink`. |
+| `permalink`          | Canonical absolute URL — `https://example.com/posts/the-post/`. |
+| `relPermalink`       | Site-relative URL — `/posts/the-post/` (the name is Hugo's). |
+| `url`                | Same as `relPermalink`. |
+| `lang`               | The page's language, from its directory; empty in a site with one language. |
 | `dateISO`            | `2024-03-12T00:00:00Z` (only when `date:` is set). |
 | `dateLong`           | `March 12, 2024` (only when `date:` is set). |
 | `dateShort`          | `2024-03-12` (only when `date:` is set). |
@@ -223,7 +227,7 @@ from frontmatter — they're set by juicer during build:
 | `readingTime`        | `ceil(wordCount / 200)` minutes, floor 1 for non-empty pages. |
 | `isSection`          | `true` for `_index.md` pages. |
 | `parent`, `ancestors`| Section's `_index` record, then root → parent chain. |
-| `next`, `prev`       | Sibling navigation by section page order. |
+| `next`, `prev`       | The pages before and after in reading order: a section's index, its pages, then its subsections, and on into the next section. |
 | `pages`, `subsections`| (`_index.md` only) Children of the section. |
 | `series` (block)     | `{name, pages, prev, next, index, total}` — populated when the page declares a `series:`. |
 
@@ -245,7 +249,7 @@ cascade:
 ---
 ```
 
-Every page under `/posts/` now picks up `.page.author = "ed"`, `.page.tone = "editorial"`, `.page.license = "CC-BY"` automatically. A specific post can override any of them:
+Every page under `/posts/` has `ed` as its author, `.page.tone = "editorial"` and `.page.license = "CC-BY"`. A specific post can override any of them:
 
 ```yaml
 # content/posts/guest-piece.md
@@ -269,7 +273,7 @@ Any frontmatter key the engine or a theme reads. Useful candidates:
 
 - `author` / `authors` — section-wide attribution.
 - `layout` — force every page in a section through a specific template (e.g. `layout: project` across a portfolio section).
-- `tags` / `categories` — section-wide taxonomy; pages add their own and override the default list if needed.
+- `tags` / `categories` — section-wide taxonomy; a page's own list replaces the inherited one.
 - `noindex` — keep a whole section out of the sitemap and out of search engines. Like `draft`, it must be `true` or `false`, without quotes; anything else is an error.
 - Custom keys consumed by your theme — `tone`, `region`, `license`, …
 
@@ -283,10 +287,17 @@ the engine surface. Those are documented per theme:
 | Theme                | What it reads on top |
 |----------------------|----------------------|
 | [juicerblog](/themes/juicerblog/configuration/#per-page-frontmatter) | `static`, `layout: home`/`archive`, `series` |
-| [juicerstudy](/themes/juicerstudy/configuration/#per-page-frontmatter) | `toc`, `summary` (as lead), `minutes` |
-| [juicerlanding](/themes/juicerlanding/configuration/#per-page-frontmatter) | `layout: home`, `summary` (as subtitle), `lang` |
+| [juicerstudy](/themes/juicerstudy/configuration/#per-page-frontmatter) | `toc`, `summary` (as lead), `minutes`, `splash`, `heroTitle`, `heroHighlight`, `heroSuffix`, `heroImage`, `heroImageAlt`, `heroImageCaption` |
+| [juicerlanding](/themes/juicerlanding/configuration/#per-page-frontmatter) | `layout: home`, `summary` (as subtitle) |
 | [juicerportfolio](/themes/juicerportfolio/configuration/#per-project-frontmatter) | `layout: project`, `year`, `tagline`, `role`, `client`, `tools`, `category`, `hero`, `heroAlt`, `caption`, `gallery`, `link` |
-| [juicerdocs](/themes/juicerdocs/configuration/) | Engine-level keys only — no theme-specific frontmatter. |
+| [juicerdocs](/themes/juicerdocs/configuration/) | `editURL`, `splash`, `heroTitle`, `heroHighlight`, `heroSuffix` |
+| [juicerapi](/themes/juicerapi/configuration/#page-frontmatter) | `layout: api-index`/`api-module`, `module`, `version`, `package`, `coordinate`, `requires`, `since` |
+| [juicercafe](/themes/juicercafe/configuration/#per-page-frontmatter) | `layout: menu`/`menu-section`/`event`/`event-list`/`album`/`photo-album`/`working`, `items`, `eventTime`, `eventLocation` |
+| [juicerchurch](/themes/juicerchurch/configuration/#per-page-frontmatter) | `layout: sermon`/`sermon-archive`/`ministry`/`calendar`/`event`/`event-list`/`album`/`photo-album`, `scripture`, `audioURL`, `audioDuration`, `videoURL`, `videoDuration`, `eventTime`, `eventLocation`, `leader`, `meets`, `contact` |
+| [juicercook](/themes/juicercook/configuration/#per-recipe-frontmatter) | `servings`, `prepTime`, `cookTime`, `totalTime`, `imageAlt`, `category`, `cuisine`, `ingredients`, `instructions` |
+| [juicergallery](/themes/juicergallery/configuration/#per-page-frontmatter-gallery-sections) | `cover`, `coverAlt` |
+| [juicerpodcast](/themes/juicerpodcast/configuration/#per-episode-frontmatter) | `audio`, `audioType`, `audioLength`, `duration`, `guest`, `imageAlt`, `links`, `transcript` |
+| [juicerwiki](/themes/juicerwiki/configuration/#per-note-frontmatter) | Engine-level keys only |
 
 ## Any other key
 

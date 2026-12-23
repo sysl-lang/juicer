@@ -84,6 +84,42 @@ categories()
     assert(!f.has("tags/tutorial/index.html"))
 end categories
 
+@test("a page's tags and categories are lists, however they are written")
+tags_are_lists()
+    val shown = "{{ .page.title }}:{{ for t <- .page.tags }}<{{ slugify t }}>{{ end }}{{ .page.tags.length }}" +
+                "/{{ for c <- .page.categories }}<{{ c }}>{{ end }}{{ .page.categories.length }}"
+    val f = site_of("{{ for p <- .site.pages }}{{ for t <- p.tags }}{{ p.title }}={{ t }};{{ end }}{{ end }}")
+
+    defer f.remove()
+
+    layout(f, "file", shown)
+    page(f, "one.md", "One", "tags: meta\ncategories: tutorials\n")
+    page(f, "two.md", "Two", "tags: [a, b]\n")
+    page(f, "none.md", "None", "")
+    page(f, "number.md", "Number", "tags: [2024]\ncategories: 7\n")
+    page(f, "s/_index.md", "S", "tags: idx\ncascade:\n  tags: passed\n")
+    page(f, "s/under.md", "Under", "")
+    built(f)
+    assert_eq(f.out("one/index.html"), "One:<meta>1/<tutorials>1")
+    assert_eq(f.out("two/index.html"), "Two:<a><b>2/0")
+    assert_eq(f.out("none/index.html"), "None:0/0")
+    assert_eq(f.out("number/index.html"), "Number:<2024>1/<7>1")
+    assert_eq(f.out("s/under/index.html"), "Under:<passed>1/0")
+    has(f.out("index.html"), "One=meta;")
+    has(f.out("index.html"), "S=idx;")
+end tags_are_lists
+
+@test("a site's own taxonomy leaves what a page has under its name")
+own_taxonomy_as_written()
+    val f = site_of("x", "[taxonomies]\ncuisine = \"cuisines\"\nserial = \"series\"\n")
+
+    defer f.remove()
+
+    layout(f, "file", "{{ .page.cuisines }}/{{ .page.series.name }}")
+    page(f, "a.md", "Soup", "cuisines: Thai\nseries: Broths\n")
+    built(f)
+    assert_eq(f.out("a/index.html"), "Thai/Broths")
+
 @test("without a layout there are no pages of tags, and .site.tags is there all the same")
 tags_without_layouts()
     val f = site_of("{{ for t <- .site.tags }}T={{ t.name }};{{ end }}")

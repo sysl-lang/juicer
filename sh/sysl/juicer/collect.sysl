@@ -503,14 +503,25 @@ private is_plain_name(s: string) -> bool
  * the spelling that most pages use, or, of those used as much, the first in alphabetical order with
  * capitals before small letters. It is a warning where they differ in more than their capitals, as
  * `C++` and `C#` do.
+ *
+ * Every page's records have `tags` and `categories` as lists, however they are written, and empty where
+ * there are none.
  */
 private collect_terms(t: Taxonomy, pages: Buf[&Described], at: Local, warnings: Buf[string])
     val by_slug: Map[string, &Term] = map()
 
+    // An index is in no term's pages, and nothing it says of them is a warning.
+    val unheard: Buf[string] = buf()
+
     for p in pages
+        val texts = strings_under(*p, t.plural, if p.parsed.page.is_index then unheard else warnings)
+
+        // One of the site's own may have the name of something else in the record.
+        if t.setting.is_none() then p.put(t.plural, texts_value(texts))
+
         if p.parsed.page.is_index then continue
 
-        for text in strings_under(*p, t.plural, warnings)
+        for text in texts
             val slug = squiggly.slugify(text)
 
             if slug == "-" then
@@ -545,6 +556,13 @@ private collect_terms(t: Taxonomy, pages: Buf[&Described], at: Local, warnings: 
     t.terms.sort_stable_by((a, b) ->
         if a.pages.len() != b.pages.len() then a.pages.len() > b.pages.len() else a.name < b.name)
 end collect_terms
+
+private texts_value(texts: Buf[string]) -> squiggly.Value
+    val out = squiggly.new_list()
+
+    for text in texts do out.push(squiggly.Str(text))
+
+    out
 
 private add_spelling(term: Term, text: string, p: &Described)
     for s in term.spellings

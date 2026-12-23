@@ -4,10 +4,10 @@ summary: Tags, categories, pagination, dates, reading time — the cluster of fe
 weight: 40
 ---
 
-Juicer's docs-site features (sections, `_index.md`, partials, themes) work fine for a blog as-is, but a real blog usually wants four extra things: a way to tag posts, archive pages that group posts by tag, paginated list pages so the front page doesn't drag, and parsed publication dates so list pages can sort by recency. This page covers all of those, plus reading-time estimates and the bundled `juicerblog` theme that exercises every feature.
+Juicer's docs-site features (sections, `_index.md`, partials, themes) work fine for a blog as-is, but a real blog usually wants four extra things: a way to tag posts, archive pages that group posts by tag, paginated list pages so the front page doesn't drag, and parsed publication dates so list pages can sort by recency. This page covers all of those, plus reading-time estimates and the bundled `juicerblog` theme.
 
 [= note =]
-Every feature on this page is **opt-in**. A docs site that doesn't set `tags` frontmatter, doesn't configure `paginate`, and doesn't supply `date` frontmatter gets no pages from them.
+Every feature on this page is **opt-in**. A docs site that doesn't set `tags` frontmatter, doesn't supply `date` frontmatter, and shows no paginator in its layouts gets no pages from them.
 [= /note =]
 
 ## Tags and categories
@@ -53,7 +53,7 @@ That post would be reachable at `/categories/behind-the-scenes/` and at both `/t
 
 ### Templates
 
-Tag and category archives need their own layouts. The `juicerblog` theme ships a default pair; if you're rolling your own theme, drop these two layouts under `layouts/_default/`:
+Tag and category archives need their own layouts. The `juicerblog` theme ships a pair for tags; if you're rolling your own theme, drop these two layouts under `layouts/_default/`:
 
 | Layout file       | What it renders |
 |-------------------|-----------------|
@@ -106,7 +106,7 @@ That tells juicer:
 [= steps =]
 ## Slice section pages
 
-For each section index page (every `_index.md`), take the section's child pages and split them into chunks of 10.
+For each section index page (every `_index.md`), take the pages directly in the section (not those in its subsections) and split them into chunks of 10.
 
 ## Render slice 1 to `index.html`
 
@@ -117,17 +117,19 @@ The first chunk lands at the section's natural URL — `/posts/index.html`, `/in
 The second chunk lands at `/posts/page/2/index.html`, the third at `/posts/page/3/`, and so on. Static-host friendly: every URL is a real directory with a real file.
 [= /steps =]
 
-If a section has fewer pages than `paginate`, only the first slice is emitted and `total` reads `1` — your template doesn't need to special-case that.
+If a section has no more pages than `paginate`, only the first slice is emitted and `total` reads `1` — your template doesn't need to special-case that.
+
+Without a `paginate`, the size is 10; `paginate = 0` puts every page in one slice. A layout that shows nothing of `.section.paginator` would give the same page again and again, so it gets only the first.
 
 ### `sortBy`
 
 | Value     | Order                                                        |
 |-----------|--------------------------------------------------------------|
-| `"date"`  | `.page.date` descending (newest first); the blog default     |
-| `"title"` | `.page.title` ascending (alphabetical)                       |
-| `"weight"`| `weight` frontmatter ascending — same as juicer's default    |
+| `"date"`  | `.page.date` descending (newest first), pages without a date last |
+| `"title"` | `.page.title` ascending (alphabetical, without regard to capitals) |
+| `"weight"`| `weight` frontmatter ascending, then by file name; the default |
 
-A page with `weight` frontmatter overrides whichever sort the section uses, so you can pin a "Welcome" post above date-sorted listings.
+Pages with `weight` frontmatter come first, by weight, whichever sort the section uses, so you can pin a "Welcome" post above date-sorted listings.
 
 ### Per-section overrides
 
@@ -145,7 +147,7 @@ A handful of short, alphabetised notes.
 
 ### Templates
 
-The data layouts see — both `_index` layouts and tag archives:
+The data a section's layout sees. Tag archives are not paginated: they have every page in `.term.pages`.
 
 ```squiggly
 {{ .section.paginator.current }}     // 1-based index of THIS slice
@@ -210,7 +212,7 @@ Two more fields automatically computed for every page:
 
 | Field                | Type | What |
 |----------------------|------|------|
-| `.page.wordCount`    | int  | Word count of the rendered HTML body (after shortcodes, before stripping) |
+| `.page.wordCount`    | int  | Number of words in the rendered body, shortcodes included and HTML tags left out |
 | `.page.readingTime`  | int  | Minutes — `ceil(wordCount / 200)`, with a floor of 1 for non-empty pages |
 
 The 200-words-per-minute figure is the Medium-popularized average. If you want a different cadence, render `wordCount` directly and divide it yourself in the template:
@@ -243,24 +245,25 @@ posts = ":year/:month/:slug/"
 notes = ":slug/"
 ```
 
-Each key is the **section name** (the first path segment after `htmlDir`
-is stripped). Each value is a URL template with substitution tokens.
-A post under `content/posts/2024-03-12-hello.md` with
+Each key is the **section name**: the first folder under `content/`, or
+under the language's own folder in a site with several. Each value is a
+URL template with substitution tokens, for every page in that folder and
+the folders below it. A post at `content/posts/hello.md` with
 `date: 2024-03-12` in its frontmatter renders to:
 
 | Default URL                   | With `posts = ":year/:month/:slug/"` |
 |-------------------------------|--------------------------------------|
-| `/posts/2024-03-12-hello/`    | `/2024/03/2024-03-12-hello/`         |
+| `/posts/hello/`               | `/2024/03/hello/`                    |
 
-(Tip: when you're using date-prefixed permalinks, drop the date prefix
-from the filename and let `stripPrefix` do its job — keep the URL clean.)
+(Tip: leave the date out of the filename. `stripPrefix` takes off only the
+first number, so `2024-03-12-hello.md` has the slug `03-12-hello`.)
 
 ### The available tokens
 
 | Token       | Resolves to |
 |-------------|-------------|
-| `:slug`     | The cleaned filename (numeric prefixes stripped, non-alnum runs collapsed) |
-| `:title`    | `slugify(.page.title)` — frontmatter `title` lowercased and ASCII-folded |
+| `:slug`     | The cleaned filename (leading number stripped, non-alnum runs collapsed) |
+| `:title`    | `slugify(.page.title)` — frontmatter `title` lowercased and ASCII-folded; the slug if there is no title |
 | `:year`     | 4-digit year from `.page.date` |
 | `:month`    | 2-digit month from `.page.date` |
 | `:day`      | 2-digit day from `.page.date` |
@@ -306,8 +309,8 @@ If a permalink template uses `:year` / `:month` / `:day` for a post that
 has no `date:` frontmatter, juicer falls back to the source markdown
 file's filesystem mtime. That means a freshly written post gets the
 current date even when you forgot to set frontmatter — convenient for
-drafts, but worth being aware of when you `git mv` files and find the URL
-shifted. It is the one use of a file's time: templates still see no date for the page.
+drafts, but worth being aware of when a fresh clone gives every file a new
+time and the URL shifts. It is the one use of a file's time: templates still see no date for the page.
 [= /tip =]
 
 ### What happens on disk
@@ -347,7 +350,8 @@ Only pages with **explicit** `date:` frontmatter make it into the
 archives — otherwise a docs site that turns the feature
 on would suddenly find every reference page in the current year's
 archive. The rule is "if you set a date, you're in; if you didn't,
-you're not."
+you're not." Section index pages and pages with `static: true` are left
+out even with a date.
 [= /note =]
 
 ### Year-archive data
@@ -355,14 +359,14 @@ you're not."
 The `date-year.html` layout sees:
 
 ```squiggly
-{{ .year }}                // 2024 (BigDecimal)
+{{ .year }}                // 2024
 {{ .pages }}               // every dated post in 2024, newest first
 {{ .pages[0].title }}      // most recent post's title
 {{ .months }}              // per-month roll-up, ascending by month number
-{{ .months[0].month }}     // 1 (BigDecimal)
+{{ .months[0].month }}     // 1
 {{ .months[0].monthName }} // "January"
 {{ .months[0].url }}       // "/2024/01/"
-{{ .months[0].count }}     // 4 (BigDecimal)
+{{ .months[0].count }}     // 4
 {{ .months[0].pages }}     // pages in that month, newest first
 ```
 
@@ -386,7 +390,7 @@ The `date-month.html` layout sees:
 
 ```squiggly
 {{ .year }}        // 2024
-{{ .month }}       // 3 (BigDecimal)
+{{ .month }}       // 3
 {{ .monthName }}   // "March"
 {{ .pages }}       // posts in March 2024, newest first
 ```
@@ -504,8 +508,9 @@ ascending direction matches that.
 
 ## Filename, as a stable tiebreaker
 
-Two unordered same-day posts fall back to filename order, so the result
-is deterministic regardless of filesystem walk order.
+Unordered posts of the same moment fall back to the order of their file
+paths, and posts without a date come after those with one, so the result is
+deterministic regardless of filesystem walk order.
 [= /steps =]
 
 [= note =]
@@ -592,14 +597,16 @@ and external links directly:
 A frontmatter `author:` value that doesn't match any registry id falls
 back to a stub record `{id: "<typo>"}`. Templates that read
 `.page.author.name` get an empty string rather than a hard failure —
-the build doesn't break on a typo, but the author archive is empty.
-Audit `.site.authors` if a name disappears unexpectedly.
+the build doesn't break on a typo, but there is no archive for that id.
+Where the site has a registry, the build warns of the id, with the file
+and the line.
 [= /note =]
 
 ### Author archives
 
-Two archive pages per author registry are emitted, each gated by an
-optional layout:
+Two kinds of archive page are emitted for the registry, each gated by an
+optional layout. They live under `/authors/` unless `authorsPath` in
+`site.toml` says otherwise:
 
 | Layout                              | URL pattern              | What it lists |
 |-------------------------------------|--------------------------|---------------|
@@ -796,8 +803,8 @@ ogImage: /img/posts/short-title-card.png
 ```
 
 [= note =]
-The `juicerblog` theme calls `{{ ogTags .page }}` from its
-`partials/head.html`, so every page gets the meta block automatically
+The `juicerblog` theme calls `{{ ogTags .page }}` from
+`partials/seo.html`, which it has from `juicercommon`, so every page gets the meta block automatically
 without you doing anything in the post itself. Sites that want to
 control the call site (or skip it for some pages) can override the
 partial.
@@ -805,12 +812,12 @@ partial.
 
 ## The `juicerblog` theme
 
-Juicer ships a default blog theme under `themes/juicerblog/` that exercises every feature on this page — plus server-side syntax highlighting, author bylines, series progress badges, a reading-progress hairline, code-block copy buttons, and a homepage / archive layout pair. The full theme reference lives in its own section: see [juicerblog](/themes/juicerblog/) for the overview and [juicerblog · Configuration](/themes/juicerblog/configuration/) for the full config knobs, frontmatter conventions, syntax-highlighting setup, and override patterns.
+Juicer ships a default blog theme under `themes/juicerblog/` that exercises every feature on this page but category archives — plus server-side syntax highlighting, author bylines, series progress badges, a reading-progress hairline, code-block copy buttons, and a homepage / archive layout pair. The full theme reference lives in its own section: see [juicerblog](/themes/juicerblog/) for the overview and [juicerblog · Configuration](/themes/juicerblog/configuration/) for the full config knobs, frontmatter conventions, syntax-highlighting setup, and override patterns.
 
-The fastest way to see every blog feature working together is the bundled demo:
+The fastest way to see the blog features working together is the bundled demo:
 
 ```bash
 juicer serve -s docs/demos/juicerblog
 ```
 
-That spins up a live preview of `docs/demos/juicerblog/` — 9 dated posts spanning Jul–Dec 2024, three authors with a multi-author co-byline, a 3-post series, dateArchives + permalinks + aliases, syntax highlighting, the works. Touch any markdown file in the source and the page reloads in under a second.
+That spins up a live preview of `docs/demos/juicerblog/` — 9 dated posts spanning Jul–Dec 2024, three authors with a multi-author co-byline, a 3-post series, dateArchives + aliases, syntax highlighting, the works. Touch any markdown file in the source and the page reloads in under a second.

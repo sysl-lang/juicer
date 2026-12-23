@@ -95,7 +95,7 @@ Dans `.page` :
 - `.page.title`, `.page.summary` — depuis le frontmatter (le résumé est dérivé automatiquement s'il est absent)
 - `.page.url`, `.page.relPermalink`, `.page.permalink` — trois variantes d'URL
 - `.page.parent`, `.page.ancestors` — navigation de section (l'enregistrement `_index` du parent, puis la chaîne racine → parent)
-- `.page.next`, `.page.prev` — navigation entre voisins (par ordre des pages de la section)
+- `.page.next`, `.page.prev` — page suivante et page précédente dans l'ordre de lecture, d'une section à l'autre
 - `.page.isSection` — `true` pour les pages `_index.md`
 - `.page.pages`, `.page.subsections` — enfants — renseignés uniquement sur les pages `_index.md`
 - `.page.date`, `.page.dateISO`, `.page.dateLong`, `.page.dateShort` — définis seulement quand le `date:` du frontmatter est présent

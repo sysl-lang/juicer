@@ -80,7 +80,7 @@ Les URL nues comme https://juicer.build/ sont reconnues et transformées en lien
 
 ### Ponctuation intelligente
 
-Les guillemets droits deviennent courbes : "hello" devient « hello », et `--` / `---` deviennent des tirets demi-cadratin/cadratin — comme ceci.
+Les guillemets droits deviennent courbes : "hello" devient "hello", et `--` / `---` deviennent des tirets demi-cadratin/cadratin — comme ceci.
 
 ## Liens entre les pages
 

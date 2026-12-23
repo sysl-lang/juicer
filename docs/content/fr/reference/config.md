@@ -15,7 +15,7 @@ La configuration du site réside dans `site.toml` à la racine source. Juicer su
 | `norme` | Française (conforme à la Charte de la langue française) — comme `standard` mais avec des noms de répertoires français |
 
 [= tip =]
-La base `norme` est ici parce que la Charte de la langue française du Québec exige que les logiciels destinés au public se présentent principalement en français. Même code, noms de fichiers français. Si votre contenu est bilingue, utilisez cette base aux côtés de la fonctionnalité i18n.
+La base `norme` est ici parce que la Charte de la langue française du Québec exige que les logiciels destinés au public se présentent principalement en français. Même code, noms de fichiers français. Si votre contenu est bilingue, utilisez cette base aux côtés de la [fonctionnalité i18n](/fr/concepts/i18n/).
 [= /tip =]
 
 ## Clés
@@ -70,8 +70,46 @@ excludeDirs = ["node_modules", "scratch", "assets/raw"]
 | Clé            | Défaut  | Quoi |
 |----------------|---------|------|
 | `stripPrefix`  | `true`  | Retire les préfixes numériques de tête des noms de fichiers dans les URL (`01-foo.md` → `foo`) |
-| `headingShift` | `2`     | Ajoute ceci à chaque niveau de titre markdown. Le défaut `2` existe parce que les layouts émettent typiquement un `<h1>{{ .page.title }}</h1>` externe et que la plupart des CSS de thème s'attendent à ce que le markdown du corps commence à `<h2>`. Mettez `0` quand un thème rend le titre de la page depuis le corps markdown lui-même. |
+| `headingShift` | `2`     | Ajoute ceci à chaque niveau de titre markdown. Le défaut `2` existe parce que les layouts émettent typiquement un `<h1>{{ .page.title }}</h1>` externe et que la plupart des CSS de thème s'attendent à ce que le markdown du corps commence à `<h2>`. Mettez `0` quand un thème rend le titre de la page depuis le corps markdown lui-même. **Modifiable par page** — voir ci-dessous. |
+| `slugStyle`    | —       | Retirée. Les id de titre sont ceux de GitHub : `starts_with` est `#starts_with`, `Buf[T]` est `#buft`. Un site qui dit encore `"juicer"` reçoit un avertissement, et ses ancres suivent GitHub. |
 | `feeds`        | `true`  | Émet les fichiers de flux Atom aux côtés du HTML rendu. Mettez `false` pour les sites qui ne veulent pas de flux (pages d'atterrissage uniques, wikis internes). |
+
+#### `headingShift` par page
+
+Une page peut supplanter la valeur du site dans son propre frontmatter :
+
+```yaml
+---
+title: bristle.text
+headingShift: 0
+---
+```
+
+La valeur du site suppose qu'un layout fournit le `<h1>` : le `#` d'un auteur est
+donc une sous-section du titre de la page. Une page dont le corps est **généré** ne
+répond pas à cette hypothèse — ses groupes `##` sont déjà destinés à être des `<h2>`,
+et ils doivent se trouver aux mêmes niveaux que lorsque le même fichier est lu
+quelque part sans aucun layout.
+
+Une section peut la transmettre aux pages sous elle dans sa `cascade`. Une valeur qui
+n'est pas un nombre donne un avertissement, et celle du site est utilisée.
+
+#### Id de titre
+
+Chaque titre reçoit l'id que GitHub donne au même titre dans le même fichier : un
+lien vers un titre est donc juste aux deux endroits. Les lettres sont en minuscules,
+les espaces deviennent des traits d'union, les traits de soulignement restent, et le
+reste de la ponctuation est retiré :
+
+| Titre | Id |
+|---|---|
+| `starts_with` | `#starts_with` |
+| `Buf[T]` | `#buft` |
+| `sysl.text` | `#sysltext` |
+| `Reading These Pages` | `#reading-these-pages` |
+
+Un titre répété reçoit un numéro : le premier `## buf` garde `#buf` et un `## Buf`
+plus loin devient `#buf-1`.
 
 ### Navigation — `nav`
 
@@ -150,11 +188,11 @@ construction).
 
 Ces clés activent les fonctionnalités de blogue documentées sous
 [Concepts → Fonctionnalités de blogue](/fr/concepts/blogging/). Les trois sont
-optionnelles ; un site de documentation qui ne les définit pas se rend inchangé.
+optionnelles.
 
 | Clé          | Défaut    | Quoi |
 |--------------|-----------|------|
-| `paginate`     | (aucun)   | Taille de tranche par défaut pour les pages d'index de section. Quand non défini, les sections se rendent en une seule page peu importe combien d'enfants elles ont. |
+| `paginate`     | `10`      | Taille de tranche par défaut pour les pages d'index de section ; `0` met toutes les pages dans une seule tranche. Une section dont le layout ne montre rien de `.section.paginator` se rend en une seule page peu importe combien d'enfants elle a. |
 | `sortBy`       | `weight`  | Ordonne les pages de section : `"date"` (plus récent d'abord), `"title"` (alphabétique), ou `"weight"` (le défaut de juicer — `weight` croissant) |
 | `dateArchives` | `false`   | Émet les pages d'archive `/<year>/` et `/<year>/<month>/` à partir des dates analysées des articles. Requiert les layouts `date-year.html` / `date-month.html` correspondants ; les layouts manquants sont des sauts silencieux. Seules les pages avec un frontmatter `date:` **explicite** sont incluses. |
 

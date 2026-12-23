@@ -319,8 +319,8 @@ L'enregistrement enrichi de la page courante :
 | `.page.isSection`      | `Boolean` | `true` pour les pages `_index.md` |
 | `.page.parent`         | `Map?`    | Enregistrement `_index` de la section englobante |
 | `.page.ancestors`      | `List[Map]` | Chaîne racine → parent (sans soi-même) |
-| `.page.next`           | `Map?`    | Page suivante dans la section par `pageOrder` |
-| `.page.prev`           | `Map?`    | Page précédente dans la section |
+| `.page.next`           | `Map?`    | Page suivante dans l'ordre de lecture : l'index d'une section, ses pages par `pageOrder`, puis ses sous-sections, et ainsi de suite dans la section suivante |
+| `.page.prev`           | `Map?`    | Page précédente dans le même ordre |
 | `.page.tags`           | `List[String]` | `tags` du frontmatter (toujours une liste, même rédigés comme une simple chaîne) |
 | `.page.categories`     | `List[String]` | `categories` du frontmatter, normalisées de la même façon |
 | `.page.date`           | `DateTime` | Date de publication analysée, du frontmatter `date`. Une page qui n'en a pas n'a aucun de ces quatre champs |
@@ -413,8 +413,8 @@ Toujours disponible (pour les pages non-`_index`, elle décrit la section englob
 
 ### `.section.paginator`
 
-Les pages d'index de section se rendent une fois par tranche quand `paginate` est
-défini. Les pages non-section obtiennent un paginateur avec `total = 1` pour que le
+Les pages d'index de section se rendent une fois par tranche de `paginate` pages, 10 par
+défaut, si leur layout montre quelque chose du paginateur. Les pages non-section obtiennent un paginateur avec `total = 1` pour que le
 même gabarit puisse le lire sans condition.
 
 | Clé       | Type     | Quoi |
@@ -567,6 +567,7 @@ dimensionnement `[juicerXxx]` par thème.
 |-------------|-----------|------|
 | `.content`  | `String`  | Corps markdown rendu, HTML |
 | `.toc`      | `Map`     | `{ headings: [TocEntry] }` — arbre de titres complet |
+| `.tocList`  | `List`    | La même chose que `.toc.headings` |
 | `.sub`      | `List`    | Enfants du premier titre, aplatis |
 
 ## Ordonnancement des pages
