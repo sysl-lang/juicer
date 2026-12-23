@@ -497,7 +497,7 @@ end assets_fingerprint_stable
 // ## The function
 
 private asset_in(f: Fixture, built: BuiltAssets, text: string) -> string
-    val host = host_for(f.site(), s -> s, f.destination(), built).expect("a host")
+    val host = host_for(f.site(), s -> s, s -> s, f.destination(), built).expect("a host")
 
     host.render(squiggly.parse("t", text).unwrap(), squiggly.new_obj()) match
         Ok(s) -> s

@@ -27,7 +27,7 @@
           <div class="juicercafe-album-meta">
             <h2 class="juicercafe-album-title">{{ a.title }}</h2>
             {{ if a.dateLong }}<p class="juicercafe-album-date">{{ a.dateLong }}</p>{{ end }}
-            {{ if a.summary }}<p class="juicercafe-album-summary">{{ a.summary }}</p>{{ end }}
+            {{ if a.summary }}<p class="juicercafe-album-summary">{{ unlink (inlinify a.summary) }}</p>{{ end }}
           </div>
         </a>
       </li>

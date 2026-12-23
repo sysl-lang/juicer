@@ -27,7 +27,7 @@
   {{ end }}
   <div class="juicercook-card-body">
     <h2 class="juicercook-card-title">{{ if .title }}{{ .title }}{{ else }}Untitled{{ end }}</h2>
-    {{ if .summary }}<p class="juicercook-card-summary">{{ .summary }}</p>{{ end }}
+    {{ if .summary }}<p class="juicercook-card-summary">{{ unlink (inlinify .summary) }}</p>{{ end }}
     <p class="juicercook-card-meta">
       {{ if .totalTime }}<span class="juicercook-card-time">⏲ {{ .totalTime }}</span>{{ else }}{{ if .cookTime }}<span class="juicercook-card-time">⏲ {{ .cookTime }}</span>{{ end }}{{ end }}
       {{ if .servings }}<span class="juicercook-card-yield">{{ .servings }}</span>{{ end }}

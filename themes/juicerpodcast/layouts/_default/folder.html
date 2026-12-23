@@ -3,7 +3,7 @@
   <article class="juicerpodcast-section">
     <header class="juicerpodcast-section-head">
       {{ if .page.title }}<h1 class="juicerpodcast-section-title">{{ .page.title }}</h1>{{ end }}
-      {{ if .page.summary }}<p class="juicerpodcast-section-summary">{{ .page.summary }}</p>{{ end }}
+      {{ if .page.summary }}<p class="juicerpodcast-section-summary">{{ inlinify .page.summary }}</p>{{ end }}
       {{ if .content }}<div class="juicerpodcast-section-blurb">{{ .content }}</div>{{ end }}
     </header>
 

@@ -43,7 +43,7 @@
   "headline": "{{ jsonStr .page.title }}",
   "url": "{{ jsonStr .page.permalink }}",
   "datePublished": "{{ jsonStr .page.dateISO }}"{{ if .page.summary }},
-  "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.author }}{{ if .page.author.name }},
+  "description": "{{ jsonStr (plainify .page.summary) }}"{{ end }}{{ if .page.author }}{{ if .page.author.name }},
   "author": { "@type": "Person", "name": "{{ jsonStr .page.author.name }}" }{{ end }}{{ end }}{{ if .page.image }},
   "image": "{{ jsonStr (absURL .page.image) }}"{{ end }},
   "mainEntityOfPage": "{{ jsonStr .page.permalink }}"

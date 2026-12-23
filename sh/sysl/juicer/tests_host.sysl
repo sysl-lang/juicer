@@ -10,7 +10,7 @@ import sysl.path.parent
 import sysl.text.Search
 
 /** The host of a fixture's site, whose Markdown is one paragraph whatever it is given. */
-host_of(f: Fixture) -> Host = host_for(f.site(), s -> s"<p>$s</p>\n", f.destination(), no_assets()) match
+host_of(f: Fixture) -> Host = host_for(f.site(), s -> s"<p>$s</p>\n", s -> s"[$s]", f.destination(), no_assets()) match
     Ok(h) -> h
     Err(e) -> panic(s"the host should be made: $e")
 
@@ -385,6 +385,20 @@ markdownify()
     assert_eq(evaluate("", "markdownify .missing"),
               "layouts/_default/probe.html:1: `markdownify`: expected a string, but got null")
 
+@test("inlinify is the renderer it was given for Markdown inside a line")
+inlinify()
+    assert_eq(evaluate("", "inlinify 'a'"), "[a]")
+    assert_eq(evaluate("", "inlinify .missing"),
+              "layouts/_default/probe.html:1: `inlinify`: expected a string, but got null")
+
+@test("plainify is the words of Markdown, and unlink takes the links out of HTML")
+plainify_and_unlink()
+    assert_eq(evaluate("", "plainify '`<N>` & [b](/c) <i>d</i>'"), "<N> & b d")
+    assert_eq(evaluate("", "unlink '<a href=\"/x\">a <b>c</b></a>'"), "a <b>c</b>")
+    assert_eq(evaluate("", "plainify 3"), "layouts/_default/probe.html:1: `plainify`: expected a string, but got a number")
+    assert_eq(evaluate("", "unlink .missing"),
+              "layouts/_default/probe.html:1: `unlink`: expected a string, but got null")
+
 @test("a word is the language's, then the default language's, then its own key")
 i18n_fallback()
     val f = fixture("languages = [\"en\", \"fr\"]\n")
@@ -416,7 +430,7 @@ i18n_mistyped()
     defer f.remove()
 
     f.write("i18n/en.toml", "b = \"B\"\na = 3\n")
-    host_for(f.site(), s -> s, f.destination(), no_assets()) match
+    host_for(f.site(), s -> s, s -> s, f.destination(), no_assets()) match
         Ok(_) -> panic("the words should be refused")
         Err(e) -> assert_eq(told(f, Err(e)), "i18n/en.toml:2: 'a' must be a string")
 
@@ -469,7 +483,7 @@ og_tags_choices()
 og_tags_summary()
     val some = tags(obj([("summary", str("`<N>T` is an <em>array</em>"))]), obj([]))
 
-    assert(some.contains("og:description\" content=\"`&lt;N&gt;T` is an array\""), some)
+    assert(some.contains("og:description\" content=\"&lt;N&gt;T is an array\""), some)
 
 @test("ogTags of something that is not a page is an error")
 og_tags_mistyped()

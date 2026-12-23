@@ -23,7 +23,7 @@
        The feed of the page's language, or the site's if the language has
        none. Absent with `feeds = false` in site.toml. -->
 
-{{ if .page.summary }}<meta name="description" content="{{ .page.summary }}">{{ else }}{{ if .site.description }}<meta name="description" content="{{ .site.description }}">{{ end }}{{ end }}
+{{ if .page.summary }}<meta name="description" content="{{ htmlEscape (plainify .page.summary) }}">{{ else }}{{ if .site.description }}<meta name="description" content="{{ .site.description }}">{{ end }}{{ end }}
 {{ if .page.permalink }}<link rel="canonical" href="{{ .page.permalink }}">{{ end }}
 {{ if .page.author }}{{ if .page.author.name }}<meta name="author" content="{{ .page.author.name }}">{{ end }}{{ end }}
 {{ if .page.noindex }}<meta name="robots" content="noindex">{{ end }}

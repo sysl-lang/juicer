@@ -46,7 +46,7 @@
   "name": "{{ jsonStr .page.title }}",
   "url": "{{ jsonStr .page.permalink }}",
   "image": "{{ jsonStr (absURL .page.image) }}"{{ if .page.summary }},
-  "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.dateISO }},
+  "description": "{{ jsonStr (plainify .page.summary) }}"{{ end }}{{ if .page.dateISO }},
   "dateCreated": "{{ jsonStr .page.dateISO }}"{{ end }}
 }
 </script>

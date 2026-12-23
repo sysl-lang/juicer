@@ -35,7 +35,7 @@
             <a href="{{ p.url }}">{{ p.title }}</a>
           </h3>
           {{ if p.eventLocation }}<p class="juicercafe-event-card-loc">{{ p.eventLocation }}</p>{{ end }}
-          {{ if p.summary }}<p class="juicercafe-event-card-summary">{{ p.summary }}</p>{{ end }}
+          {{ if p.summary }}<p class="juicercafe-event-card-summary">{{ inlinify p.summary }}</p>{{ end }}
         </div>
       </li>
       {{ end }}

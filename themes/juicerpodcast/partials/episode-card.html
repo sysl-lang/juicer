@@ -10,7 +10,7 @@
   </a>
   <div class="juicerpodcast-card-body">
     <h2 class="juicerpodcast-card-title"><a href="{{ .url }}">{{ if .title }}{{ .title }}{{ else }}Untitled{{ end }}</a></h2>
-    {{ if .summary }}<p class="juicerpodcast-card-summary">{{ .summary }}</p>{{ end }}
+    {{ if .summary }}<p class="juicerpodcast-card-summary">{{ inlinify .summary }}</p>{{ end }}
     <p class="juicerpodcast-card-meta">
       {{ if .dateLong }}<time datetime="{{ .dateISO }}">{{ .dateLong }}</time>{{ end }}
       {{ if .duration }}{{ if .dateLong }} · {{ end }}<span class="juicerpodcast-card-duration">{{ .duration }}</span>{{ end }}

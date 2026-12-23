@@ -28,7 +28,7 @@
         <h2 class="juicercafe-menu-section-title">
           <a href="{{ s.url }}">{{ s.title }}</a>
         </h2>
-        {{ if s.summary }}<p class="juicercafe-menu-section-summary">{{ s.summary }}</p>{{ end }}
+        {{ if s.summary }}<p class="juicercafe-menu-section-summary">{{ inlinify s.summary }}</p>{{ end }}
       </header>
 
       {{ if s.items }}

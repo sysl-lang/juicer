@@ -23,7 +23,7 @@
   "@type": "PodcastEpisode",
   "name": "{{ jsonStr .page.title }}",
   "url": "{{ jsonStr .page.permalink }}"{{ if .page.summary }},
-  "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.image }},
+  "description": "{{ jsonStr (plainify .page.summary) }}"{{ end }}{{ if .page.image }},
   "image": "{{ jsonStr (absURL .page.image) }}"{{ end }}{{ if .page.dateISO }},
   "datePublished": "{{ jsonStr .page.dateISO }}"{{ end }}{{ if .page.duration }},
   "duration": "{{ jsonStr .page.duration }}"{{ end }},

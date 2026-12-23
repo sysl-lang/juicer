@@ -26,12 +26,37 @@ squiggly. Appelez-les comme des expressions :
 | `{{ relLangURL lang '/path' }}` | Comme `relURL`, mais préfixé du segment d'URL de `lang` (le `relLangURL` de Hugo) — voir [i18n](/fr/concepts/i18n/) |
 | `{{ absLangURL lang '/path' }}` | Comme `absURL`, mais préfixé du segment d'URL de `lang` |
 | `{{ markdownify s }}`       | Rend une chaîne markdown en HTML |
+| `{{ inlinify s }}`          | Rend une chaîne markdown en HTML qui tient dans une ligne, comme un résumé dans un `<span>` (voir ci-dessous) |
+| `{{ unlink html }}`         | Remplace chaque lien d'un HTML par son texte, pour une carte qui est elle-même un lien |
+| `{{ plainify s }}`          | Les mots d'une chaîne markdown, sans son balisage ; passez-les par `htmlEscape` dans du HTML |
 | `{{ emojify s }}`           | Remplace `:smile:` etc. par l'émoji Unicode |
 | `{{ i18n lang 'key' }}`     | Recherche une chaîne i18n (retombe sur la langue par défaut puis sur la clé littérale) |
 | `{{ ogTags .page }}`        | Émet les balises `<meta>` de carte OpenGraph + Twitter pour un enregistrement de page |
 | `{{ imageDims '/path' }}`   | Lit les dimensions en pixels d'une image sur le disque ; renvoie `{width, height}` ou une carte vide (voir ci-dessous) |
 | `{{ imageVariants '/path' }}` | Génère des variantes redimensionnées + reformatées d'une image ; renvoie `{original, originalWidth, originalHeight, variants}` (voir ci-dessous) |
 | `{{ srcset '/path' 'fmt' }}`  | En une ligne : construit le corps `srcset` séparé par des virgules pour un format de variante (voir ci-dessous) |
+
+### `inlinify`, `unlink` et `plainify`
+
+Un résumé est du markdown, et peut contenir du HTML. Là où une page montre
+le sien, `markdownify` lui donne des paragraphes. Dans une liste il doit
+tenir dans une ligne, et dans une carte qui est un lien il ne doit pas
+contenir d'autre lien :
+
+```squiggly
+{{ for p <- .page.pages }}
+  <li><a href="{{ p.url }}">{{ p.title }}</a> <span>{{ inlinify p.summary }}</span></li>
+{{ end }}
+
+<a class="card" href="{{ s.url }}">{{ unlink (inlinify s.summary) }}</a>
+
+<meta name="description" content="{{ htmlEscape (plainify .page.summary) }}">
+```
+
+`inlinify` rend le code, l'emphase, le texte barré, les liens et les
+images, et garde le HTML en ligne. Les paragraphes sont joints par une
+espace, et une ligne qui commence par `#`, `-` ou `1.` est du texte. Les
+guillemets, `:smile:` et les adresses nues restent tels qu'ils sont écrits.
 
 ### `imageDims`
 
@@ -136,7 +161,7 @@ photos et préserve les octets source exactement.
 
 ```squiggly
 {{ if .page.summary }}
-  <p class="lead">{{ .page.summary }}</p>
+  <p class="lead">{{ inlinify .page.summary }}</p>
 {{ end }}
 
 {{ if .page.draft }}

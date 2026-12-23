@@ -8,7 +8,7 @@
     {{ for bl <- .page.backlinks }}
     <li class="juicerwiki-backlinks-item">
       <a class="juicerwiki-backlinks-link" href="{{ bl.url }}">{{ bl.title }}</a>
-      {{ if bl.summary }}<p class="juicerwiki-backlinks-summary">{{ bl.summary }}</p>{{ end }}
+      {{ if bl.summary }}<p class="juicerwiki-backlinks-summary">{{ inlinify bl.summary }}</p>{{ end }}
     </li>
     {{ end }}
   </ul>
