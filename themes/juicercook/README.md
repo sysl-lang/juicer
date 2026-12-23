@@ -6,7 +6,7 @@ Recipe-site theme for [juicer](https://github.com/edadma/juicer). Each recipe is
 
 - **Recipes are flat or grouped.** `content/<recipe>.md` works, or group them under `content/breads/<recipe>.md` for "All breads" landing pages.
 - **Hero image, then ingredients + steps.** The visual anchor is the dish; the ingredients list runs alongside numbered instructions.
-- **schema.org Recipe JSON-LD** auto-emitted from frontmatter — `recipeIngredient`, `recipeInstructions` (HowToStep), `prepTime`, `cookTime`, `recipeYield`, `nutrition`.
+- **schema.org Recipe JSON-LD** auto-emitted from frontmatter — `recipeIngredient`, `recipeInstructions` (HowToStep), `prepTime`, `cookTime`, `recipeYield`.
 - **Print-friendly stylesheet** — `print` media query strips chrome.
 
 ## Frontmatter
@@ -18,7 +18,7 @@ date: 2024-03-12
 servings: 1 loaf
 prepTime: PT30M           # ISO 8601 duration — 30 min
 cookTime: PT45M
-totalTime: PT5H           # optional; auto-summed if absent
+totalTime: PT5H           # optional; shown and published as written
 image: /img/sourdough.jpg
 imageAlt: Crusty loaf with open crumb
 summary: A reliable everyday loaf — 25 % whole wheat, 70 % hydration.

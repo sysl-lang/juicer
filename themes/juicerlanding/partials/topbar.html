@@ -6,14 +6,14 @@
      read by head.html's pre-paint script. -->
 <header class="juicerlanding-topbar">
   <div class="juicerlanding-topbar-inner">
-    <a class="juicerlanding-brand" href="{{ relURL '/' }}">
+    <a class="juicerlanding-brand" href="{{ relLangURL '/' }}">
       {{ if .site.juicerlanding.logo }}<img class="juicerlanding-brand-logo" src="{{ relURL .site.juicerlanding.logo }}" alt="">{{ end }}
       <span class="juicerlanding-brand-name">{{ .site.title }}</span>
     </a>
 
     {{ if .site.topnav }}
     <nav class="juicerlanding-nav" aria-label="Main">
-      {{ for n <- .site.topnav }}<a href="{{ if n.url }}{{ relURL n.url }}{{ else }}#{{ end }}">{{ n.label }}</a>{{ end }}
+      {{ for n <- .site.topnav }}<a href="{{ if n.url }}{{ if startsWith '#' n.url then relLangURL n.url else relURL n.url }}{{ else }}#{{ end }}">{{ n.label }}</a>{{ end }}
     </nav>
     {{ end }}
 
@@ -25,7 +25,7 @@
         <svg class="juicerlanding-icon-sun" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
         <svg class="juicerlanding-icon-moon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
       </button>
-      {{ if .site.topbarCta }}<a class="juicerlanding-topbar-cta" href="{{ .site.topbarCta.url }}">{{ .site.topbarCta.label }}</a>{{ end }}
+      {{ if .site.topbarCta }}<a class="juicerlanding-topbar-cta" href="{{ if startsWith '#' .site.topbarCta.url then relLangURL .site.topbarCta.url else relURL .site.topbarCta.url }}">{{ .site.topbarCta.label }}</a>{{ end }}
     </div>
   </div>
 </header>

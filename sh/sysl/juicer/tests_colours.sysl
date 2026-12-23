@@ -1,0 +1,531 @@
+module sh.sysl.juicer
+@tests
+
+import sh.sysl.lcms2
+import sh.sysl.libavif
+import sh.sysl.libwebp
+import sh.sysl.png
+import sh.sysl.stb
+import sysl.buf.{Buf, buf}
+import sysl.fs.{exists, read_bytes}
+import sysl.path.join
+import sysl.process.{Status, run as run_program}
+import sysl.testing.skip
+import sysl.text.{Search, split}
+
+// Whether copies show an image's own colours.
+//
+// What is expected comes from elsewhere. Eight colours were put in PNG files that say in each of the ways there
+// are what their numbers mean, and Chrome 159 was asked which sRGB colours it shows (a canvas read back, with
+// `--force-color-profile=srgb`). Other values are the CSS working group's, from the tests of CSS Color 4 in
+// web-platform-tests, and two programs, `sips` and ImageMagick, convert the same files.
+
+// ## Fixtures
+
+private val COLOURS = "200,60,40 60,180,70 50,70,200 128,128,128 40,40,40 230,200,90 255,0,0 90,20,60"
+
+// What Chrome shows for them.
+private val AS_P3 = "217,42,23 0,183,49 44,71,208 128,128,128 40,40,40 236,199,64 255,0,0 99,10,61"
+private val AS_ADOBE = "231,57,34 0,181,57 34,68,205 129,129,129 35,35,35 241,201,80 255,0,0 105,12,59"
+private val AS_GAMMA_22 = "201,57,35 57,181,68 46,68,201 129,129,129 35,35,35 231,201,90 255,0,0 90,12,57"
+
+private numbers(text: string) -> []const u8
+    val out: Buf[u8] = buf()
+
+    for colour in split(text, " ")
+        for n in split(colour, ",") do out.push(u8(sysl.text.parse_int(n).unwrap()))
+
+    out.into_view()
+
+/** The eight colours side by side, each 16 pixels square, with `alpha` where there are four channels. */
+private patches(channels: usize = 3, alpha: u8 = 255) -> []const u8
+    val eight = numbers(COLOURS)
+    val out: Buf[u8] = buf()
+
+    for _ in 0..<16
+        for x in 0..<128usize
+            for c in 0..<3usize do out.push(eight[x / 16 * 3 + c])
+
+            if channels == 4 then out.push(alpha)
+
+    out.into_view()
+end patches
+
+private patches_png(channels: usize = 3, alpha: u8 = 255) -> []const u8 =
+    kept(stb.encode_png(patches(channels, alpha), 128, 16, int(channels)).unwrap().bytes())
+
+/** The colours in the middle of each of eight squares side by side. */
+private middles(b: []const u8) -> []const u8
+    val (w, h, px) = image_kind(b).unwrap() match
+        ImageKind.Webp ->
+            val i = libwebp.decode_rgb(b).unwrap()
+
+            (i.width, i.height, kept(i.pixels()))
+        ImageKind.Avif ->
+            val i = libavif.decode_rgb(b).unwrap()
+
+            (i.width, i.height, kept(i.pixels()))
+        _ ->
+            val i = stb.decode(b, stb.Channels.Rgb).unwrap()
+
+            (i.width, i.height, kept(i.pixels()))
+    val out: Buf[u8] = buf()
+
+    for i in 0..<8
+        val at = usize(h / 2 * w + w * (2 * i + 1) / 16) * 3
+
+        out.extend(px[at..<at + 3])
+
+    out.into_view()
+end middles
+
+private near(got: []const u8, wanted: string, by: int, what: string)
+    val want = numbers(wanted)
+
+    assert_eq(got.len, want.len)
+
+    for i in 0..<got.len do assert((int(got[i]) - int(want[i])).abs() <= by, s"$what: $got is not within $by of $want")
+
+private val PNG_ALONE = "[images]\nenabled = true\nwidths = [64]\nformats = [\"png\"]\n"
+
+/** The small PNG copy of the image `name`, which may give no reason to warn. */
+private small_copy(name: string, b: []const u8) -> []const u8
+    val f = fixture(PNG_ALONE)
+
+    defer f.remove()
+
+    val images = images_with(f, name, b)
+    val set = made(f, images, "/" + name)
+
+    assert(images.warnings.is_empty(), images.warnings.join("\n"))
+    bytes_of(f, the(set, "png", 64))
+end small_copy
+
+/** What is warned of an image that then has no copies but itself. */
+private refused_colours(name: string, b: []const u8) -> string
+    val f = fixture("[images]\nenabled = true\nwidths = [8]\n")
+
+    defer f.remove()
+
+    val images = images_with(f, name, b)
+    val set = made(f, images, "/" + name)
+
+    assert_eq(s"$name: ${set.variants.len}", s"$name: 1")
+    assert_eq(set.variants[0].format, "original")
+    assert(bytes_of(f, set.variants[0]) == b, "the image itself")
+
+    // It is said once, however often the image is used.
+    _ = made(f, images, name)
+    assert_eq(images.warnings.len(), 1)
+
+    val start = s"${f.named("static/" + name)}: the image has no smaller copies: "
+    val said = images.warnings[0]
+
+    assert(said.starts_with(start) && said.ends_with(". It is used as it is"), said)
+    said[start.len..<said.len - ". It is used as it is".len]
+end refused_colours
+
+private adobe_profile() -> []const u8 = profile("Adobe RGB (1998)", lcms2.ADOBE_RGB_PRIMARIES, lcms2.Gamma(563.0 / 256.0))
+
+private grey_profile(gamma: f64) -> []const u8 =
+    lcms2.gray_profile(lcms2.D65, lcms2.Gamma(gamma), "Grey").unwrap().to_bytes().unwrap()
+
+// ## The colours of copies
+
+@test("a copy of an image in Display P3 or Adobe RGB shows the colours that a browser shows for the image")
+copies_converted()
+    for (p, want) in [(p3_profile(), AS_P3), (adobe_profile(), AS_ADOBE), (srgb_profile(), COLOURS)]
+        val jpeg = kept(stb.encode_jpg(patches(), 128, 16, 3, 100).unwrap().bytes())
+        val webp = kept(libwebp.encode_rgb(patches(), 128, 16, 100.0f32).unwrap().bytes())
+
+        near(middles(small_copy("a.png", with_chunk(patches_png(), "iCCP", icc_chunk(p)))), want, 1, "PNG")
+        near(middles(small_copy("a.jpg", with_segment(jpeg, 0xE2, icc_segment(1, 1, p)))), want, 5, "JPEG")
+        near(middles(small_copy("a.webp", webp_with(webp, 128, 16, p))), want, 7, "WebP")
+        near(middles(small_copy("a.avif", kept(libavif.encode_rgb(patches(), 128, 16, quality = 100, icc = p).unwrap().bytes()))),
+             want, 5, "AVIF")
+end copies_converted
+
+@test("a copy in any format is in sRGB, and says so where the format can for a few bytes")
+copies_say_srgb()
+    val f = fixture("[images]\nenabled = true\nwidths = [64]\nformats = [\"webp\", \"avif\", \"jpeg\", \"png\"]\nquality = 100\n")
+
+    defer f.remove()
+
+    val set = made(f, images_with(f, "a.png", with_chunk(patches_png(), "iCCP", icc_chunk(p3_profile()))), "/a.png")
+
+    for format in ["webp", "avif", "jpeg", "png"]
+        val b = bytes_of(f, the(set, format, 64))
+
+        near(middles(b), AS_P3, 9, format)
+        assert_eq(colours(b), "sRGB")
+
+        if format == "png" then
+            assert(b[33..<46] == bytes().be(1, 4).text("sRGB").be(0, 1).be(0xAECE1CE9, 4).done(), "the sRGB chunk")
+            assert(png.decode(b).is_ok(), "a strict reader takes it")
+        elif format == "avif" then
+            val codes = libavif.probe(b).unwrap().cicp
+
+            assert_eq(s"${codes.primaries} ${codes.transfer}", "1 13")
+end copies_say_srgb
+
+@test("colours published as the same are the same")
+published_colours()
+    // display-p3-001, display-p3-005 and predefined-005, then a98rgb-001 and predefined-007, in eight bits.
+    for (p, r, g, b, want) in [(p3_profile(), 55u8, 126u8, 34u8, "0,128,0"), (p3_profile(), 255, 255, 84, "255,255,0"),
+                               (p3_profile(), 67, 151, 42, "0,153,0"), (adobe_profile(), 72, 127, 30, "0,128,0"),
+                               (adobe_profile(), 86, 152, 36, "0,153,0")]
+        // Eight bits are coarse in the dark, so a channel of nothing may come out as a little.
+        near(converted_by(Colours.Profile(p), [r, g, b]), want, 6, want)
+
+/** `px` in sRGB, from an image that says of its colours what is given. */
+private converted_by(c: Colours, px: []const u8, grey: bool = false) -> []const u8
+    val h = ImageHeader(ImageKind.Png, 1, 1, Turn(false, false, false), false, false, false, grey, c)
+
+    to_srgb(h) match
+        Ok(Some(t)) -> t.apply(px, 3).unwrap()
+        Ok(None) -> px
+        Err(why) -> panic(why)
+
+@test("the codes of a cICP chunk mean what they do to a browser")
+coded_colours()
+    val eight = numbers(COLOURS)
+
+    for (primaries, transfer, want) in [
+            (1, 13, COLOURS), (2, 2, COLOURS), (12, 13, AS_P3), (1, 4, AS_GAMMA_22),
+            (1, 1, "197,49,28 49,176,60 39,60,197 121,121,121 28,28,28 229,197,81 255,0,0 81,7,49"),
+            (1, 6, "197,49,28 49,176,60 39,60,197 121,121,121 28,28,28 229,197,81 255,0,0 81,7,49"),
+            (1, 14, "197,49,28 49,176,60 39,60,197 121,121,121 28,28,28 229,197,81 255,0,0 81,7,49"),
+            (1, 5, "189,36,17 36,165,46 26,46,189 106,106,106 17,17,17 224,189,66 255,0,0 66,3,36"),
+            (1, 7, "206,77,58 77,188,87 68,87,206 141,141,141 58,58,58 233,206,106 255,0,0 106,38,77"),
+            (1, 8, "229,133,110 133,219,143 122,143,229 188,188,188 110,110,110 244,229,160 255,0,0 160,79,133"),
+            (9, 13, "247,0,23 0,189,41 0,70,209 128,128,128 40,40,40 251,196,58 255,0,0 112,0,62"),
+            (4, 13, "236,49,16 0,177,59 0,88,206 128,128,128 40,40,40 247,194,71 255,0,0 106,21,60"),
+            (5, 13, "204,60,40 46,180,73 49,70,199 128,128,128 40,40,40 231,200,92 255,0,0 92,20,60"),
+            (6, 13, "195,66,39 73,178,69 56,74,200 128,128,128 40,40,40 228,199,89 248,36,0 88,24,60"),
+            (8, 13, "226,39,21 0,185,54 37,65,207 128,128,128 40,40,40 240,200,68 255,0,0 103,6,61"),
+            (11, 13, "212,42,24 0,183,49 45,70,208 128,128,128 40,40,40 234,199,65 255,0,0 96,10,61"),
+            (22, 13, "202,66,39 52,176,70 50,79,200 128,128,128 40,40,40 231,198,89 255,38,0 91,26,60")]
+        near(converted_by(Colours.Coded(primaries, transfer), eight), want, 2, s"$primaries/$transfer")
+end coded_colours
+
+@test("a gamma, and primaries beside it, mean what they do to a browser")
+measured_colours()
+    val eight = numbers(COLOURS)
+    val p3: [8]f64 = [0.3127, 0.3290, 0.68, 0.32, 0.265, 0.69, 0.15, 0.06]
+
+    near(converted_by(Colours.Measured(1.8, None), eight),
+         "210,77,53 77,193,88 65,88,210 146,146,146 53,53,53 235,210,109 255,0,0 109,26,77", 1, "a gamma of 1.8")
+    near(converted_by(Colours.Measured(1.0, None), eight),
+         "229,133,110 133,219,143 122,143,229 188,188,188 110,110,110 244,229,160 255,0,0 160,79,133", 1, "light itself")
+    near(converted_by(Colours.Measured(2.2, Some(p3)), eight),
+         "219,37,13 0,185,45 40,69,209 129,129,129 35,35,35 237,200,63 255,0,0 98,0,59", 2, "P3 with a gamma of 2.2")
+
+@test("the stronger of a PNG's colour chunks is the one followed")
+chunk_colours()
+    val both = with_chunk(with_chunk(patches_png(), "iCCP", icc_chunk(adobe_profile())), "cICP", [12, 13, 0, 1])
+
+    near(middles(small_copy("a.png", both)), AS_P3, 1, "cICP over iCCP")
+    near(middles(small_copy("b.png", with_chunk(with_chunk(patches_png(), "gAMA", bytes().be(100000, 4).done()), "iCCP", icc_chunk(adobe_profile())))),
+         AS_ADOBE, 1, "iCCP over gAMA")
+
+@test("an AVIF without a profile goes by its codes, and with one by the profile")
+avif_colours()
+    val coded = (p: int, t: int) -> kept(libavif.encode_rgb(patches(), 128, 16, quality = 100, cicp = Some(libavif.Cicp(p, t))).unwrap().bytes())
+
+    near(middles(small_copy("a.avif", coded(12, 13))), AS_P3, 5, "12/13")
+
+    // In an AVIF, unlike a PNG, a browser takes the curves of video for sRGB's.
+    for t in [1, 6, 14, 15] do near(middles(small_copy("b.avif", coded(1, t))), COLOURS, 5, s"1/$t")
+
+    near(middles(small_copy("c.avif", coded(12, 1))), AS_P3, 5, "12/1")
+
+    val both = kept(libavif.encode_rgb(patches(), 128, 16, quality = 100, icc = adobe_profile(),
+                                       cicp = Some(libavif.Cicp(12, 13))).unwrap().bytes())
+
+    near(middles(small_copy("d.avif", both)), AS_ADOBE, 5, "a profile and codes")
+end avif_colours
+
+@test("transparency is left as it is where colours are converted")
+converted_alpha()
+    val copy = small_copy("a.png", with_chunk(patches_png(4, 128), "iCCP", icc_chunk(p3_profile())))
+    val px = stb.decode(copy, stb.Channels.Rgba).unwrap()
+    val got: Buf[u8] = buf()
+
+    for i in 0..<8usize
+        val at = (4 * 64 + i * 8 + 4) * 4
+
+        got.extend(px.pixels()[at..<at + 3])
+        assert_eq(px.pixels()[at + 3], 128)
+
+    near(got.view(), AS_P3, 2, "half transparent")
+end converted_alpha
+
+// ## Grey
+
+private grey_png(profile: []const u8, channels: usize = 1) -> []const u8
+    val px: Buf[u8] = buf()
+
+    for _ in 0..<16
+        for x in 0..<128usize
+            px.push(numbers(COLOURS)[x / 16 * 3])
+
+            if channels == 2 then px.push(100)
+
+    with_chunk(kept(stb.encode_png(px.view(), 128, 16, int(channels)).unwrap().bytes()), "iCCP", icc_chunk(profile))
+end grey_png
+
+@test("a grey image goes by its grey profile, or by one for colours")
+grey_colours()
+    val by_22 = "201,201,201 57,57,57 46,46,46 129,129,129 35,35,35 231,231,231 255,255,255 90,90,90"
+    val by_18 = "210,210,210 77,77,77 65,65,65 146,146,146 53,53,53 235,235,235 255,255,255 109,109,109"
+
+    near(middles(small_copy("a.png", grey_png(grey_profile(2.2)))), by_22, 1, "2.2")
+    near(middles(small_copy("b.png", grey_png(grey_profile(1.8)))), by_18, 1, "1.8")
+    near(middles(small_copy("c.png", grey_png(adobe_profile()))), by_22, 1, "Adobe RGB")
+
+    val clear = stb.decode(small_copy("d.png", grey_png(grey_profile(1.8), 2)), stb.Channels.Rgba).unwrap()
+    val px = clear.pixels()[(4 * 64 + 4) * 4..<(4 * 64 + 5) * 4]
+
+    assert(px[3] == 100 && (int(px[0]) - 210).abs() <= 1 && px[0] == px[1] && px[1] == px[2], s"grey with transparency: $px")
+
+    // sRGB's own curve is nothing to convert.
+    val same = lcms2.gray_profile(lcms2.D65, lcms2.Srgb, "").unwrap().to_bytes().unwrap()
+
+    assert_eq(colours(grey_png(same)), "sRGB")
+end grey_colours
+
+// ## CMYK
+
+// Bits of a JPEG's compressed data, in which a byte of ones is followed by a zero.
+private struct Bits
+    out: Buf[u8]
+    held: Buf[uint]
+
+    put(self, v: uint, n: int)
+        for i in 0..<n
+            self.held.push((v >> uint(n - 1 - i)) & 1)
+
+            if self.held.len() == 8 then
+                var b: uint = 0
+
+                for h in self.held do b = b * 2 + h
+
+                self.held.clear()
+                self.out.push(u8(b))
+
+                if b == 255 then self.out.push(0)
+    end put
+end Bits
+
+/** A JPEG of four inks in squares of 8 pixels, each square one colour, with Adobe's mark if `adobe` says so.
+ * The numbers are as they are stored.
+ */
+private cmyk_jpeg(squares: []const [4]u8, adobe: bool) -> []const u8
+    val b = bytes().be(0xFFD8, 2)
+
+    if adobe then b.be(0xFFEE, 2).be(14, 2).text("Adobe").be(100, 2).be(0, 4).be(0, 1)
+
+    // Every divisor is 1. The one table of codes for the first number of a block gives each size four bits;
+    // the other has only the end of the block, in one bit.
+    b.be(0xFFDB, 2).be(67, 2).be(0, 1)
+    for _ in 0..<64 do b.be(1, 1)
+    b.be(0xFFC0, 2).be(20, 2).be(8, 1).be(8, 2).be(squares.len * 8, 2).be(4, 1)
+    for i in 1..4usize do b.be(i, 1).be(0x11, 1).be(0, 1)
+    b.be(0xFFC4, 2).be(31, 2).be(0x00, 1).be(0, 3).be(12, 1).be(0, 12)
+    for i in 0..<12usize do b.be(i, 1)
+    b.be(0xFFC4, 2).be(20, 2).be(0x10, 1).be(1, 1).be(0, 15).be(0, 1)
+    b.be(0xFFDA, 2).be(14, 2).be(4, 1)
+    for i in 1..4usize do b.be(i, 1).be(0, 1)
+    b.be(0, 1).be(63, 1).be(0, 1)
+
+    val bits = Bits(buf(), buf())
+    var last: [4]int = [0; 4]
+
+    for s in squares
+        for c in 0..<4
+            val level = (int(s[c]) - 128) * 8
+            val step = level - last[c]
+            var size = 0
+
+            while step.abs() >> size > 0 do size += 1
+
+            bits.put(uint(size), 4)
+            bits.put(uint(if step < 0 then step + (1 << size) - 1 else step), size)
+            bits.put(0, 1)
+            last[c] = level
+
+    while !bits.held.is_empty() do bits.put(1, 1)
+
+    b.raw(bits.out.into_view()).be(0xFFD9, 2).done()
+end cmyk_jpeg
+
+// Eight mixtures of ink as Adobe stores them, 255 being none.
+private val INKS: [8][4]u8 = [[255, 255, 255, 255], [0, 255, 255, 255], [255, 0, 255, 255], [255, 255, 0, 255],
+                              [255, 255, 255, 0], [200, 100, 50, 255], [200, 100, 50, 128], [128, 128, 128, 128]]
+
+@test("a CMYK JPEG with Adobe's mark and no profile has copies in the colours that a browser shows")
+cmyk_plain()
+    // Each colour is what its ink and the black leave: 200 * 128 / 255 is 100.
+    val want = "255,255,255 0,255,255 255,0,255 255,255,0 0,0,0 200,100,50 100,50,25 64,64,64"
+    val f = fixture("[images]\nenabled = true\nwidths = [32]\nformats = [\"png\"]\n")
+
+    defer f.remove()
+
+    val images = images_with(f, "a.jpg", cmyk_jpeg(INKS, true))
+    val set = made(f, images, "/a.jpg")
+
+    near(middles(bytes_of(f, the(set, "png", 64))), want, 2, "CMYK")
+    assert(images.warnings.is_empty())
+end cmyk_plain
+
+@test("a CMYK JPEG whose inks cannot be told is used as it is, and says so")
+cmyk_refused()
+    assert_eq(refused_colours("a.jpg", cmyk_jpeg(INKS, false)), "it is in CMYK and does not say how its inks are stored")
+    assert_eq(refused_colours("b.jpg", with_segment(cmyk_jpeg(INKS, true), 0xE2, icc_segment(1, 1, p3_profile()))),
+              "it is in CMYK with a colour profile, which cannot be converted yet")
+
+// ## What cannot be converted
+
+@test("an image in HDR is used as it is, and says so")
+hdr_refused()
+    val hdr = "it is HDR, whose light sRGB has no room for"
+
+    for t in [16u8, 18]
+        assert_eq(refused_colours("a.png", with_chunk(patches_png(), "cICP", [9, t, 0, 1])), hdr)
+        assert_eq(refused_colours("b.avif", kept(libavif.encode_rgb(patches(), 128, 16, cicp = Some(libavif.Cicp(9, int(t)))).unwrap().bytes())), hdr)
+
+        // A profile may have the codes too, in place of one of its other entries here.
+        val p = kept(p3_profile())
+        val at = 132 + 12 * (tag_place(p, "cprt"))
+        val codes = bytes().text("cicp").be(0, 4).be(9, 1).be(usize(t), 1).be(0, 1).be(1, 1).done()
+        val with = bytes().be(p.len + 12, 4).raw(p[4..<at]).text("cicp").be(p.len, 4).be(12, 4).raw(p[at + 12..]).raw(codes).done()
+
+        assert_eq(refused_colours("c.png", with_chunk(patches_png(), "iCCP", icc_chunk(with))), hdr)
+end hdr_refused
+
+// Which of a profile's entries has this name.
+private tag_place(p: []const u8, name: string) -> usize
+    for i in 0..<number(p, 128, 4).unwrap() do if p[132 + i * 12..<136 + i * 12] == name.bytes then return i
+
+    panic(s"the profile has no $name")
+
+@test("a profile that is broken, or is for other pixels, is a warning, and the image is used as it is")
+profiles_refused()
+    val in_png = (p: []const u8) -> refused_colours("a.png", with_chunk(patches_png(), "iCCP", icc_chunk(p)))
+    val broken = "its colour profile cannot be used: "
+
+    assert(in_png("nonsense".bytes).starts_with(broken))
+    assert(in_png([]).starts_with(broken))
+    assert(in_png(p3_profile()[0..<300]).starts_with(broken))
+    assert_eq(in_png(grey_profile(2.2)), "its colour profile is one for grey images, and it is not grey")
+
+    // Whole to look at, with its curves and primaries gone.
+    val p = p3_profile()
+
+    assert(in_png(bytes().raw(p[0..<128]).be(0, 4).raw(p[132..]).done()).starts_with("its colour profile"))
+    assert_eq(refused_colours("b.png", with_chunk(patches_png(), "cICP", [3, 13, 0, 1])),
+              "its colours have the codes 3 and 13, which juicer does not know")
+    assert_eq(refused_colours("c.png", with_chunk(patches_png(), "cICP", [1, 9, 0, 1])),
+              "its colours have the codes 1 and 9, which juicer does not know")
+
+    // A white with nothing in it.
+    val none = with_chunk(with_chunk(patches_png(), "cHRM", bytes().be(0, 32).done()), "gAMA", bytes().be(45455, 4).done())
+
+    assert(refused_colours("d.png", none).starts_with("its colours cannot be converted: "))
+end profiles_refused
+
+@test("an animation is not warned of, whatever its colours")
+animated_colours()
+    val f = fixture("[images]\nenabled = true\n")
+
+    defer f.remove()
+
+    val images = images_with(f, "a.png", with_chunk(sample("animated.png"), "iCCP", icc_chunk(p3_profile())))
+
+    assert_eq(listed(made(f, images, "/a.png")), "original 48")
+    assert(images.warnings.is_empty())
+
+// ## Copies made before
+
+@test("a copy's name has the image, the format, the quality and the version of how it is made")
+names_of_copies()
+    val f = fixture("[images]\nenabled = true\nwidths = [64]\nformats = [\"webp\"]\nquality = 71\n")
+
+    defer f.remove()
+
+    val source = patches_png()
+    val set = made(f, images_with(f, "a.png", source), "/a.png")
+    val hash = hash_text(content_hash(bytes().raw(source).text("webp 71 2").done()))
+
+    // Changed with RECIPE, whenever the same image comes out as another file.
+    assert_eq(the(set, "webp", 64).url, s"/.image-cache/a-64w.$hash.webp")
+
+// ## Making an image smaller
+
+@test("fine stripes of black and white come out as bright as they look from afar")
+smaller_in_linear_light()
+    val px: Buf[u8] = buf()
+
+    for _ in 0..<64
+        for x in 0..<128 do for _ in 0..<3 do px.push(if x % 2 == 0 then 0 else 255)
+
+    val copy = stb.decode(small_copy("a.png", kept(stb.encode_png(px.view(), 128, 64, 3).unwrap().bytes())), stb.Channels.Rgb).unwrap()
+    val middle = copy.pixels()[(16 * 64 + 32) * 3]
+
+    // Half the light is 188 in sRGB, and the mean of the numbers would be 128.
+    assert(middle >= 186 && middle <= 190, s"$middle")
+end smaller_in_linear_light
+
+@test("the colour of pixels that cannot be seen does not show in a smaller copy")
+smaller_by_alpha()
+    val px: Buf[u8] = buf()
+
+    // Red, and between it green that is wholly transparent.
+    for _ in 0..<64
+        for x in 0..<128 do px.extend(if x % 2 == 0 then [255u8, 0, 0, 255] else [0, 255, 0, 0])
+
+    val copy = stb.decode(small_copy("a.png", kept(stb.encode_png(px.view(), 128, 64, 4).unwrap().bytes())), stb.Channels.Rgba).unwrap()
+    val at = (16 * 64 + 32) * 4
+    val got = copy.pixels()[at..<at + 4]
+
+    assert(got[0] >= 254 && got[1] <= 1 && got[2] == 0 && got[3] >= 126 && got[3] <= 130, s"$got")
+end smaller_by_alpha
+
+// ## Other programs
+
+private program(name: string) -> string
+    for dir in ["/opt/homebrew/bin/", "/usr/local/bin/", "/usr/bin/"] do if exists(dir + name) then return dir + name
+
+    skip(s"$name is not installed on this machine")
+
+private val SRGB_FILE = "/System/Library/ColorSync/Profiles/sRGB Profile.icc"
+
+/** The full-size PNG copy of a JPEG in Display P3, and what `convert` makes of the same file. */
+private beside_program(name: string, convert: (string, string, string) -> []const string)
+    val tool = program(name)
+
+    if !exists(SRGB_FILE) then skip("macOS's profiles are not on this machine")
+
+    val f = fixture("[images]\nenabled = true\nwidths = [64]\nformats = [\"png\"]\n")
+
+    defer f.remove()
+
+    val jpeg = kept(stb.encode_jpg(patches(), 128, 16, 3, 100).unwrap().bytes())
+    val set = made(f, images_with(f, "a.jpg", with_segment(jpeg, 0xE2, icc_segment(1, 1, p3_profile()))), "/a.jpg")
+    val out = join(f.dir, "theirs.png")
+
+    assert_eq(run_program(tool, convert(SRGB_FILE, join(f.dir, "static/a.jpg"), out)).unwrap(), Status.Exited(0))
+
+    val ours = middles(bytes_of(f, the(set, "png", 128)))
+    val theirs = middles(read_bytes(out).unwrap())
+
+    for i in 0..<ours.len do assert((int(ours[i]) - int(theirs[i])).abs() <= 3, s"$name: $ours, $theirs")
+end beside_program
+
+@test("sips, which converts with macOS's own ColorSync, makes the same colours")
+beside_sips()
+    beside_program("sips", (srgb, from, to) -> ["-s", "format", "png", "-m", srgb, from, "--out", to])
+
+@test("ImageMagick makes the same colours")
+beside_magick()
+    beside_program("magick", (srgb, from, to) -> [from, "-profile", srgb, to])

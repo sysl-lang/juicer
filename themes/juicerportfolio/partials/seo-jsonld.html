@@ -20,7 +20,7 @@
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "{{ jsonStr .site.title }}",
-  "url": "{{ relURL '/' }}"{{ if .site.description }},
+  "url": "{{ absURL '/' }}"{{ if .site.description }},
   "description": "{{ jsonStr .site.description }}"{{ end }}
 }
 </script>
@@ -30,9 +30,9 @@
   "@context": "https://schema.org",
   "@type": "Person",
   "name": "{{ if .site.person.name }}{{ jsonStr .site.person.name }}{{ else }}{{ jsonStr .site.title }}{{ end }}",
-  "url": "{{ relURL '/' }}"{{ if .site.person.jobTitle }},
+  "url": "{{ absURL '/' }}"{{ if .site.person.jobTitle }},
   "jobTitle": "{{ jsonStr .site.person.jobTitle }}"{{ end }}{{ if .site.person.image }},
-  "image": "{{ jsonStr .site.person.image }}"{{ end }}{{ if .site.person.email }},
+  "image": "{{ jsonStr (absURL .site.person.image) }}"{{ end }}{{ if .site.person.email }},
   "email": "{{ jsonStr .site.person.email }}"{{ end }}{{ if .site.person.sameAs }},
   "sameAs": [{{ for url, i <- .site.person.sameAs }}{{ if i }},{{ end }}"{{ jsonStr url }}"{{ end }}]{{ end }}
 }
@@ -45,7 +45,7 @@
   "@type": "CreativeWork",
   "name": "{{ jsonStr .page.title }}",
   "url": "{{ jsonStr .page.permalink }}",
-  "image": "{{ jsonStr .page.image }}"{{ if .page.summary }},
+  "image": "{{ jsonStr (absURL .page.image) }}"{{ if .page.summary }},
   "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.dateISO }},
   "dateCreated": "{{ jsonStr .page.dateISO }}"{{ end }}
 }

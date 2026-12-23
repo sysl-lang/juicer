@@ -2,7 +2,7 @@
      Stays out of the way of the photos. -->
 <header class="juicergallery-topbar">
   <div class="juicergallery-topbar-inner">
-    <a class="juicergallery-brand" href="{{ relURL '/' }}">
+    <a class="juicergallery-brand" href="{{ relLangURL '/' }}">
       {{ if .site.juicergallery.logo }}<img class="juicergallery-brand-logo" src="{{ relURL .site.juicergallery.logo }}" alt="">{{ end }}
       <span class="juicergallery-brand-name">{{ .site.title }}</span>
       {{ if .site.tagline }}<span class="juicergallery-brand-tagline">{{ .site.tagline }}</span>{{ end }}

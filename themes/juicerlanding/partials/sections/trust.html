@@ -14,7 +14,7 @@
     <ul class="juicerlanding-trust-list">
       {{ for t <- .site.trust }}
       <li>
-        {{ if t.url }}<a href="{{ t.url }}" rel="noopener">{{ end }}
+        {{ if t.url }}<a href="{{ if startsWith '#' t.url then t.url else relURL t.url }}" rel="noopener">{{ end }}
           <img src="{{ relURL t.logo }}" alt="{{ if t.alt }}{{ t.alt }}{{ else }}Logo{{ end }}" loading="lazy">
         {{ if t.url }}</a>{{ end }}
       </li>

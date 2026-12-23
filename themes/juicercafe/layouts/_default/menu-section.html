@@ -7,7 +7,7 @@
      `items:` frontmatter as the menu index reads. -->
 {{ define content }}
   <article class="juicercafe-page-wrap juicercafe-menu-page">
-    <p class="juicercafe-menu-section-back"><a href="{{ relURL '/menu/' }}">← Full menu</a></p>
+    <p class="juicercafe-menu-section-back"><a href="{{ relLangURL '/menu/' }}">← Full menu</a></p>
     <h1 class="juicercafe-page-title">{{ .page.title }}</h1>
     {{ if .page.summary }}<p class="juicercafe-menu-section-summary juicercafe-menu-section-summary--lg">{{ .page.summary }}</p>{{ end }}
     {{ if .content }}<div class="juicercafe-content juicercafe-menu-intro">{{ .content }}</div>{{ end }}

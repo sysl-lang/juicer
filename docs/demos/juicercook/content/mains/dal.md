@@ -10,6 +10,7 @@ imageAlt: A bowl of yellow dal with tempered spices on top
 summary: A weeknight dal that hides in plain sight on the meal rotation. One pot, no soaking, ready in under an hour.
 category: Main
 cuisine: Indian
+aliases: [/dal/]
 tags: [dal, weeknight, vegetarian]
 ingredients:
   - 200 g red lentils, rinsed

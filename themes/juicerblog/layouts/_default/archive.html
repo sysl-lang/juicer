@@ -22,7 +22,7 @@
       {{ for yr <- .site.pagesByYear }}
       <section class="juicerblog-archive-year">
         <h2 class="juicerblog-archive-year-title">
-          <a href="{{ relURL '/' }}{{ yr.year }}/">{{ yr.year }}</a>
+          <a href="{{ relLangURL '/' }}{{ yr.year }}/">{{ yr.year }}</a>
           <span class="juicerblog-archive-year-count">·
             {{ if yr.count = 1 }}1 post{{ else }}{{ yr.count }} posts{{ end }}
           </span>

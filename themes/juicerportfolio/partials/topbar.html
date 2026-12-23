@@ -3,7 +3,7 @@
      a portfolio's chrome should disappear behind the work. -->
 <header class="juicerportfolio-topbar">
   <div class="juicerportfolio-topbar-inner">
-    <a class="juicerportfolio-brand" href="{{ relURL '/' }}">
+    <a class="juicerportfolio-brand" href="{{ relLangURL '/' }}">
       {{ if .site.juicerportfolio.logo }}<img class="juicerportfolio-brand-logo" src="{{ relURL .site.juicerportfolio.logo }}" alt="">{{ end }}
       <span class="juicerportfolio-brand-name">{{ .site.title }}</span>
       {{ if .site.tagline }}<span class="juicerportfolio-brand-tagline">{{ .site.tagline }}</span>{{ end }}

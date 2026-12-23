@@ -13,7 +13,7 @@
     <main class="juicerchurch-main">
       <article class="juicerchurch-page-wrap">
         <header class="juicerchurch-staff-page-header">
-          {{ if .author.avatar }}<img class="juicerchurch-staff-avatar juicerchurch-staff-avatar--lg" src="{{ .author.avatar }}" alt="{{ .author.name }}">{{ end }}
+          {{ if .author.avatar }}<img class="juicerchurch-staff-avatar juicerchurch-staff-avatar--lg" src="{{ relURL .author.avatar }}" alt="{{ .author.name }}">{{ end }}
           <div>
             <h1 class="juicerchurch-staff-name juicerchurch-staff-name--lg">{{ if .author.name }}{{ .author.name }}{{ else }}{{ .author.id }}{{ end }}</h1>
             {{ if .author.role }}<p class="juicerchurch-staff-role juicerchurch-staff-role--lg">{{ .author.role }}</p>{{ end }}

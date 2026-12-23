@@ -14,8 +14,8 @@
     {{ if .site.finalCta.title }}<h2 class="juicerlanding-final-cta-title">{{ .site.finalCta.title }}</h2>{{ end }}
     {{ if .site.finalCta.body }}<p class="juicerlanding-final-cta-body">{{ .site.finalCta.body }}</p>{{ end }}
     <div class="juicerlanding-final-cta-actions">
-      {{ if .site.finalCta.primaryCta }}<a class="juicerlanding-btn juicerlanding-btn--primary juicerlanding-btn--inverse" href="{{ .site.finalCta.primaryCta.url }}">{{ .site.finalCta.primaryCta.label }}</a>{{ end }}
-      {{ if .site.finalCta.secondaryCta }}<a class="juicerlanding-btn juicerlanding-btn--ghost" href="{{ .site.finalCta.secondaryCta.url }}">{{ .site.finalCta.secondaryCta.label }}</a>{{ end }}
+      {{ if .site.finalCta.primaryCta }}<a class="juicerlanding-btn juicerlanding-btn--primary juicerlanding-btn--inverse" href="{{ if startsWith '#' .site.finalCta.primaryCta.url then .site.finalCta.primaryCta.url else relURL .site.finalCta.primaryCta.url }}">{{ .site.finalCta.primaryCta.label }}</a>{{ end }}
+      {{ if .site.finalCta.secondaryCta }}<a class="juicerlanding-btn juicerlanding-btn--ghost" href="{{ if startsWith '#' .site.finalCta.secondaryCta.url then .site.finalCta.secondaryCta.url else relURL .site.finalCta.secondaryCta.url }}">{{ .site.finalCta.secondaryCta.label }}</a>{{ end }}
     </div>
   </div>
 </section>

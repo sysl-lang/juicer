@@ -1,0 +1,257 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.fs.read_text
+import sysl.text.Search
+
+// What the themes that show pictures, `juicercook`, `juicergallery`, `juicerlanding` and `juicerportfolio`,
+// write into their pages, over small sites under `/sub/`.
+
+/** A site with this theme and these settings, and a home page for each of `homes`. */
+private showing(theme: string, settings: string = "", homes: []const string = [""]) -> Fixture
+    val f = empty_fixture()
+
+    f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x.org/sub/\"\n" +
+                         s"themeDir = \"${repository("themes")}\"\ntheme = \"$theme\"\n$settings\n")
+    for h in homes do f.write(s"content/${h}_index.md", "---\ntitle: S\nlayout: home\n---\n")
+    f
+end showing
+
+private built(f: Fixture) = assert_eq(f.build(), "built")
+
+private has(text: string, part: string) = assert(text.contains(part), s"'$part' is not in: $text")
+
+private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' is in: $text")
+
+private const LINKS = "[[links]]\nlabel = \"Here\"\nurl = \"/here/\"\n[[links]]\nlabel = \"There\"\nurl = \"https://there.org/\"\n"
+
+/** Of the links in a site's footer, one within the site has the base path and one that leaves it is unchanged. */
+private footer_links(theme: string)
+    val f = showing(theme, LINKS)
+
+    defer f.remove()
+
+    built(f)
+    has(f.out("index.html"), "<a href=\"/sub/here/\">Here</a>")
+    has(f.out("index.html"), "<a href=\"https://there.org/\">There</a>")
+
+/** A page of a site in two languages says its own, and the name at its top leads to that language's home page.
+ * The page for what is not found is in the site's default language, as is a site with one.
+ */
+private own_language(theme: string)
+    val f = showing(theme, "languages = [\"en\", \"fr\"]", ["en/", "fr/"])
+
+    defer f.remove()
+
+    f.write("content/fr/a.md", "---\ntitle: A\n---\n")
+    built(f)
+
+    for p in ["fr/index.html", "fr/a/index.html"]
+        has(f.out(p), "<html lang=\"fr\">")
+        has(f.out(p), s"class=\"$theme-brand\" href=\"/sub/fr/\"")
+
+    has(f.out("404.html"), "<html lang=\"en\">")
+
+    val g = showing(theme, "defaultLanguage = \"de\"")
+
+    defer g.remove()
+
+    built(g)
+    has(g.out("index.html"), "<html lang=\"de\">")
+    has(g.out("404.html"), "<html lang=\"de\">")
+end own_language
+
+private const RECIPE = "---\ntitle: Dal\nimage: /img/dal.jpg\ntags: [One Pot]\ningredients: [lentils]\ninstructions: [boil]\n---\n"
+
+@test("a juicercook recipe describes itself to search engines with whole addresses")
+cook_structured_data()
+    val f = showing("juicercook")
+
+    defer f.remove()
+
+    f.write("content/dal.md", RECIPE)
+    built(f)
+    has(f.out("index.html"), "\"url\": \"http://x.org/sub/\"")
+    has(f.out("dal/index.html"), "\"image\": \"http://x.org/sub/img/dal.jpg\"")
+
+@test("a photo of a juicercook recipe is a path, or a map with a caption")
+cook_photos()
+    val f = showing("juicercook")
+
+    defer f.remove()
+
+    f.write("content/dal.md", "---\ntitle: Dal\nphotos:\n  - /img/a.jpg\n  - src: /img/b.jpg\n    caption: B\n---\n")
+    built(f)
+    has(f.out("dal/index.html"), "<img src=\"/sub/img/a.jpg\" alt=\"\"")
+    has(f.out("dal/index.html"), "<img src=\"/sub/img/b.jpg\" alt=\"B\"")
+    has(f.out("dal/index.html"), "<figcaption>B</figcaption>")
+
+@test("the juicercook footer's links keep to the base path")
+cook_footer() = footer_links("juicercook")
+
+@test("juicercook pages say which language they are in, and lead to that language's home page")
+cook_language() = own_language("juicercook")
+
+@test("juicercook's pages of tags are in the language of the recipes in them")
+cook_tags()
+    val f = showing("juicercook", "languages = [\"en\", \"fr\"]", ["en/", "fr/"])
+
+    defer f.remove()
+
+    f.write("content/fr/dal.md", RECIPE)
+    built(f)
+    has(f.out("fr/dal/index.html"), "href=\"/sub/fr/tags/one-pot/\"")
+
+    for p in ["fr/tags/index.html", "fr/tags/one-pot/index.html"] do has(f.out(p), "<html lang=\"fr\">")
+end cook_tags
+
+@test("the juicergallery home page has the newest gallery first, and those of one date by name")
+gallery_order()
+    val f = showing("juicergallery")
+
+    defer f.remove()
+
+    for (name, date) in [("a", "2024-03-20"), ("b", "2024-01-31"), ("c", "2024-09-15"), ("d", "2024-06-02"), ("e", "2024-03-20")]
+        f.write(s"content/$name/_index.md", s"---\ntitle: $name\ncover: /img/$name.jpg\ndate: $date\n---\n")
+
+    f.write("content/words/_index.md", "---\ntitle: No cover\n---\n")
+    built(f)
+
+    val home = f.out("index.html")
+    var seen = 0
+
+    for name in ["c", "d", "a", "e", "b"]
+        val at = home.index_of(s"class=\"juicergallery-cover-card\" href=\"/sub/$name/\"").expect(s"$name on the home page")
+
+        assert(at > seen, name)
+        seen = at
+
+    lacks(home, "No cover")
+end gallery_order
+
+@test("a juicergallery describes its photos to search engines with whole addresses, however each is written")
+gallery_structured_data()
+    val f = showing("juicergallery")
+
+    defer f.remove()
+
+    f.write("content/trip/_index.md",
+            "---\ntitle: Trip\nphotos:\n  - /img/a.jpg\n  - src: /img/b.jpg\n  - https://there.org/c.jpg\n---\n")
+    built(f)
+    has(f.out("index.html"), "\"url\": \"http://x.org/sub/\"")
+
+    for url in ["http://x.org/sub/img/a.jpg", "http://x.org/sub/img/b.jpg", "https://there.org/c.jpg"]
+        has(f.out("trip/index.html"), s"\"contentUrl\": \"$url\"")
+
+    has(f.out("trip/index.html"), "<a class=\"juicergallery-photo-link\" href=\"/sub/img/a.jpg\"")
+end gallery_structured_data
+
+@test("the juicergallery footer's links keep to the base path")
+gallery_footer() = footer_links("juicergallery")
+
+@test("juicergallery pages say which language they are in, and lead to that language's home page")
+gallery_language() = own_language("juicergallery")
+
+@test("the juicergallery part for one photo takes its path, or a map with a caption")
+gallery_photo_card()
+    val f = showing("juicergallery")
+
+    defer f.remove()
+
+    f.write("layouts/_default/cards.html", "{{ define content }}{{ partial 'photo-card' '/img/a.jpg' }}{{ partial 'photo-card' {src: '/img/b.jpg', caption: 'B'} }}{{ end }}")
+    f.write("content/a.md", "---\ntitle: A\nlayout: cards\n---\n")
+    built(f)
+    has(f.out("a/index.html"), "href=\"/sub/img/a.jpg\"")
+    has(f.out("a/index.html"), "<img src=\"/sub/img/b.jpg\"")
+    has(f.out("a/index.html"), "<figcaption class=\"juicergallery-photo-caption\">B</figcaption>")
+
+/** The sections of a landing page that have buttons, and the bars above and below it, all leading to `url`. */
+private buttons(url: string) -> string =
+    s"[topbarCta]\nlabel = \"Bar\"\nurl = \"$url\"\n[[topnav]]\nlabel = \"Nav\"\nurl = \"$url\"\n" +
+    s"[hero]\nheadline = \"H\"\nprimaryCta = { label = \"One\", url = \"$url\" }\nsecondaryCta = { label = \"Two\", url = \"$url\" }\n" +
+    s"[finalCta]\ntitle = \"F\"\nprimaryCta = { label = \"Three\", url = \"$url\" }\nsecondaryCta = { label = \"Four\", url = \"$url\" }\n" +
+    s"[[pricing]]\ntier = \"T\"\nprice = \"1\"\ncta = { label = \"Five\", url = \"$url\" }\n" +
+    s"[[trust]]\nlogo = \"/a.svg\"\nurl = \"$url\"\n" +
+    s"[[footerColumns]]\ntitle = \"C\"\nlinks = [{ label = \"Foot\", url = \"$url\" }]\n"
+
+private count(text: string, part: string) -> int
+    var n = 0
+    var rest = text
+
+    loop
+        rest.index_of(part) match
+            Some(i) ->
+                n += 1
+                rest = rest[i + part.len..<rest.len]
+            None -> return n
+end count
+
+@test("every link that juicerlanding makes of a setting keeps to the base path")
+landing_links()
+    for (url, there) in [("/start/", "/sub/start/"), ("https://there.org/", "https://there.org/"), ("mailto:a@b.org", "mailto:a@b.org")]
+        val f = showing("juicerlanding", buttons(url))
+
+        defer f.remove()
+
+        built(f)
+        assert_eq(count(f.out("index.html"), s"href=\"$there\""), 9)
+end landing_links
+
+@test("a link to a part of the juicerlanding home page leads there from every page, in the page's language")
+landing_anchors()
+    val f = showing("juicerlanding", "languages = [\"en\", \"fr\"]\n" + buttons("#pricing"), ["en/", "fr/"])
+
+    defer f.remove()
+
+    f.write("content/fr/a.md", "---\ntitle: A\n---\n")
+    built(f)
+
+    // The bars above and below are on every page, and the rest is on the home page.
+    assert_eq(count(f.out("fr/a/index.html"), "href=\"/sub/fr/#pricing\""), 3)
+    assert_eq(count(f.out("fr/index.html"), "href=\"/sub/fr/#pricing\""), 3)
+    assert_eq(count(f.out("fr/index.html"), "href=\"#pricing\""), 6)
+end landing_anchors
+
+@test("juicerlanding describes the organization to search engines with whole addresses")
+landing_structured_data()
+    val f = showing("juicerlanding", "[organization]\nname = \"O\"\nlogo = \"/img/o.svg\"")
+
+    defer f.remove()
+
+    built(f)
+    assert_eq(count(f.out("index.html"), "\"url\": \"http://x.org/sub/\""), 2)
+    has(f.out("index.html"), "\"logo\": \"http://x.org/sub/img/o.svg\"")
+
+@test("juicerlanding pages say which language they are in, and lead to that language's home page")
+landing_language() = own_language("juicerlanding")
+
+@test("a juicerportfolio project describes itself to search engines with whole addresses, and its links keep to the base path")
+portfolio_project()
+    val f = showing("juicerportfolio", "[person]\nname = \"P\"\nimage = \"/img/p.jpg\"")
+
+    defer f.remove()
+
+    f.write("content/chair.md", "---\ntitle: Chair\nlayout: project\nimage: /img/chair.jpg\nlink: { label: Buy, url: /shop/ }\n---\n")
+    built(f)
+    assert_eq(count(f.out("index.html"), "\"url\": \"http://x.org/sub/\""), 2)
+    has(f.out("index.html"), "\"image\": \"http://x.org/sub/img/p.jpg\"")
+    has(f.out("chair/index.html"), "\"image\": \"http://x.org/sub/img/chair.jpg\"")
+    has(f.out("chair/index.html"), "<a href=\"/sub/shop/\" rel=\"noopener\">Buy")
+end portfolio_project
+
+@test("the juicerportfolio footer's links keep to the base path")
+portfolio_footer() = footer_links("juicerportfolio")
+
+@test("juicerportfolio pages say which language they are in, and lead to that language's home page")
+portfolio_language() = own_language("juicerportfolio")
+
+@test("each of GitHub's alerts has a style in the themes that show pictures")
+shows_alert_styles()
+    for theme in ["juicercook", "juicergallery", "juicerlanding", "juicerportfolio"]
+        val css = read_text(repository(s"themes/$theme/static/$theme.css")).expect("a style sheet")
+
+        // A note has the colour that the others replace.
+        for kind in ["", "-tip", "-important", "-warning", "-caution"]
+            has(css, s"\n.markdown-alert$kind ")
+            has(css, s"\n[data-theme=\"dark\"] .markdown-alert$kind ")
+end shows_alert_styles

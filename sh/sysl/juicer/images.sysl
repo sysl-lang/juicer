@@ -6,11 +6,14 @@ import sh.sysl.squiggly
 import sh.sysl.stb
 import sh.sysl.toml
 import sysl.buf.{Buf, buf}
+import sysl.checksum.crc32
 import sysl.container.{Map, map}
 import sysl.encoding.{Percent, percent_string}
 import sysl.fs.{is_file, metadata, read_bytes}
 import sysl.path.{extension, file_name, is_absolute, join, normalize, stem}
+import sysl.sync.Atomic
 import sysl.text.{Search, split, to_lower}
+import sysl.threads.{ScopedThread, scope}
 
 // The site's images as templates ask for them: how large one is, and copies of it at the widths and in
 // the formats that `[images]` in the configuration names.
@@ -50,7 +53,7 @@ struct Images
             None -> return Ok(None)
 
         self.header(file)? match
-            Some(h) -> Ok(if h.cropped then None else Some((h.width(), h.height())))
+            Some(h) -> Ok(Some((h.width(), h.height())))
             None -> Ok(None)
 
     /** `name` as an image to show: its own URL and size, and the copies there are of it. The size is
@@ -120,11 +123,6 @@ struct Images
             Some(h) -> h
             None -> return Ok(ImageSet("", 0, 0, []))
 
-        if h.cropped then
-            self.warn(file, "the image is cropped, which cannot be read yet, so it has no size and no copies")
-
-            return Ok(ImageSet("", 0, 0, []))
-
         if !self.settings.enabled then return Ok(ImageSet("", h.width(), h.height(), []))
 
         if long(h.stored_width) * long(h.stored_height) > MOST_PIXELS then
@@ -135,11 +133,15 @@ struct Images
         if !is_whole_image(h.kind, bytes) then
             return Err(mistake_in(file, "the image is cut short: the file stops before it does"))
 
-        h.colours match
-            Some(name) -> self.warn(file, s"the image's colours are $name, and copies would lose them, so it is used as it is")
-            None -> ()
+        // An animation is used as it is whatever its colours are, and that is nothing to be warned of.
+        val (as_it_is, conversion) = if h.animated then (true, None) else to_srgb(h) match
+            Ok(c) -> (false, c)
+            Err(why) ->
+                self.warn(file, s"the image has no smaller copies: $why. It is used as it is")
+                (true, None)
 
-        val work = Work(file, bytes, h, content_hash(bytes), stem(file_name(file).unwrap_or(file)).unwrap_or("image"), buf())
+        val work = Work(file, bytes, h, as_it_is, conversion, content_hash(bytes),
+                        stem(file_name(file).unwrap_or(file)).unwrap_or("image"), buf())
         val out: Buf[Variant] = buf()
 
         for f in self.settings.formats
@@ -148,8 +150,29 @@ struct Images
                     Some(v) -> out.push(v)
                     None -> ()
 
+        self.make_missing(work)?
         Ok(ImageSet("", h.width(), h.height(), out.into_view()))
     end make
+
+    // Make the copies that the cache does not have.
+    private make_missing(self, work: Work) -> Result[unit, BuildError]
+        if work.missing.is_empty() then return Ok(())
+
+        val pixels = decoded(work)?
+
+        // The widest take the longest, so they are begun first.
+        work.missing.sort_stable_by((a, b) -> a.width > b.width)
+
+        for (copy, made) in all_encoded(pixels.view(), work.header, work.missing.view(), self.settings.quality)
+            val bytes = made match
+                Ok(b) -> b
+                Err(why) -> return Err(mistake_in(work.file,
+                    s"a ${copy.width} by ${copy.height} ${copy.kind.title()} copy could not be made: $why"))
+
+            write_ahead(self.destination, copy.rel, bytes)?
+
+        Ok(())
+    end make_missing
 
     // The widths to make of an image this wide: those that are smaller, and its own.
     private widths_for(self, own: int) -> []int
@@ -160,14 +183,16 @@ struct Images
         out.push(own)
         out.into_view()
 
-    // One copy, made or found in the cache, unless the image cannot have it.
+    // One copy, unless the image cannot have it. If the cache does not have it either, it is among `work.missing`
+    // from now on.
     private variant(self, work: Work, format: ImageFormat, width: int) -> Result[Option[Variant], BuildError]
         val h = work.header
         val kind = format.kind.unwrap_or(h.kind)
 
-        // An image that is already what is asked for is not put through an encoder again. This is also
-        // the one copy of an animation, and of an image whose colours an encoder would not keep.
-        if width == h.width() && kind == h.kind then
+        // An image that is already what is asked for is not put through an encoder again, and keeps its own
+        // colours. This is also the one copy of an image that is used as it is. A cropped one is made anew,
+        // since not every browser would crop it.
+        if width == h.width() && kind == h.kind && (work.as_it_is || !h.cropped) then
             val name = s"${work.stem}-${width}w.${hash_text(work.hash)}.${kind.extension()}"
             val rel = self.copy_of(work, name)
 
@@ -175,7 +200,7 @@ struct Images
 
             return Ok(Some(self.described(format, kind, width, name)))
 
-        if h.animated || h.colours.is_some() || kind == ImageKind.Gif then return Ok(None)
+        if work.as_it_is || kind == ImageKind.Gif then return Ok(None)
 
         val height = scaled(h.height(), width, h.width())
 
@@ -191,13 +216,8 @@ struct Images
         val rel = self.copy_of(work, name)
 
         if !is_copy(join(self.destination, rel), kind, width, height) then
-            if work.pixels.is_empty() then work.pixels.push(decoded(work.file, work.bytes, h)?)
-
-            val made = encoded(work.pixels[0], h, kind, width, height, quality) match
-                Ok(b) -> b
-                Err(why) -> return Err(mistake_in(work.file, s"a $width by $height ${kind.title()} copy could not be made: $why"))
-
-            write_ahead(self.destination, rel, made)?
+            // `original` may be a format that is also asked for by its name.
+            if !work.missing.view().iter().any(c -> c.rel == rel) then work.missing.push(Missing(kind, width, height, rel))
 
         Ok(Some(self.described(format, kind, width, name)))
     end variant
@@ -237,16 +257,26 @@ struct Variant
     url: string
     mime: string
 
-// An image that copies are being made of. Its pixels are decoded for the first copy that the cache does
-// not have, and are then in `pixels`.
+// An image that copies are being made of.
 private struct Work
     file: string
     bytes: []const u8
     header: ImageHeader
+
+    // Whether there can be no copy of it but the image itself.
+    as_it_is: bool
+    conversion: Option[ToSrgb]
     hash: u64
     stem: string
-    pixels: Buf[Pixels]
+    missing: Buf[Missing]
 end Work
+
+// A copy that the cache does not have, and its place under the destination.
+private struct Missing
+    kind: ImageKind
+    width: int
+    height: int
+    rel: string
 
 /** The images of `site`, built into `destination`, those that `[assets]` copies there included. */
 images_for(site: Site, destination: string, assets: BuiltAssets) -> Result[Images, BuildError]
@@ -473,63 +503,131 @@ private[juicer] hash_text(h: u64) -> string = f"$h%016x"
 
 // Changed whenever the same image and settings would come out as a different file, so that copies made
 // the old way are not taken for new ones.
-private const RECIPE: int = 1
+private const RECIPE: int = 2
 
 // What a transparent image is seen against in a format that has no transparency.
 private const BACKGROUND: uint = 255
 
-// Decoded pixels, still in the storage of the library that decoded them.
+// Decoded pixels: still in the storage of the library that decoded them, or in juicer's own.
 private enum Pixels
     Stb(image: &stb.Image)
     Webp(image: &libwebp.Image)
     Avif(image: &libavif.Image)
+    Own(px: []const u8, width: int, height: int)
 
     view(self) -> []const u8 = self match
         Stb(i) -> i.pixels()
         Webp(i) -> i.pixels()
         Avif(i) -> i.pixels()
+        Own(px, _, _) -> px
 
     shape(self) -> (int, int) = self match
         Stb(i) -> (i.width, i.height)
         Webp(i) -> (i.width, i.height)
         Avif(i) -> (i.width, i.height)
+        Own(_, w, h) -> (w, h)
 end Pixels
 
 // How many channels an image is worked on in: four where it has transparency.
-private channels_of(h: ImageHeader) -> int = if h.alpha then 4 else 3
+private channels_of(alpha: bool) -> int = if alpha then 4 else 3
 
-private decoded(file: string, bytes: []const u8, h: ImageHeader) -> Result[Pixels, BuildError]
-    val p = decode_as(h, bytes) match
+// The pixels of an image in sRGB.
+private decoded(work: Work) -> Result[Pixels, BuildError]
+    val h = work.header
+    val p = decode_as(h, work.bytes) match
         Ok(p) -> p
-        Err(why) -> return Err(mistake_in(file, s"the ${h.kind.title()} image cannot be read: $why"))
+        Err(why) -> return Err(mistake_in(work.file, s"the ${h.kind.title()} image cannot be read: $why"))
 
     if p.shape() != (h.stored_width, h.stored_height) then
-        return Err(mistake_in(file, s"the ${h.kind.title()} image is damaged: it is not the size its header says"))
+        return Err(mistake_in(work.file, s"the ${h.kind.title()} image is damaged: it is not the size its header says"))
 
-    Ok(p)
+    work.conversion match
+        Some(c) -> c.apply(p.view(), usize(channels_of(h.alpha))) match
+            Ok(px) -> Ok(Pixels.Own(px, h.stored_width, h.stored_height))
+            Err(why) -> Err(mistake_in(work.file, s"the image's colours cannot be converted: $why"))
+        None -> Ok(p)
+end decoded
 
 private decode_as(h: ImageHeader, bytes: []const u8) -> Result[Pixels, string] = h.kind match
     ImageKind.Webp -> (if h.alpha then libwebp.decode_rgba(bytes) else libwebp.decode_rgb(bytes)) match
         Ok(i) -> Ok(Pixels.Webp(i))
         Err(e) -> Err(e.message())
     ImageKind.Avif -> (if h.alpha then libavif.decode_rgba(bytes) else libavif.decode_rgb(bytes)) match
-        Ok(i) -> Ok(Pixels.Avif(i))
+        Ok(i) ->
+            if !i.info.cropped && i.info.quarter_turns == 0 && i.info.mirror == libavif.Mirror.Unmirrored then
+                return Ok(Pixels.Avif(i))
+
+            i.transformed() match
+                Ok(p) -> Ok(Pixels.Own(p.pixels(), p.width, p.height))
+                Err(e) -> Err(e.message())
         Err(e) -> Err(e.message())
     _ -> stb.decode(bytes, if h.alpha then stb.Channels.Rgba else stb.Channels.Rgb) match
         Ok(i) -> Ok(Pixels.Stb(i))
         Err(e) -> Err(e.message())
 
+// How many copies of an image are made at once. The widest takes about as long as all the others together, so
+// more would gain little.
+private const COPIERS: usize = 4
+
+// What the making of a copy has to know of its image. It holds no references, so that threads can share it.
+private struct Raster
+    kind: ImageKind
+    stored_width: int
+    stored_height: int
+    turn: Turn
+    alpha: bool
+
+// Every copy in `wanted` as a file, or why it cannot be one. Which thread made it changes nothing in it.
+private all_encoded(px: []const u8, h: ImageHeader, wanted: []const Missing, quality: int) -> []const (Missing, Result[[]const u8, string])
+    val raster = Raster(h.kind, h.stored_width, h.stored_height, h.turn, h.alpha)
+    val asked: Buf[(ImageKind, int, int)] = buf()
+
+    for c in wanted do asked.push((c.kind, c.width, c.height))
+
+    val sizes = asked.into_view()
+    val next: &sync Atomic[usize] = Atomic(0)
+
+    val made = scope((s) ->
+        val copiers: Buf[ScopedThread[Buf[(usize, Result[[]const u8, string])]]] = buf()
+
+        for _ in 0..<COPIERS.min(cpu_count()).min(sizes.len)
+            copiers.push(s.spawn(() ->
+                val done: Buf[(usize, Result[[]const u8, string])] = buf()
+
+                loop
+                    val i = next.add(1)
+
+                    if i >= sizes.len then break
+
+                    val (kind, width, height) = sizes[i]
+
+                    done.push((i, encoded(px, raster, kind, width, height, quality)))
+
+                done))
+
+        val all: Buf[(usize, Result[[]const u8, string])] = buf()
+
+        for c in copiers do all.extend(c.join().view())
+
+        all)
+    val out: Buf[(Missing, Result[[]const u8, string])] = buf()
+
+    for (i, file) in made do out.push((wanted[i], file))
+
+    out.into_view()
+end all_encoded
+
 // The upright image at `width` by `height` as a file of the format `kind`.
-private encoded(p: Pixels, h: ImageHeader, kind: ImageKind, width: int, height: int, quality: int) -> Result[[]const u8, string]
-    val n = channels_of(h)
+private encoded(px: []const u8, h: Raster, kind: ImageKind, width: int, height: int, quality: int) -> Result[[]const u8, string]
+    val n = channels_of(h.alpha)
     val (w, t) = if h.turn.swap then (height, width) else (width, height)
-    val small = if w == h.stored_width && t == h.stored_height then p.view() else resized(p.view(), h, w, t)?
+    val small = if w == h.stored_width && t == h.stored_height then px else resized(px, h, w, t)?
     val upright = if h.turn.is_none() then small else turned(small, w, t, n, h.turn)
 
     encode(upright, width, height, h, kind, quality)
 
-private resized(px: []const u8, h: ImageHeader, width: int, height: int) -> Result[[]u8, string]
-    val n = channels_of(h)
+private resized(px: []const u8, h: Raster, width: int, height: int) -> Result[[]u8, string]
+    val n = channels_of(h.alpha)
     val out: []u8 = [0; usize(width) * usize(height) * usize(n)]
 
     stb.resize(px, h.stored_width, h.stored_height, out, width, height,
@@ -559,7 +657,7 @@ private turned(px: []const u8, width: int, height: int, channels: int, t: Turn) 
     out
 end turned
 
-private encode(px: []const u8, width: int, height: int, h: ImageHeader, kind: ImageKind, quality: int) -> Result[[]const u8, string] =
+private encode(px: []const u8, width: int, height: int, h: Raster, kind: ImageKind, quality: int) -> Result[[]const u8, string] =
     kind match
         ImageKind.Webp ->
             (if h.alpha then libwebp.encode_rgba(px, width, height, f32(quality))
@@ -581,8 +679,8 @@ private encode(px: []const u8, width: int, height: int, h: ImageHeader, kind: Im
                 Ok(e) -> Ok(copied(e.bytes()))
                 Err(e) -> Err(e.message())
         ImageKind.Png ->
-            stb.encode_png(px, width, height, channels_of(h)) match
-                Ok(e) -> Ok(copied(e.bytes()))
+            stb.encode_png(px, width, height, channels_of(h.alpha)) match
+                Ok(e) -> Ok(marked_srgb(e.bytes()))
                 Err(e) -> Err(e.message())
         ImageKind.Gif -> Err("juicer does not write GIF")
 end encode
@@ -596,6 +694,25 @@ private copied(bytes: []const u8) -> []const u8
 
     out.extend(bytes)
     out.into_view()
+
+// A PNG with the chunk that says it is sRGB, thirteen bytes of it after the 33 of the signature and the
+// header. AVIF always says so with its codes. JPEG and WebP could only by carrying a profile, and are taken
+// for sRGB without one.
+private marked_srgb(png: []const u8) -> []const u8
+    val out: Buf[u8] = buf()
+    val said: Buf[u8] = buf()
+
+    said.extend("sRGB\0".bytes)
+
+    val sum = crc32(said.view())
+
+    out.extend(png[0..<33])
+    out.extend([0, 0, 0, 1])
+    out.extend(said.view())
+    for i in 0..<4 do out.push(u8((sum >> u32((3 - i) * 8)) & 0xFF))
+    out.extend(png[33..])
+    out.into_view()
+end marked_srgb
 
 // Four channels as three, over the background, as a browser would show them.
 private flattened(px: []const u8) -> []u8

@@ -1,6 +1,6 @@
 <header class="juicercook-topbar">
   <div class="juicercook-topbar-inner">
-    <a class="juicercook-brand" href="{{ relURL '/' }}">
+    <a class="juicercook-brand" href="{{ relLangURL '/' }}">
       {{ if .site.juicercook.logo }}<img class="juicercook-brand-logo" src="{{ relURL .site.juicercook.logo }}" alt="">{{ end }}
       <span class="juicercook-brand-name">{{ .site.title }}</span>
       {{ if .site.tagline }}<span class="juicercook-brand-tagline">{{ .site.tagline }}</span>{{ end }}

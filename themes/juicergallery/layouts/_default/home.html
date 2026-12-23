@@ -1,6 +1,6 @@
 <!-- Gallery home: optional intro paragraph from _index.md content,
      then a cover grid of every top-level gallery section, sorted
-     newest-first by date.
+     newest first by date.
 
      A "gallery" is any top-level section with a `cover:` frontmatter.
      Sections without a cover are silently omitted from the grid
@@ -19,7 +19,8 @@
     </div>
   </section>
 
-  {{ galleries := .page.subsections | filter `.cover` }}
+  {{ // Reversed twice, so that galleries of one date keep the order that juicer gives them. }}
+  {{ galleries := .page.subsections | filter `.cover` | reverse | sortBy `.dateISO` | reverse }}
   {{ if galleries }}
   <section class="juicergallery-cover-grid" aria-label="Galleries">
     {{ for g <- galleries }}

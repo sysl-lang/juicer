@@ -68,6 +68,65 @@ copy_failure_keeps_site()
     assert(!exists(join(f.dir, "fresh")), "nothing is left")
 end copy_failure_keeps_site
 
+// ## A build that was killed
+
+@test("what killed builds left is removed by the next one, whether they had locked it yet or not")
+abandoned_removed()
+    val f = small()
+
+    defer f.remove()
+
+    assert_eq(f.build(), "built")
+
+    val clean = top_of(f)
+
+    f.write("public/.juicer-build.pending-dead-1/.juicer-lock", "")
+    f.write("public/.juicer-build.pending-dead-1/deep/er/index.html", "half a site")
+    f.write("public/.juicer-build.pending-dead-2/index.html", "half a site")
+    make_dir_all(join(f.dir, "public/.juicer-build.pending-dead-3")).expect("a directory")
+
+    assert_eq(f.build(), "built")
+    assert_eq(top_of(f), clean)
+end abandoned_removed
+
+@test("what a build that is still running has is left alone, and it finishes")
+running_kept()
+    val f = small()
+
+    defer f.remove()
+
+    assert_eq(f.build(), "built")
+
+    val out = join(f.dir, "public")
+    val clean = top_of(f)
+    var other = Some(work_directory(out).expect("a work directory"))
+    val dir = other.unwrap().dir
+
+    write_text(join(dir, "index.html"), "theirs").expect("a file")
+    assert_eq(f.build(), "built")
+    assert_eq(read_text(join(dir, "index.html")).expect("still there"), "theirs")
+
+    // Without the lock, which goes with the build that held it, it is abandoned.
+    other = None
+    assert_eq(f.build(), "built")
+    assert_eq(top_of(f), clean)
+end running_kept
+
+@test("a file, a link and a directory of somebody else's by names like a work directory's are left alone")
+abandoned_by_name()
+    val f = small()
+
+    defer f.remove()
+
+    f.write("public/.juicer-build.pending-file", "mine")
+    f.write("public/.juicer-builds/mine.txt", "mine")
+    f.write("elsewhere/mine.txt", "mine")
+    symlink(join(f.dir, "elsewhere"), join(f.dir, "public/.juicer-build.pending-link")).expect("a link")
+
+    assert_eq(f.build(), "built")
+    assert(f.has(".juicer-build.pending-file") && f.has(".juicer-builds/mine.txt") && f.has(".juicer-build.pending-link/mine.txt"), top_of(f))
+end abandoned_by_name
+
 private has_text(text: string, part: string) = assert(text.contains(part), s"'$part' should be in: $text")
 
 // ## Files the site no longer has

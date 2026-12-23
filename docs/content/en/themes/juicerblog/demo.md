@@ -23,15 +23,15 @@ covering both Phase 1 and Phase 2 blog features:
 - **A 3-post series** ("Reading on screens · Part N of 3") with the
   series-progress badge above the body and the "In this series"
   sidebar.
-- **Pagination** at 4 posts/page on the home + archive listings.
+- **A curated home page** with the five latest posts and the tags; every
+  post is in the archive, by year.
 - **`[permalinks]` with `posts = ":year/:month/:slug/"`** — every
   post lives at `/<year>/<month>/<slug>/` regardless of its source
   filename.
 - **Year + month archives** via `dateArchives = true`.
 - **Aliases** on one post (old URL redirects to new).
-- **Server-side syntax highlighting** (Scala, JS, TOML, Bash) via
-  bundled `grammars/`.
-- **Atom + RSS feeds** at `/feed.xml` and `/feed.rss`.
+- **Server-side syntax highlighting** of Scala, JavaScript, TOML and Bash.
+- **Atom feeds** at `/feed.xml` and for every tag, linked in the footer.
 - **OpenGraph + Twitter card meta** in `<head>` on every post.
 
 ## Preview locally

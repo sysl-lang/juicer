@@ -1,5 +1,6 @@
 module sh.sysl.juicer
 
+import sh.sysl.markdown.emoji_for
 import sh.sysl.squiggly
 import sh.sysl.toml
 import sysl.buf.{Buf, buf}
@@ -297,6 +298,8 @@ private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.V
 
     e.define("markdownify", 1, 1, (_, a) -> Ok(squiggly.Str(markdown(text_arg(a[0])?).trim())))
 
+    e.define("emojify", 1, 1, (_, a) -> Ok(squiggly.Str(emojified(text_arg(a[0])?))))
+
     e.define("i18n", 1, 2, (_, a) ->
         val (language, key) = in_page(a)?
 
@@ -306,6 +309,36 @@ private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.V
         squiggly.Obj(_) -> Ok(squiggly.Str(og_tags(at, a[0], c.root_value().get("site").unwrap_or(squiggly.Null))))
         v -> squiggly.fail(s"expected a page, but got ${v.kind()}"))
 end define_functions
+
+// `text` with each emoji that it names as GitHub does, such as `:smile:`, in place of the name. Any other
+// text between colons stays as it is.
+private emojified(text: string) -> string
+    var out = str_builder()
+    var rest = text
+
+    loop
+        val colon = rest.index_of(":") match
+            Some(i) -> i
+            None ->
+                out.push(rest)
+                return out.finish()
+
+        out.push(rest[0..<colon])
+        rest = rest[colon + 1..<rest.len]
+
+        // The colon that ends a name that is none may begin the next.
+        val end = rest.index_of(":").unwrap_or(rest.len)
+
+        emoji_for(rest[0..<end]) match
+            Some(emoji) if end < rest.len ->
+                out.push(emoji)
+                rest = rest[end + 1..<rest.len]
+            _ ->
+                out.push(":")
+                out.push(rest[0..<end])
+                rest = rest[end..<rest.len]
+    end loop
+end emojified
 
 // The URL of an asset the site builds. Any other name is unchanged, so a template can ask for a file
 // that only some sites build, and a misspelt name is seen in the page.

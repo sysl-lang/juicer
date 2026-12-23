@@ -10,14 +10,14 @@
   <div class="juicerblog-page">
     <header class="juicerblog-topbar">
       <div class="juicerblog-topbar-inner">
-        <a class="juicerblog-brand" href="{{ relURL '/' }}">{{ .site.title }}</a>
+        <a class="juicerblog-brand" href="{{ relLangURL '/' }}">{{ .site.title }}</a>
       </div>
     </header>
     <main class="juicerblog-main">
       <div class="juicerblog-404">
         <h1>404</h1>
         <p>Sorry, that page isn't here.</p>
-        <p><a href="{{ relURL '/' }}">← Back to {{ .site.title }}</a></p>
+        <p><a href="{{ relLangURL '/' }}">← Back to {{ .site.title }}</a></p>
       </div>
     </main>
     <footer class="juicerblog-footer">

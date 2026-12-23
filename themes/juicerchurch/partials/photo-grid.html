@@ -10,7 +10,7 @@
 <ul class="juicerchurch-photo-grid">
   {{ for p <- . }}
   <li class="juicerchurch-photo-tile{{ if p.caption }} has-caption{{ end }}">
-    <img src="{{ p.src }}" alt="{{ if p.alt }}{{ p.alt }}{{ else }}{{ if p.caption }}{{ p.caption }}{{ else }}Photo{{ end }}{{ end }}" loading="lazy">
+    <img src="{{ relURL p.src }}" alt="{{ if p.alt }}{{ p.alt }}{{ else }}{{ if p.caption }}{{ p.caption }}{{ else }}Photo{{ end }}{{ end }}" loading="lazy">
     {{ if p.caption }}<figcaption class="juicerchurch-photo-caption">{{ p.caption }}</figcaption>{{ end }}
   </li>
   {{ end }}
