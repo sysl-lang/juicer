@@ -5,12 +5,14 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Not found — {{ .site.title }}</title>
   <link rel="stylesheet" href="{{ relURL '/juicerblog.css' }}">
+  {{ partial 'palette' . }}
 </head>
 <body>
   <div class="juicerblog-page">
     <header class="juicerblog-topbar">
       <div class="juicerblog-topbar-inner">
         <a class="juicerblog-brand" href="{{ relLangURL '/' }}">{{ .site.title }}</a>
+        {{ partial 'theme-toggle' . }}
       </div>
     </header>
     <main class="juicerblog-main">

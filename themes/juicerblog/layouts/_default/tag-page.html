@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>#{{ .term.name }} — {{ .site.title }}</title>
   <link rel="stylesheet" href="{{ relURL '/juicerblog.css' }}">
+  {{ partial 'palette' . }}
 </head>
 <body>
   <div class="juicerblog-page">
@@ -14,6 +15,7 @@
         <nav class="juicerblog-nav" aria-label="Main">
           <a href="{{ relLangURL '/' }}">Home</a>
           <a href="{{ relLangURL '/tags/' }}">Tags</a>
+          {{ partial 'theme-toggle' . }}
         </nav>
       </div>
     </header>

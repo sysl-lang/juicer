@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Authors — {{ .site.title }}</title>
   <link rel="stylesheet" href="{{ relURL '/juicerblog.css' }}">
+  {{ partial 'palette' . }}
   <!-- author-list / author-page render outside the baseof pipeline (engine
        walks the registry directly and writes one HTML per author), so head +
        chrome are inlined. Topbar / footer come from the regular partials. -->

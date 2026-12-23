@@ -52,8 +52,10 @@
     </section>
     {{ end }}
 
+    {{ if .site.pagesByPath[relLangURL '/events/'] }}
     <p class="juicerchurch-event-back">
       <a href="{{ relLangURL '/events/' }}">← All events</a>
     </p>
+    {{ end }}
   </article>
 {{ end }}

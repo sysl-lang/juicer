@@ -6,6 +6,7 @@
   <title>{{ if .author.name }}{{ .author.name }}{{ else }}{{ .author.id }}{{ end }} — {{ .site.title }}</title>
   {{ if .author.bio }}<meta name="description" content="{{ .author.bio }}">{{ end }}
   <link rel="stylesheet" href="{{ relURL '/juicercafe.css' }}">
+  {{ partial 'palette' . }}
 </head>
 <body>
   <div class="juicercafe-page">

@@ -42,9 +42,12 @@ time      = "7:00 PM"
 note      = "Hymn sing + Bible study. All ages welcome."
 
 # ============================================================
-# Visit info — surfaced on the homepage and on /visit/.
+# Visit info — the address is in the footer. `welcome` is what the
+# "First time visiting?" panel at the end of the homepage says, and
+# without it there is no panel.
 # ============================================================
 [visit]
+welcome     = "We'd love to meet you. Sundays at 10:30 — traditional liturgy, a real sermon, free coffee, no awkward \"stand up if you're new\" moments. Childcare for ages 0–4."
 address     = "123 Main Street"
 city        = "Springfield"
 state       = "IL"

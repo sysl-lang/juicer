@@ -4,21 +4,25 @@
        1. Latest sermon (the most recent dated page using `layout: sermon`)
        2. Upcoming events (next three from .site.events)
        3. Recent photos (six newest from .site.photos)
-       4. "I'm new" CTA panel
+       4. "I'm new" CTA panel, whose words are `welcome` in [visit]
      Closing visit CTA at the bottom of the hero.
 
      Each strip is gated on data availability — empty surfaces silently
      omit the section so a fresh site (no sermons yet, no events on the
-     calendar) doesn't render skeletons. -->
+     calendar) doesn't render skeletons. A button or link is there if the
+     site has the page it leads to. -->
 {{ define content }}
+  {{ hasVisit := .site.pagesByPath[relLangURL '/visit/'] }}
   <section class="juicerchurch-hero">
     <div class="juicerchurch-hero-inner">
       {{ if .page.title }}<h1 class="juicerchurch-hero-title">{{ .page.title }}</h1>{{ end }}
       {{ if .site.tagline }}<p class="juicerchurch-hero-tagline">{{ .site.tagline }}</p>{{ end }}
       {{ if .content }}<div class="juicerchurch-hero-intro">{{ .content }}</div>{{ end }}
+      {{ if hasVisit }}
       <a class="juicerchurch-hero-cta" href="{{ relLangURL '/visit/' }}">
         Plan your visit →
       </a>
+      {{ end }}
     </div>
   </section>
 
@@ -39,7 +43,7 @@
   <section class="juicerchurch-home-strip juicerchurch-home-latest">
     <div class="juicerchurch-home-strip-head">
       <h2 class="juicerchurch-home-strip-title">Latest sermon</h2>
-      <a class="juicerchurch-home-strip-more" href="{{ relLangURL '/sermons/' }}">All sermons →</a>
+      {{ if .site.pagesByPath[relLangURL '/sermons/'] }}<a class="juicerchurch-home-strip-more" href="{{ relLangURL '/sermons/' }}">All sermons →</a>{{ end }}
     </div>
     {{ for s, i <- sermons }}{{ if i = 0 }}
     <article class="juicerchurch-latest-sermon">
@@ -64,7 +68,7 @@
   <section class="juicerchurch-home-strip juicerchurch-home-events">
     <div class="juicerchurch-home-strip-head">
       <h2 class="juicerchurch-home-strip-title">Upcoming events</h2>
-      <a class="juicerchurch-home-strip-more" href="{{ relLangURL '/calendar/' }}">Full calendar →</a>
+      {{ if .site.pagesByPath[relLangURL '/calendar/'] }}<a class="juicerchurch-home-strip-more" href="{{ relLangURL '/calendar/' }}">Full calendar →</a>{{ end }}
     </div>
     <ol class="juicerchurch-home-events-list">
       {{ shown := 0 }}
@@ -94,7 +98,7 @@
   <section class="juicerchurch-home-strip juicerchurch-home-photos">
     <div class="juicerchurch-home-strip-head">
       <h2 class="juicerchurch-home-strip-title">Recent photos</h2>
-      <a class="juicerchurch-home-strip-more" href="{{ relLangURL '/photos/' }}">All albums →</a>
+      {{ if .site.pagesByPath[relLangURL '/photos/'] }}<a class="juicerchurch-home-strip-more" href="{{ relLangURL '/photos/' }}">All albums →</a>{{ end }}
     </div>
     <ul class="juicerchurch-home-photo-strip">
       {{ shown := 0 }}
@@ -109,16 +113,19 @@
   </section>
   {{ end }}
 
+  {{ if .site.visit.welcome }}
+  {{ hasContact := .site.pagesByPath[relLangURL '/contact/'] }}
   <section class="juicerchurch-home-strip juicerchurch-home-imnew">
     <div class="juicerchurch-imnew-inner">
       <h2 class="juicerchurch-imnew-title">First time visiting?</h2>
-      <p class="juicerchurch-imnew-body">
-        We'd love to meet you. Sundays at 10:30 — traditional liturgy, a real sermon, free coffee, no awkward "stand up if you're new" moments. Childcare for ages 0–4.
-      </p>
+      <p class="juicerchurch-imnew-body">{{ inlinify .site.visit.welcome }}</p>
+      {{ if hasVisit or hasContact }}
       <div class="juicerchurch-imnew-actions">
-        <a class="juicerchurch-imnew-cta" href="{{ relLangURL '/visit/' }}">What to expect →</a>
-        <a class="juicerchurch-imnew-cta juicerchurch-imnew-cta--secondary" href="{{ relLangURL '/contact/' }}">Get in touch</a>
+        {{ if hasVisit }}<a class="juicerchurch-imnew-cta" href="{{ relLangURL '/visit/' }}">What to expect →</a>{{ end }}
+        {{ if hasContact }}<a class="juicerchurch-imnew-cta juicerchurch-imnew-cta--secondary" href="{{ relLangURL '/contact/' }}">Get in touch</a>{{ end }}
       </div>
+      {{ end }}
     </div>
   </section>
+  {{ end }}
 {{ end }}

@@ -6,9 +6,13 @@
 {{ define content }}
   <article class="juicercafe-page-wrap juicercafe-album-wrap">
     <header class="juicercafe-album-header">
+      {{ albums := .page.parent }}
+      {{ if not albums or albums.url = (relLangURL '/') }}{{ albums := .site.pagesByPath[relLangURL '/photos/'] }}{{ end }}
+      {{ if albums }}
       <p class="juicercafe-album-back">
-        <a href="{{ if .page.parent }}{{ .page.parent.url }}{{ else }}{{ relLangURL '/photos/' }}{{ end }}">← All albums</a>
+        <a href="{{ albums.url }}">← All albums</a>
       </p>
+      {{ end }}
       <h1 class="juicercafe-page-title">{{ .page.title }}</h1>
       {{ if .page.dateLong }}<p class="juicercafe-album-date">{{ .page.dateLong }}</p>{{ end }}
     </header>

@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Our Team — {{ .site.title }}</title>
   <link rel="stylesheet" href="{{ relURL '/juicerchurch.css' }}">
+  {{ partial 'palette' . }}
   <!-- author-list / author-page render outside the baseof pipeline (engine
        walks the registry directly and writes one HTML per author), so head +
        chrome are inlined. juicerchurch deliberately renders the FULL

@@ -1,0 +1,367 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.fs.read_text
+import sysl.path.join
+
+// That `juicerblog`, `juicercafe` and `juicerchurch` say of a site only what its settings and pages say, link to no
+// page that it does not have, and have a dark palette for the sites that ask for one. How they look is compared by
+// `tools/compare.py`, and is not covered here.
+
+private val PLACES = ["juicerblog", "juicercafe", "juicerchurch"]
+
+/** A site of this theme with these settings, and a home page. */
+private themed(theme: string, settings: string = "") -> Fixture
+    val f = empty_fixture()
+
+    f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x.org/sub/\"\nthemeDir = \"${repository("themes")}\"\n" +
+                         s"theme = \"$theme\"\n$settings")
+    write_page(f, "_index.md", "Home", "layout: home\n")
+    f
+end themed
+
+private write_page(f: Fixture, rel: string, title: string, more: string = "") =
+    f.write(s"content/$rel", s"---\ntitle: $title\n$more---\n\nWords.\n")
+
+private built(f: Fixture) = assert_eq(f.build(), "built")
+
+private has(text: string, part: string) = assert(text.contains(part), s"'$part' is not in: $text")
+
+private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' is in: $text")
+
+/** The pages that `f` built, by their paths in the site. */
+private pages_under(f: Fixture, dir: string = "") -> Buf[string]
+    val out: Buf[string] = buf()
+
+    for name in sysl.fs.entries(join(f.destination(), dir)).expect(dir)
+        val rel = if dir == "" then name else s"$dir/$name"
+
+        if sysl.fs.is_dir(join(f.destination(), rel)) then out.extend(pages_under(f, rel).view())
+        elif name.ends_with(".html") then out.push(rel)
+
+    out
+
+/** Every link from a page of `f` to a place in the site leads to something that was built. */
+private links_lead_somewhere(f: Fixture)
+    var n = 0
+
+    for page in pages_under(f)
+        val parts = f.out(page).split("href=\"/sub/")
+
+        for i in 1..<parts.len
+            val at = parts[i].split("\"")[0].split("#")[0]
+            val file = if at == "" || at.ends_with("/") then at + "index.html" else at
+
+            assert(f.has(file), s"$page links to /sub/$at")
+            n += 1
+
+    assert(n > 0, "no links")
+end links_lead_somewhere
+
+// ## What a site says of itself
+
+@test("a site without settings or pages is told nothing about itself, and has no link to a page it lacks")
+bare_sites()
+    for theme in PLACES
+        val f = themed(theme, "feeds = false\n")
+
+        defer f.remove()
+
+        // A page of each kind that links back to a section, none of which has an index.
+        write_page(f, "events/e.md", "E", if theme == "juicerblog" then "date: 2026-01-01\n" else "layout: event\ndate: 2026-07-01\n")
+
+        if theme != "juicerblog" then
+            write_page(f, "albums/p.md", "P", "layout: album\nphotos:\n  - { src: \"https://x.org/a.png\", caption: \"A\" }\n")
+
+        if theme == "juicercafe" then
+            write_page(f, "drinks/t.md", "T", "layout: menu-section\n")
+            write_page(f, "laptops.md", "L", "layout: working\n")
+
+        if theme == "juicerchurch" then
+            write_page(f, "talks/s.md", "T", "layout: sermon\ndate: 2026-01-01\n")
+            write_page(f, "groups/m.md", "M", "layout: ministry\n")
+
+        // One who is not in any registry has no page.
+        write_page(f, "by.md", "By", "date: 2026-01-01\nauthor: ann\n")
+        built(f)
+        links_lead_somewhere(f)
+
+        for page in pages_under(f)
+            val html = f.out(page)
+
+            for part in ["7am", "8pm", "5pm", "10:30", "Stratus", "liturgy", "Childcare", "Working from here", "First time",
+                         "Service Times", ">Hours<", "Find Us", "Find us", "Stay In Touch", "Plan ", "hero-actions"]
+                lacks(html, part)
+        end for
+    end for
+end bare_sites
+
+@test("a link to a page is there once the site has that page, and not to a draft")
+links_by_page()
+    for (theme, names) in [("juicerblog", "archive about"),
+                           ("juicercafe", "menu visit working events photos about contact"),
+                           ("juicerchurch", "visit sermons events calendar ministries photos beliefs contact")]
+        val f = themed(theme)
+        val pages = names.split(" ")
+
+        defer f.remove()
+
+        for page in pages do write_page(f, s"$page.md", page, "draft: true\n")
+
+        built(f)
+
+        for page in pages do lacks(f.out("index.html"), s"href=\"/sub/$page/\"")
+
+        for page in pages do write_page(f, s"$page.md", page)
+
+        built(f)
+
+        for page in pages do has(f.out("index.html"), s"href=\"/sub/$page/\"")
+
+        links_lead_somewhere(f)
+    end for
+end links_by_page
+
+@test("the team or the authors are linked to once there are any in the settings, whether or not they wrote something")
+links_to_people()
+    for (theme, word) in [("juicerblog", "Authors"), ("juicercafe", "Team"), ("juicerchurch", "Team")]
+        val none = themed(theme)
+        val one = themed(theme, "authorsPath = \"/people/\"\n\n[[authors]]\nid = \"ann\"\nname = \"Ann\"\n")
+
+        defer none.remove()
+        defer one.remove()
+
+        built(none)
+        built(one)
+        lacks(none.out("index.html"), s">$word</a>")
+        has(one.out("index.html"), s"<a href=\"/sub/people/\">$word</a>")
+        links_lead_somewhere(one)
+    end for
+end links_to_people
+
+@test("the panel of juicercafe's home page is the summary in [working], which is no row of the card")
+cafe_panel()
+    val words = "[working]\nsummary = \"Fast wi-fi & *quiet*.\"\n"
+    val f = themed("juicercafe", words)
+
+    defer f.remove()
+
+    write_page(f, "laptops.md", "Laptops", "layout: working\n")
+    built(f)
+
+    has(f.out("index.html"), "<p class=\"juicercafe-working-cta-body\">Fast wi-fi &amp; <em>quiet</em>.</p>")
+    lacks(f.out("index.html"), "working-cta-actions")
+    lacks(f.out("laptops/index.html"), "juicercafe-working-card")
+
+    f.write("zz.toml", words + "outlets = \"Everywhere\"\n")
+    write_page(f, "working.md", "Working", "layout: working\n")
+    write_page(f, "visit.md", "Visit")
+    built(f)
+
+    val home = f.out("index.html")
+
+    has(home, "href=\"/sub/working/\">Working policy")
+    has(home, "juicercafe-working-cta--secondary\" href=\"/sub/visit/\">Plan a visit")
+    has(f.out("working/index.html"), "<span class=\"juicercafe-working-value\">Everywhere</span>")
+    lacks(f.out("working/index.html"), "Fast wi-fi")
+
+    // What is known of working here, without the words for the home page, makes no panel there.
+    f.write("zz.toml", "")
+    f.write("site.toml", read_text(join(f.dir, "site.toml")).expect("settings").replace_all("summary =", "stay ="))
+    built(f)
+    lacks(f.out("index.html"), "Working from here?</h2>")
+end cafe_panel
+
+@test("the panel of juicerchurch's home page is the welcome in [visit], which alone is no address")
+church_panel()
+    val f = themed("juicerchurch", "[visit]\nwelcome = \"Come as you are & *stay*.\"\n")
+
+    defer f.remove()
+
+    built(f)
+    has(f.out("index.html"), "<p class=\"juicerchurch-imnew-body\">Come as you are &amp; <em>stay</em>.</p>")
+    lacks(f.out("index.html"), "imnew-actions")
+    lacks(f.out("index.html"), "Where to Find Us")
+
+    write_page(f, "contact.md", "Contact")
+    built(f)
+    has(f.out("index.html"), "juicerchurch-imnew-cta--secondary\" href=\"/sub/contact/\">Get in touch")
+    lacks(f.out("index.html"), "What to expect")
+end church_panel
+
+@test("hours and services are in the footer if they are set")
+footer_times()
+    val cafe = themed("juicercafe", "[[hours]]\nday = \"Mon\"\nopen = \"9:00\"\nclose = \"17:00\"\n\n" +
+                                    "[[hours]]\nday = \"Tue\"\nclosed = true\n")
+    val church = themed("juicerchurch", "[[services]]\nname = \"Mass\"\nday = \"Sat\"\ntime = \"18:00\"\n")
+
+    defer cafe.remove()
+    defer church.remove()
+
+    built(cafe)
+    built(church)
+    has(cafe.out("index.html"), "<h3>Hours</h3>")
+    has(cafe.out("index.html"), "<p>Mon · 9:00–17:00</p>")
+    has(cafe.out("index.html"), "<p>Tue · closed</p>")
+    has(church.out("index.html"), "<h3>Service Times</h3>")
+    has(church.out("index.html"), "<p>Sat · 18:00 ")
+end footer_times
+
+@test("an address with parts left out has no comma or space in their place")
+address_parts()
+    for theme in ["juicercafe", "juicerchurch"]
+        for (set, shown) in [("address = \"1 A St\"\ncity = \"B\"\nstate = \"C\"\nzip = \"D 1\"\n", "<p>1 A St</p>\n<p>B, C D 1</p>"),
+                             ("city = \"B\"\n", "<p>B</p>"),
+                             ("state = \"C\"\nzip = \"1\"\n", "<p>C 1</p>"),
+                             ("city = \"B\"\nzip = \"1\"\n", "<p>B 1</p>")]
+            val f = themed(theme, s"[visit]\n$set")
+
+            defer f.remove()
+
+            built(f)
+            has(f.out("index.html"), "Where to Find Us")
+            has(f.out("index.html"), shown)
+            lacks(f.out("index.html"), "<p></p>")
+        end for
+
+        // A map alone is worth its column.
+        val f = themed(theme, "[visit]\nmapURL = \"https://x.org/map\"\n")
+
+        defer f.remove()
+
+        built(f)
+        has(f.out("index.html"), "<a href=\"https://x.org/map\">Open in maps")
+    end for
+end address_parts
+
+@test("a page in another language does not count as one in the reader's")
+links_by_language()
+    for theme in PLACES
+        val f = empty_fixture()
+
+        defer f.remove()
+
+        f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x.org/sub/\"\nthemeDir = \"${repository("themes")}\"\n" +
+                             s"theme = \"$theme\"\nlanguages = [\"en\", \"fr\"]\ndefaultLanguage = \"en\"\n")
+
+        for l in ["en", "fr"] do write_page(f, s"$l/_index.md", "Home", "layout: home\n")
+
+        for page in ["about", "archive", "visit", "contact"] do write_page(f, s"en/$page.md", page)
+
+        built(f)
+
+        val words = if theme == "juicerblog" then "about" else "contact"
+
+        has(f.out("en/index.html"), s"href=\"/sub/en/$words/\"")
+        lacks(f.out("fr/index.html"), s"/$words/\"")
+    end for
+end links_by_language
+
+@test("an album goes back to the page of its section or to /photos/, and never to the home page as to the albums")
+album_back()
+    for theme in ["juicercafe", "juicerchurch"]
+        val f = themed(theme)
+
+        defer f.remove()
+
+        write_page(f, "pictures/_index.md", "Pictures", "layout: photo-album\n")
+        write_page(f, "pictures/a.md", "A", "layout: album\n")
+        write_page(f, "loose/b.md", "B", "layout: album\n")
+        built(f)
+        has(f.out("pictures/a/index.html"), "<a href=\"/sub/pictures/\">← All albums</a>")
+        lacks(f.out("loose/b/index.html"), "All albums")
+
+        write_page(f, "photos.md", "Photos")
+        built(f)
+        has(f.out("loose/b/index.html"), "<a href=\"/sub/photos/\">← All albums</a>")
+    end for
+end album_back
+
+@test("the demos have the words of their home pages' panels in their settings")
+demo_panels()
+    for (name, words) in [("juicercafe", "summary    = \"Stratus-Guest wi-fi"), ("juicerchurch", "welcome     = \"We'd love to meet you.")]
+        has(read_text(repository(s"docs/demos/$name/site.toml")).expect(name), words)
+
+// ## The dark palette
+
+/** A site with a page of every kind that has a <head> of its own. */
+private with_every_head(theme: string, settings: string) -> Fixture
+    val f = themed(theme, s"dateArchives = true\n\n[[authors]]\nid = \"ann\"\nname = \"Ann\"\n\n[$theme]\n$settings")
+
+    write_page(f, "a.md", "A", "date: 2026-01-01\nauthor: ann\ntags: [t]\naliases: [/old/]\n")
+    built(f)
+    f
+
+/** Whether a page only sends its reader on. */
+private sends_on(html: string) -> bool = html.contains("http-equiv=\"refresh\"")
+
+@test("with darkMode every page follows the reader's system and has the button, and without it none does")
+dark_mode()
+    for theme in PLACES
+        for settings in ["", "darkMode = false\n", "brandDark = \"#123456\"\n"]
+            val off = with_every_head(theme, settings)
+
+            defer off.remove()
+
+            for page in pages_under(off)
+                for part in ["juicer-theme", "theme-toggle", "prefers-color-scheme"] do lacks(off.out(page), part)
+
+        val on = with_every_head(theme, "darkMode = true\n")
+
+        defer on.remove()
+
+        var n = 0
+
+        for page in pages_under(on)
+            val html = on.out(page)
+
+            // Only juicerblog dresses the page of an alias.
+            if sends_on(html) && theme != "juicerblog" then continue
+
+            has(html, "matchMedia('(prefers-color-scheme: dark)')")
+            n += 1
+
+            if !sends_on(html) then
+                assert_eq(html.split(s"class=\"$theme-theme-toggle\"").len, 2)
+                has(html, "localStorage.setItem('juicer-theme', next)")
+        end for
+
+        assert(n > 4, s"$theme: $n")
+    end for
+end dark_mode
+
+@test("the colours of a site are on every page, and its light ones do not take the place of the dark palette")
+site_colours()
+    for theme in PLACES
+        val f = with_every_head(theme, "brand = \"#aa0000\"\nbrandDark = \"#ffaaaa\"\n")
+
+        defer f.remove()
+
+        for page in pages_under(f)
+            val html = f.out(page)
+
+            if sends_on(html) && theme != "juicerblog" then continue
+
+            val parts = html.split("@media screen {\n    :root[data-theme=\"dark\"] {")
+
+            assert_eq(parts.len, 2)
+            has(parts[0], "--brand: #aa0000;")
+            has(parts[1], "--brand: #ffaaaa;")
+        end for
+
+        // An equal selector that came first would lose to the site's `:root`.
+        has(read_text(repository(s"themes/$theme/static/$theme.css")).expect(theme),
+            "@media screen {\n  :root[data-theme=\"dark\"] {\n    color-scheme: dark;")
+    end for
+end site_colours
+
+@test("no dark colour is for paper")
+dark_on_paper()
+    for theme in PLACES
+        val css = read_text(repository(s"themes/$theme/static/$theme.css")).expect(theme)
+
+        // Outside a media block a rule stands at the start of its line. Only which picture the button shows is there.
+        for line in css.split("\n")
+            if line.starts_with("[data-theme=\"dark\"]") then has(line, s".$theme-icon-")
+end dark_on_paper

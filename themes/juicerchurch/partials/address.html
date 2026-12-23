@@ -1,0 +1,5 @@
+{{ // The address in the site's [visit] table, as one or two paragraphs, or
+     nothing. A part that is not set leaves no comma behind. }}
+{{ v := .site.visit }}
+{{ if v.address }}<p>{{ v.address }}</p>{{ end }}
+{{ if v.city or v.state or v.zip }}<p>{{ v.city }}{{ if v.city and v.state }}, {{ end }}{{ v.state }}{{ if v.zip }} {{ v.zip }}{{ end }}</p>{{ end }}

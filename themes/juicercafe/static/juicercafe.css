@@ -51,24 +51,31 @@
   --transition: 0.15s ease;
 }
 
-[data-theme="dark"] {
-  --brand:        #c8a484;          /* lighter espresso for dark bg */
-  --brand-strong: #e6c9a8;
-  --brand-soft:   rgba(200, 164, 132, 0.18);
-  --accent:       #d4a373;          /* warm caramel, lifted */
-  --leaf:         #a3b380;
+/* The dark palette is for screens only: paper is light. `:root` is part of
+   the selector so that a site's own light colours, which come later in the
+   page, do not take the place of these. */
+@media screen {
+  :root[data-theme="dark"] {
+    color-scheme: dark;
 
-  --bg:        #1c1410;             /* deep roasted */
-  --surface:   #2a1f18;
-  --ink:       #f0e6d8;
-  --ink-soft:  #c8b8a0;
-  --ink-faint: #8a7e6a;
-  --rule:      #3d2f24;
-  --rule-soft: #2a1f18;
+    --brand:        #c8a484;          /* lighter espresso for dark bg */
+    --brand-strong: #e6c9a8;
+    --brand-soft:   rgba(200, 164, 132, 0.18);
+    --accent:       #d4a373;          /* warm caramel, lifted */
+    --leaf:         #a3b380;
 
-  --code-bg:     #2a1f18;
-  --code-border: #3d2f24;
-  --code-ink:    #f0e6d8;
+    --bg:        #1c1410;             /* deep roasted */
+    --surface:   #2a1f18;
+    --ink:       #f0e6d8;
+    --ink-soft:  #c8b8a0;
+    --ink-faint: #a89a84;
+    --rule:      #3d2f24;
+    --rule-soft: #35281f;
+
+    --code-bg:     #2a1f18;
+    --code-border: #3d2f24;
+    --code-ink:    #f0e6d8;
+  }
 }
 
 /* ============================================================
@@ -185,6 +192,48 @@ pre {
 .juicercafe-nav a:hover {
   color: var(--brand-strong);
   border-bottom-color: var(--accent);
+}
+
+/* The button between light and dark, at the end of the nav. Its margins
+   keep it from making the line of links any higher. */
+.juicercafe-theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  width: 2rem;
+  height: 2rem;
+  margin: -0.25rem 0;
+  padding: 0;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: color var(--transition), border-color var(--transition);
+}
+.juicercafe-theme-toggle:hover {
+  color: var(--brand-strong);
+  border-color: var(--rule);
+}
+.juicercafe-topbar-inner > .juicercafe-theme-toggle { margin-left: auto; }
+.juicercafe-icon-sun { display: none; }
+[data-theme="dark"] .juicercafe-icon-sun { display: block; }
+[data-theme="dark"] .juicercafe-icon-moon { display: none; }
+@media print {
+  .juicercafe-theme-toggle { display: none; }
+}
+/* On a telephone it is in the corner beside the site's name, as the links
+   may fill their last line. */
+@media (max-width: 640px) {
+  .juicercafe-topbar-inner { position: relative; }
+  .juicercafe-topbar-inner:has(.juicercafe-theme-toggle) .juicercafe-brand { padding-right: 2.5rem; }
+  .juicercafe-theme-toggle {
+    position: absolute;
+    top: 1.5rem;
+    right: 1rem;
+    margin: 0;
+  }
 }
 
 /* ============================================================
@@ -493,11 +542,13 @@ pre {
 .juicercafe-content .markdown-alert-important { --alert: #6d28d9; }
 .juicercafe-content .markdown-alert-warning   { --alert: #854d0e; }
 .juicercafe-content .markdown-alert-caution   { --alert: #b91c1c; }
-[data-theme="dark"] .juicercafe-content .markdown-alert-note      { --alert: #60a5fa; }
-[data-theme="dark"] .juicercafe-content .markdown-alert-tip       { --alert: #4ade80; }
-[data-theme="dark"] .juicercafe-content .markdown-alert-important { --alert: #a78bfa; }
-[data-theme="dark"] .juicercafe-content .markdown-alert-warning   { --alert: #facc15; }
-[data-theme="dark"] .juicercafe-content .markdown-alert-caution   { --alert: #f87171; }
+@media screen {
+  [data-theme="dark"] .juicercafe-content .markdown-alert-note      { --alert: #60a5fa; }
+  [data-theme="dark"] .juicercafe-content .markdown-alert-tip       { --alert: #4ade80; }
+  [data-theme="dark"] .juicercafe-content .markdown-alert-important { --alert: #a78bfa; }
+  [data-theme="dark"] .juicercafe-content .markdown-alert-warning   { --alert: #facc15; }
+  [data-theme="dark"] .juicercafe-content .markdown-alert-caution   { --alert: #f87171; }
+}
 @media print {
   .juicercafe-content .markdown-alert { break-inside: avoid; }
 }
@@ -1391,6 +1442,40 @@ pre {
   font-style: italic;
   text-align: center;
   padding: 2rem 0;
+}
+
+/* ============================================================
+   Dark palette — what the tokens alone do not turn round
+   In light, --brand-strong is a dark ground for light words. In dark it is
+   a light colour, so what stands on it is dark, and the footer has the
+   ground of a card.
+   ============================================================ */
+@media screen {
+  [data-theme="dark"] .juicercafe-footer {
+    background: var(--surface);
+    border-top: 1px solid var(--rule);
+    color: var(--ink-soft);
+  }
+  [data-theme="dark"] .juicercafe-footer a,
+  [data-theme="dark"] .juicercafe-footer-attribution { color: var(--ink-soft); }
+  [data-theme="dark"] .juicercafe-footer a:hover { color: var(--brand-strong); }
+
+  [data-theme="dark"] .juicercafe-hero-cta { color: var(--bg); }
+  [data-theme="dark"] .juicercafe-hero-cta--secondary { color: var(--brand-strong); }
+  [data-theme="dark"] .juicercafe-hero-cta--secondary:hover { color: var(--bg); }
+
+  [data-theme="dark"] .juicercafe-event-datechip,
+  [data-theme="dark"] .juicercafe-event-datechip-month,
+  [data-theme="dark"] .juicercafe-event-recurring-badge,
+  [data-theme="dark"] .juicercafe-working-cta-body { color: var(--bg); }
+
+  [data-theme="dark"] .juicercafe-working-cta--secondary { border-color: var(--bg); }
+
+  /* What is over is paler, but still to be read. */
+  [data-theme="dark"] .juicercafe-event-card--past { opacity: 0.85; }
+
+  /* A caption stands on the picture's own dark edge. */
+  [data-theme="dark"] .juicercafe-photo-tile.has-caption .juicercafe-photo-caption { color: var(--ink); }
 }
 
 /* ============================================================

@@ -1,0 +1,33 @@
+{{ // The site's colours and sizes, for the <head> of every page, after the
+     style sheets: the keys of site.toml's [juicerblog] table as the
+     theme's tokens. The *Dark ones are for the dark palette, on screens
+     only, as paper is light. With `darkMode = true` a page follows the
+     reader's system, or what the reader last chose with the button in the
+     topbar; without it nothing sets `data-theme`, and every page is light. }}
+{{ if .site.juicerblog.darkMode }}{{ partial 'dark-mode-init' . }}{{ end }}
+{{ if .site.juicerblog }}
+<style>
+  :root {
+    {{ if .site.juicerblog.brand }}--brand: {{ .site.juicerblog.brand }};{{ end }}
+    {{ if .site.juicerblog.brandStrong }}--brand-strong: {{ .site.juicerblog.brandStrong }};{{ end }}
+    {{ if .site.juicerblog.brandSoft }}--brand-soft: {{ .site.juicerblog.brandSoft }};{{ end }}
+    {{ if .site.juicerblog.accent }}--accent: {{ .site.juicerblog.accent }};{{ end }}
+    {{ if .site.juicerblog.leaf }}--leaf: {{ .site.juicerblog.leaf }};{{ end }}
+    {{ if .site.juicerblog.fontSans }}--font-sans: {{ .site.juicerblog.fontSans }};{{ end }}
+    {{ if .site.juicerblog.fontSerif }}--font-serif: {{ .site.juicerblog.fontSerif }};{{ end }}
+    {{ if .site.juicerblog.fontMono }}--font-mono: {{ .site.juicerblog.fontMono }};{{ end }}
+    {{ if .site.juicerblog.measure }}--measure: {{ .site.juicerblog.measure }};{{ end }}
+    {{ if .site.juicerblog.gutter }}--gutter: {{ .site.juicerblog.gutter }};{{ end }}
+    {{ if .site.juicerblog.radiusLg }}--radius-lg: {{ .site.juicerblog.radiusLg }};{{ end }}
+  }
+  @media screen {
+    :root[data-theme="dark"] {
+      {{ if .site.juicerblog.brandDark }}--brand: {{ .site.juicerblog.brandDark }};{{ end }}
+      {{ if .site.juicerblog.brandStrongDark }}--brand-strong: {{ .site.juicerblog.brandStrongDark }};{{ end }}
+      {{ if .site.juicerblog.brandSoftDark }}--brand-soft: {{ .site.juicerblog.brandSoftDark }};{{ end }}
+      {{ if .site.juicerblog.accentDark }}--accent: {{ .site.juicerblog.accentDark }};{{ end }}
+      {{ if .site.juicerblog.leafDark }}--leaf: {{ .site.juicerblog.leafDark }};{{ end }}
+    }
+  }
+</style>
+{{ end }}

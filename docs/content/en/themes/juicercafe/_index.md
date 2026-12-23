@@ -29,9 +29,9 @@ branches off from there.
 - **Warm-paper aesthetic** with an espresso-brown brand color and a
   serif heading face. Reads more like a neighborhood newsletter
   than a marketing site.
-- **A light and a dark palette** in CSS custom properties, the dark
-  one under `[data-theme="dark"]`. The theme has no switch for it: see
-  [Configuration](./configuration/).
+- **A light and a dark palette** in CSS custom properties. With
+  `darkMode = true` the site follows the reader's system and has a
+  button to switch: see [Configuration](./configuration/).
 - **Hours widget** on the home page (when `[[hours]]` is defined) —
   lists the day-of-week schedule from `site.toml`. The footer has the
   same hours on every page.
@@ -43,7 +43,8 @@ branches off from there.
   weekly recurring events.
 - **"Working from here"** page (`layout: working`) — a card with the
   wi-fi, the outlets, the quiet hours and the like from `[working]` in
-  `site.toml`, above the page's own text.
+  `site.toml`, above the page's own text. Its `summary` is a panel on
+  the home page.
 - **Photo albums** (`layout: photo-album` + `layout: album`) — a card
   for each album of the photos section, and a page for each with a grid
   of its `photos:`. The home page has the six latest photos of the

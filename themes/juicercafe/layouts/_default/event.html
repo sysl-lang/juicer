@@ -45,8 +45,10 @@
       {{ .content }}
     </div>
 
+    {{ if .site.pagesByPath[relLangURL '/events/'] }}
     <p class="juicercafe-event-back">
       <a href="{{ relLangURL '/events/' }}">← All events</a>
     </p>
+    {{ end }}
   </article>
 {{ end }}

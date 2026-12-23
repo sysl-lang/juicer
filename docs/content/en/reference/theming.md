@@ -35,7 +35,8 @@ adjustments, font swaps, prose-column widening.
 For each light token there is a dark variant: `brandDark`,
 `brandStrongDark`, `brandSoftDark`, `accentDark`, `leafDark`. Set them
 to override the theme's hardcoded dark palette without leaking into
-light mode.
+light mode. `juicerblog`, `juicercafe` and `juicerchurch` are light
+only until their table has `darkMode = true`.
 
 ### Typography tokens
 

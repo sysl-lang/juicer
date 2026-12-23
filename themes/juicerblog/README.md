@@ -51,8 +51,10 @@ juicerblog/
 │   ├── alias.html        (redirect from an old address)
 │   └── 404.html
 ├── partials/
-│   ├── head.html         (<head> + per-site palette overrides)
+│   ├── head.html         (<head>)
+│   ├── palette.html      (per-site palette overrides, and the dark palette's start)
 │   ├── topbar.html
+│   ├── theme-toggle.html (the button between light and dark)
 │   ├── footer.html
 │   ├── post-byline.html
 │   ├── post-meta.html

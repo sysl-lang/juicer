@@ -97,12 +97,16 @@ Standard juicer keys plus a few café-specific ones.
 | `favicon`          | `String`    | unset   | Path to a favicon. |
 | `hideJuicerCredit` | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" line in the footer. |
 | `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. See [Theming → Layer 2](/reference/theming/). |
-| `visit`            | `Object`    | unset   | `{address, city, state, zip, mapURL?, transit?}` — the place's physical address, on the home page and in the footer of every page. `transit`, a line on how to get there, is on the home page only. |
-| `hours`            | `Array`     | unset   | Day-of-week hours: `[[hours]]` rows of `{day, open?, close?, closed?, note?}`. Drives the hours widget on the home page and the footer hours block. Without it the footer says "Open daily, 7am – 8pm." |
+| `visit`            | `Object`    | unset   | `{address?, city?, state?, zip?, mapURL?, transit?}` — the place's physical address, on the home page and in the footer of every page. `transit`, a line on how to get there, is on the home page only. |
+| `hours`            | `Array`     | unset   | Day-of-week hours: `[[hours]]` rows of `{day, open?, close?, closed?, note?}`. Drives the hours widget on the home page and the footer hours block. Without it neither is there. |
 | `openNow`          | `Boolean`   | `false` | The badge of the hours widget: "Open now" when `true`, else "Today's hours below". It is what you set it to when you build; nothing computes it from the hours. |
 | `working`          | `Object`    | unset   | What the place offers to people with laptops. See [below](#the-working-table). |
 | `authors`          | `Array`     | unset   | `[[authors]]` rows — the team page has a card for each: `{id, name, role?, bio?, avatar?, email?, links?}`. |
 | `authorsPath`      | `String`    | `"/authors/"` | Where the team page is. The topbar's "Team" links to it. |
+
+### What the theme links to
+
+The topbar, the footer and the buttons of the home page lead to pages at these addresses, and a link is there only if your site has the page: `/menu/`, `/visit/`, `/working/`, `/events/`, `/photos/`, `/about/` and `/contact/`. "Team" is there when `[[authors]]` has anyone in it. In a site with several languages, what counts is the page in the reader's language. For other links, put a `partials/topbar.html` of your own in the site.
 
 ### Hours-row shape
 
@@ -118,7 +122,15 @@ Each `[[hours]]` row describes one day of the week:
 
 ### The `[working]` table
 
-Each key is a line of text, and a row of the "Working from here" card on the `layout: working` page. A key you leave out has no row.
+`summary` is what the "Working from here?" panel at the end of the home page says, in Markdown that fits in a paragraph. Without it there is no panel.
+
+```toml
+[working]
+summary = "Free wi-fi, outlets at the window tables, and nobody minds how long you stay."
+outlets = "At the window tables."
+```
+
+Each other key is a line of text, and a row of the "Working from here" card on the `layout: working` page. A key you leave out has no row.
 
 | Field        | Row |
 |--------------|-----|
@@ -153,8 +165,9 @@ All optional. Anything you don't set keeps the warm-paper / espresso-brown defau
 | `gutter`           | `--gutter`       | `1.5rem` | Outer padding around content blocks. |
 | `radiusLg`         | `--radius-lg`    | `0.625rem` | Large border-radius (cards, code blocks). |
 | `logo`             | —                | unset | Path of a picture shown before the site's name in the topbar. |
+| `darkMode`         | —                | `false` | Whether readers can have the dark palette. |
 
-The dark palette applies when `<html>` has `data-theme="dark"`. juicercafe has no switch for it and does not follow the reader's system. To follow the system, copy the theme's `partials/head.html` into your site and add `{{ partial 'dark-mode-init' . }}` to it.
+The site is light for everyone unless you set `darkMode = true`. Every page then follows the reader's system, and the topbar has a button that switches between light and dark. The reader's choice is remembered in the browser. Printed pages are always light.
 
 ## Per-page frontmatter
 
@@ -214,9 +227,8 @@ below it.
 |-----------|-----------|------|
 | `layout`  | `String`  | `working`. |
 
-The topbar, the footer and the home page link to `/working/`. The home
-page's panel about it has a fixed text in the theme's `home.html`; to
-change it, override that file.
+The topbar and the footer link to the page at `/working/`, and so does
+the home page's panel, whose words are `summary` in `[working]`.
 
 ## Going beyond config
 

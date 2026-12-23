@@ -1,3 +1,7 @@
+{{ // Each link is there if the site has the page it leads to. The archive
+     and the about page are pages of the site's own, so their addresses, in
+     the reader's language, are keys of `.site.pagesByPath`; the authors'
+     page is there when the site has [[authors]]. }}
 <header class="juicerblog-topbar">
   <div class="juicerblog-topbar-inner">
     <a class="juicerblog-brand" href="{{ relLangURL '/' }}">
@@ -7,14 +11,11 @@
     {{ if .site.tagline }}<span class="juicerblog-tagline">{{ .site.tagline }}</span>{{ end }}
     <nav class="juicerblog-nav" aria-label="Main">
       <a href="{{ relLangURL '/' }}">Home</a>
-      <a href="{{ relLangURL '/archive/' }}">Archive</a>
+      {{ if .site.pagesByPath[relLangURL '/archive/'] }}<a href="{{ relLangURL '/archive/' }}">Archive</a>{{ end }}
       {{ if .site.tags }}<a href="{{ relLangURL '/tags/' }}">Tags</a>{{ end }}
-      <!-- Authors / About are linked unconditionally — sites that don't
-           use them will 404 the link, which is a less subtle failure mode
-           than a missing nav item nobody can find. Sites that customize
-           their nav can fork this partial. -->
-      <a href="{{ relURL .site.authorsPath }}">Authors</a>
-      <a href="{{ relLangURL '/about/' }}">About</a>
+      {{ if .site.authorRegistry }}<a href="{{ relURL .site.authorsPath }}">Authors</a>{{ end }}
+      {{ if .site.pagesByPath[relLangURL '/about/'] }}<a href="{{ relLangURL '/about/' }}">About</a>{{ end }}
+      {{ partial 'theme-toggle' . }}
     </nav>
   </div>
 </header>

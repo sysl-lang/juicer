@@ -5,18 +5,20 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Not found — {{ .site.title }}</title>
   <link rel="stylesheet" href="{{ relURL '/juicercafe.css' }}">
+  {{ partial 'palette' . }}
 </head>
 <body>
   <div class="juicercafe-page">
     <header class="juicercafe-topbar">
       <div class="juicercafe-topbar-inner">
         <a class="juicercafe-brand" href="{{ relLangURL '/' }}">{{ .site.title }}</a>
+        {{ partial 'theme-toggle' . }}
       </div>
     </header>
     <main class="juicercafe-main">
       <article class="juicercafe-page-wrap" style="text-align: center;">
         <h1 class="juicercafe-page-title">Page not found</h1>
-        <p>That page isn't on the menu. Try the <a href="{{ relLangURL '/' }}">home page</a> or <a href="{{ relLangURL '/contact/' }}">drop us a line</a>.</p>
+        <p>That page isn't on the menu. Try the <a href="{{ relLangURL '/' }}">home page</a>{{ if .site.pagesByPath[relLangURL '/contact/'] }} or <a href="{{ relLangURL '/contact/' }}">drop us a line</a>{{ end }}.</p>
       </article>
     </main>
   </div>

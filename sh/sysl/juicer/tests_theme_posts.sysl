@@ -61,6 +61,7 @@ blog_languages()
     write_page(f, "en/_index.md", "Home")
     write_page(f, "fr/_index.md", "Accueil", "layout: home\n")
     write_page(f, "fr/archive.md", "Archives", "layout: archive\nstatic: true\n")
+    write_page(f, "fr/about.md", "À propos", "static: true\n")
     write_page(f, "fr/a.md", "A", "date: 2026-01-02\nauthor: ann\n")
     assert_eq(f.build(), "built")
 
@@ -98,11 +99,16 @@ place_languages()
     val photos = "layout: album\ndate: 2026-01-03\nphotos:\n  - { src: \"/img/a.png\", caption: \"A\" }\n"
     val event = ("events/e.md", "layout: event\ndate: 2026-01-02\nauthor: ann\n")
     val albums = [("photos/_index.md", "layout: photo-album\n"), ("photos/p.md", photos)]
+    val events = ("events/_index.md", "layout: event-list\n")
     val church = in_french("juicerchurch",
-                           [event, albums[0], albums[1],
+                           [event, events, albums[0], albums[1], ("visit.md", ""), ("beliefs.md", ""),
+                            ("calendar.md", "layout: calendar\n"), ("sermons/_index.md", "layout: sermon-archive\n"),
                             ("sermons/s.md", "layout: sermon\ndate: 2026-01-01\nauthor: ann\naudioURL: /a.mp3\n"),
-                            ("ministries/m.md", "layout: ministry\nleader: ann\n")], STAFF)
-    val cafe = in_french("juicercafe", [event, albums[0], albums[1], ("menu/t.md", "layout: menu-section\n")], STAFF)
+                            ("ministries/_index.md", ""), ("ministries/m.md", "layout: ministry\nleader: ann\n")], STAFF)
+    val cafe = in_french("juicercafe",
+                         [event, events, albums[0], albums[1], ("visit.md", ""), ("about.md", ""),
+                          ("working.md", "layout: working\n"), ("menu/_index.md", "layout: menu\n"),
+                          ("menu/t.md", "layout: menu-section\n")], STAFF)
 
     defer church.remove()
     defer cafe.remove()

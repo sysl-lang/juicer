@@ -1,3 +1,6 @@
+{{ // Each link is there if the site has the page it leads to: the page's
+     address, in the reader's language, is a key of `.site.pagesByPath`.
+     The team page is there when the site has [[authors]]. }}
 <header class="juicercafe-topbar">
   <div class="juicercafe-topbar-inner">
     <a class="juicercafe-brand" href="{{ relLangURL '/' }}">
@@ -7,14 +10,15 @@
     {{ if .site.tagline }}<span class="juicercafe-tagline">{{ .site.tagline }}</span>{{ end }}
     <nav class="juicercafe-nav" aria-label="Main">
       <a href="{{ relLangURL '/' }}">Home</a>
-      <a href="{{ relLangURL '/menu/' }}">Menu</a>
-      <a href="{{ relLangURL '/visit/' }}">Visit</a>
-      <a href="{{ relLangURL '/working/' }}">Working here</a>
-      <a href="{{ relLangURL '/events/' }}">Events</a>
-      <a href="{{ relLangURL '/photos/' }}">Photos</a>
-      <a href="{{ relLangURL '/about/' }}">About</a>
-      <a href="{{ relURL .site.authorsPath }}">Team</a>
-      <a href="{{ relLangURL '/contact/' }}">Contact</a>
+      {{ if .site.pagesByPath[relLangURL '/menu/'] }}<a href="{{ relLangURL '/menu/' }}">Menu</a>{{ end }}
+      {{ if .site.pagesByPath[relLangURL '/visit/'] }}<a href="{{ relLangURL '/visit/' }}">Visit</a>{{ end }}
+      {{ if .site.pagesByPath[relLangURL '/working/'] }}<a href="{{ relLangURL '/working/' }}">Working here</a>{{ end }}
+      {{ if .site.pagesByPath[relLangURL '/events/'] }}<a href="{{ relLangURL '/events/' }}">Events</a>{{ end }}
+      {{ if .site.pagesByPath[relLangURL '/photos/'] }}<a href="{{ relLangURL '/photos/' }}">Photos</a>{{ end }}
+      {{ if .site.pagesByPath[relLangURL '/about/'] }}<a href="{{ relLangURL '/about/' }}">About</a>{{ end }}
+      {{ if .site.authorRegistry }}<a href="{{ relURL .site.authorsPath }}">Team</a>{{ end }}
+      {{ if .site.pagesByPath[relLangURL '/contact/'] }}<a href="{{ relLangURL '/contact/' }}">Contact</a>{{ end }}
+      {{ partial 'theme-toggle' . }}
     </nav>
   </div>
 </header>

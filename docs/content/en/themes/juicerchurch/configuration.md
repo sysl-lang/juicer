@@ -107,10 +107,23 @@ The ministry's narrative — who, what, why, how to get involved.
 | `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. |
 | `eventsSection`    | `String`    | `"events"` | Section name juicer treats as events; populates `.site.events` and `.site.calendar`. See [Configuration → Calendar / events features](/reference/config/#calendar--events-features). |
 | `calendarMonths`   | `Int`       | `12`    | Months of calendar grid `.site.calendar` pre-computes. |
-| `visit`            | `Object`    | unset   | `{address, city, state, zip, mapURL?}` — surfaced in the footer on every page. |
-| `services`         | `Array`     | unset   | Regular weekly services: `[[services]]` rows of `{name, day, time, note?}`. Surfaced below the home page's hero and in the footer; `note` is on the home page only. Without it the footer says "Sundays at 10:30 AM". |
+| `visit`            | `Object`    | unset   | `{address?, city?, state?, zip?, mapURL?, welcome?}`. The address and the map are in the footer of every page. `welcome` is what the home page says to newcomers: see [below](#the-panel-for-newcomers). |
+| `services`         | `Array`     | unset   | Regular weekly services: `[[services]]` rows of `{name, day, time, note?}`. Surfaced below the home page's hero and in the footer; `note` is on the home page only. Without `services` neither is there. |
 | `authors`          | `Array`     | unset   | `[[authors]]` rows — preachers, ministry leaders and staff, with a card for each on the team page: `{id, name, role?, bio?, avatar?, email?, links?}`. |
 | `authorsPath`      | `String`    | `"/authors/"` | Where the team page is. The topbar's "Team" links to it. |
+
+### What the theme links to
+
+The topbar, the footer and the buttons of the home page lead to pages at these addresses, and a link is there only if your site has the page: `/visit/`, `/sermons/`, `/events/`, `/calendar/`, `/ministries/`, `/photos/`, `/beliefs/` and `/contact/`. "Team" is there when `[[authors]]` has anyone in it. In a site with several languages, what counts is the page in the reader's language. For other links, put a `partials/topbar.html` of your own in the site.
+
+### The panel for newcomers
+
+`welcome` in `[visit]` is what the "First time visiting?" panel at the end of the home page says, in Markdown that fits in a paragraph. Without it there is no panel. Its buttons lead to `/visit/` and `/contact/`, if the site has them.
+
+```toml
+[visit]
+welcome = "We'd love to meet you. Come as you are; there is coffee after the service."
+```
 
 ## Palette + token overrides — `[juicerchurch]`
 
@@ -135,8 +148,9 @@ All optional. Anything you don't set keeps the sage-green defaults.
 | `gutter`           | `--gutter`       | `1.5rem` | Outer padding around content blocks. |
 | `radiusLg`         | `--radius-lg`    | `0.625rem` | Large border-radius. |
 | `logo`             | —                | unset | Path of a picture shown before the site's name in the topbar. |
+| `darkMode`         | —                | `false` | Whether readers can have the dark palette. |
 
-The dark palette applies when `<html>` has `data-theme="dark"`. juicerchurch has no switch for it and does not follow the reader's system. To follow the system, copy the theme's `partials/head.html` into your site and add `{{ partial 'dark-mode-init' . }}` to it.
+The site is light for everyone unless you set `darkMode = true`. Every page then follows the reader's system, and the topbar has a button that switches between light and dark. The reader's choice is remembered in the browser. Printed pages are always light.
 
 ## Per-page frontmatter
 
@@ -197,10 +211,7 @@ has a card for each album.
 
 A page with `layout: calendar`, at `content/calendar.md`, shows
 `.site.calendar`, one grid for each month. The topbar and the home page
-link to `/calendar/`.
-
-The home page's "First time visiting?" panel has a fixed text in the
-theme's `home.html`; to change it, override that file.
+link to `/calendar/` when it is there.
 
 ## Going beyond config
 
