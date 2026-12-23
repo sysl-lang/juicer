@@ -1,0 +1,520 @@
+module sh.sysl.juicer
+
+import sh.sysl.squiggly
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.fs.{Meta, entries, is_dir, metadata}
+import sysl.path.{extension, file_name, join, stem}
+import sysl.text.{Search, str_builder}
+import sysl.unicode.{Form, is_alpha, is_digit, normalize as normal_form}
+
+/** Everything a build reads, found and classified. Nothing has been rendered or written.
+ *
+ * A name that the site and its themes both define is here once, as the winner: the site first, then
+ * the themes in the order of `themes`.
+ */
+struct Site
+    config: Config
+
+    /** The active themes and what they inherit, the first winning. */
+    themes: []Theme
+
+    /** The content files, a directory's own before those of the directories in it, by name. */
+    pages: []&Page
+
+    /** The files that stand beside pages and are copied beside their output. */
+    assets: []Asset
+
+    /** Layouts by path under the layout directory without the extension: `_default/file`. */
+    layouts: Map[string, Template]
+
+    /** Partials and shortcodes by file name without the extension, whatever directory they are in. */
+    partials: Map[string, Template]
+    shortcodes: Map[string, Template]
+
+    /** The files that are copied unchanged. */
+    static_files: []StaticFile
+
+    /** HTML and style sheets elsewhere in the site, which are templates for output of the same path. */
+    others: []StaticFile
+
+    /** The data files, as `.site.data`: `data/menu/lunch.yaml` is at `menu`, then `lunch`. */
+    data: squiggly.Value
+
+    warnings: []string
+end Site
+
+/** A theme and the directory it is in. */
+struct Theme
+    name: string
+    root: string
+
+/** A content file. */
+struct Page
+    path: string
+
+    /** Its path under the content directory, as it is on disk: `02-guide/01-start.md`. */
+    rel: string
+
+    /** The directories it is under and its own name, cleaned for use in a URL: `guide`, `start`. The
+     * name of a directory's index page is `folderContent` as configured.
+     */
+    section: []string
+    name: string
+    is_index: bool
+
+    front: squiggly.Value
+
+    /** The Markdown, and the line of the file it begins on. */
+    body: string
+    body_line: usize
+
+    /** Whether its front matter says `draft: true`. */
+    is_draft(self) -> bool = self.front.get("draft") == Some(squiggly.Bool(true))
+end Page
+
+/** A file beside a page, in the section `section` under the name it has on disk. */
+struct Asset
+    path: string
+    section: []string
+    name: string
+
+/** A template file, not yet parsed. `folder` is its directory under the one its kind is kept in. */
+struct Template
+    path: string
+    folder: string
+    name: string
+
+/** A file and where its output goes, relative to the destination. */
+struct StaticFile
+    path: string
+    rel: string
+
+private val MARKDOWN = ["md", "markdown", "mkd", "mkdn", "mdown"]
+private val TEMPLATES = ["html", "sq"]
+private val DATA = ["toml", "yaml", "yml"]
+private val PLAIN_TEMPLATES = ["html", "css", "scss", "sass"]
+
+// What is not copied when the static directory is the site itself, where every other kind of file is
+// too.
+private val NOT_STATIC = ["html", "sq", "css", "scss", "sass", "yml", "yaml", "toml", "md", "markdown", "mkd",
+                          "mkdn", "mdown", "props", "properties", "conf", "hocon"]
+
+/** Read the site that `config` describes. `destination` is where the build will write, which is
+ * never read as part of the site. Drafts are left out unless `drafts` asks for them.
+ *
+ * Directories are told apart by what they are on disk and not by how their paths are spelled, so a
+ * relative path, a symbolic link or a difference in case cannot let an excluded one in.
+ */
+read_site(config: Config, destination: string, drafts: bool = false) -> Result[Site, BuildError]
+    val warnings: Buf[string] = buf()
+
+    for w in config.warnings do warnings.push(w)
+
+    val themes = theme_chain(config, warnings)?
+    val content = config.at(config.content_dir)
+
+    if !is_dir(content) then
+        return Err(mistake_in(content, "there is no content directory here ('contentDir' in the configuration)"))
+
+    val hidden: Buf[Meta] = buf()
+
+    hide(hidden, config, destination)
+    hide(hidden, config, config.at(config.public_dir))
+    hide(hidden, config, config.at(config.theme_dir))
+
+    for t in themes do hide(hidden, config, t.root)
+    for d in config.exclude_dirs do hide(hidden, config, config.at(d))
+
+    val pages: Buf[&Page] = buf()
+    val assets: Buf[Asset] = buf()
+
+    read_content(config, content, hidden, drafts, pages, assets)?
+
+    val found = Overlay(map(), map(), map(), buf(), map(), buf())
+
+    for i in 0..<themes.len do found.add(config, themes[themes.len - 1 - i].root, buf())?
+
+    found.add(config, config.source, hidden)?
+
+    Ok(Site(
+        config = config,
+        themes = themes,
+        pages = pages.into_view(),
+        assets = assets.into_view(),
+        layouts = found.layouts,
+        partials = found.partials,
+        shortcodes = found.shortcodes,
+        static_files = found.static_files.into_view(),
+        others = read_others(config, hidden)?,
+        data = data_value(found.data),
+        warnings = warnings.into_view()))
+end read_site
+
+// ## Content
+
+private read_content(config: Config, root: string, hidden: Buf[Meta], drafts: bool, pages: Buf[&Page],
+                     assets: Buf[Asset]) -> Result[unit, BuildError]
+    for folder in folders(root, hidden)?
+        val section = clean_section(folder.rel)
+        var has_pages = false
+
+        for name in folder.files
+            if !has_extension(name, MARKDOWN) then continue
+
+            has_pages = true
+
+            val page = read_page(config, folder, section, name)?
+
+            if drafts || !page.is_draft() then pages.push(page)
+
+        // Files in a directory with no page have no page to stand beside.
+        if !has_pages then continue
+
+        for name in folder.files
+            if !has_extension(name, MARKDOWN) && !has_extension(name, DATA) && !has_extension(name, TEMPLATES) then
+                assets.push(Asset(join(folder.path, name), section, name))
+
+    Ok(())
+end read_content
+
+private read_page(config: Config, folder: Folder, section: []string, name: string) -> Result[&Page, BuildError]
+    val file = join(folder.path, name)
+    val divided = divide(file, read_source(file)?)?
+    val base = stem(name).unwrap_or(name)
+    val index = base == config.folder_content
+
+    Ok(Page(
+        path = file,
+        rel = join(folder.rel, name),
+        section = section,
+        name = if index then base else clean_name(base, config.strip_prefix),
+        is_index = index,
+        front = divided.front,
+        body = divided.body,
+        body_line = divided.body_line))
+end read_page
+
+private clean_section(rel: string) -> []string
+    val out: Buf[string] = buf()
+
+    for part in sysl.path.components(rel) do out.push(clean_name(part, true))
+
+    out.into_view()
+
+/** A file or directory name as a URL segment. Each run of characters that are neither letters nor
+ * digits becomes one `-`, and one at the end is dropped. `strip_prefix` also takes off a leading
+ * number and what separates it from the rest, which is how files are put in order on disk; a name
+ * that is only a number keeps it.
+ */
+clean_name(name: string, strip_prefix: bool) -> string
+    val text = normal_form(Form.Nfc, name)
+    val rest = if strip_prefix then without_prefix(text) else text
+
+    joined_words(if rest == "" then text else rest)
+
+private without_prefix(text: string) -> string
+    var at: usize = 0
+    var in_number = true
+
+    for c in text.chars
+        if in_number && !is_digit(c) then in_number = false
+        if !in_number && is_word(c) then break
+
+        at += c.to_string().len
+
+    text[at..]
+end without_prefix
+
+private joined_words(text: string) -> string
+    var b = str_builder()
+    var gap = false
+
+    for c in text.chars
+        if !is_word(c) then
+            gap = true
+            continue
+
+        if gap then b.push("-")
+
+        gap = false
+        b.push_char(c)
+
+    val out = b.finish()
+
+    if out == "" then "-" else out
+end joined_words
+
+private is_word(c: char) -> bool = is_alpha(c) || is_digit(c)
+
+// ## What themes and the site both supply
+
+/** A data file and its place in `.site.data`, as a path. */
+private struct DataFile
+    path: string
+    key: string
+    value: squiggly.Value
+
+/** What has been found so far, one root over another: each `add` wins over those before it. */
+private struct Overlay
+    layouts: Map[string, Template]
+    partials: Map[string, Template]
+    shortcodes: Map[string, Template]
+    static_files: Buf[StaticFile]
+    static_places: Map[string, usize]
+    data: Buf[DataFile]
+
+    add(self, config: Config, root: string, hidden: Buf[Meta]) -> Result[unit, BuildError]
+        for t in templates(place(root, config.layout_dir), hidden)? do self.layouts.put(join(t.folder, t.name), t)
+        for t in templates(place(root, config.partial_dir), hidden)? do self.partials.put(t.name, t)
+        for t in templates(place(root, config.shortcode_dir), hidden)? do self.shortcodes.put(t.name, t)
+
+        self.add_static(root, place(root, config.static_dir), hidden)?
+        self.add_data(place(root, config.data_dir), hidden)
+    end add
+
+    private add_static(self, root: string, dir: string, hidden: Buf[Meta]) -> Result[unit, BuildError]
+        for folder in folders_if_any(dir, hidden)?
+            for name in folder.files
+                if dir == root && has_extension(name, NOT_STATIC) then continue
+
+                val file = StaticFile(join(folder.path, name), join(folder.rel, name))
+
+                self.static_places.get(file.rel) match
+                    Some(i) -> self.static_files[i] = file
+                    None ->
+                        self.static_places.put(file.rel, self.static_files.len())
+                        self.static_files.push(file)
+
+        Ok(())
+    end add_static
+
+    /** Two files of one root may not claim the same place; a file here replaces whatever an earlier
+     * root had at its place, above it or below it.
+     */
+    private add_data(self, dir: string, hidden: Buf[Meta]) -> Result[unit, BuildError]
+        val mine: Buf[DataFile] = buf()
+
+        for folder in folders_if_any(dir, hidden)?
+            for name in folder.files
+                if !has_extension(name, DATA) then continue
+
+                val file = join(folder.path, name)
+                val key = join(folder.rel, stem(name).unwrap_or(name))
+
+                for other in mine
+                    if overlaps(other.key, key) then
+                        val rival = path_from(dir, other.path)
+
+                        return Err(mistake_in(file, s"this data file and '$rival' both define '.site.data.${key.replace_all("/", ".")}'"))
+
+                mine.push(DataFile(file, key, read_data(file)?))
+
+        var kept: usize = 0
+
+        for i in 0..<self.data.len()
+            val old = self.data[i]
+            var replaced = false
+
+            for m in mine do if overlaps(m.key, old.key) then replaced = true
+
+            if !replaced then
+                self.data[kept] = old
+                kept += 1
+
+        self.data.truncate(kept)
+        self.data.extend(mine.view())
+        Ok(())
+    end add_data
+end Overlay
+
+/** Whether one key is the other, or holds it. */
+private overlaps(a: string, b: string) -> bool = a == b || a.starts_with(b + "/") || b.starts_with(a + "/")
+
+private data_value(files: Buf[DataFile]) -> squiggly.Value
+    val root = squiggly.new_obj()
+
+    for f in files
+        val parts = sysl.path.components(f.key)
+        var at = root
+
+        for part in parts[0..<parts.len - 1]
+            at = at.get(part) match
+                Some(v) -> v
+                None ->
+                    val made = squiggly.new_obj()
+
+                    at.put(part, made)
+                    made
+
+        at.put(parts[parts.len - 1], f.value)
+
+    root
+end data_value
+
+private templates(dir: string, hidden: Buf[Meta]) -> Result[Buf[Template], BuildError]
+    val out: Buf[Template] = buf()
+
+    for folder in folders_if_any(dir, hidden)?
+        for name in folder.files
+            if has_extension(name, TEMPLATES) then
+                out.push(Template(join(folder.path, name), folder.rel, stem(name).unwrap_or(name)))
+
+    Ok(out)
+end templates
+
+private read_others(config: Config, hidden: Buf[Meta]) -> Result[[]StaticFile, BuildError]
+    val skip: Buf[Meta] = buf()
+
+    skip.extend(hidden.view())
+
+    for dir in [config.layout_dir, config.partial_dir, config.shortcode_dir, config.static_dir]
+        hide(skip, config, config.at(dir))
+
+    val out: Buf[StaticFile] = buf()
+
+    for folder in folders(config.source, skip)?
+        for name in folder.files
+            if has_extension(name, PLAIN_TEMPLATES) then
+                out.push(StaticFile(join(folder.path, name), join(folder.rel, name)))
+
+    Ok(out.into_view())
+end read_others
+
+// ## Themes
+
+/** The themes a build looks in, the first winning: each theme the site names, followed at once by
+ * what its `theme.toml` inherits, and so on down. A theme reached twice is kept where it came first.
+ *
+ * A cycle is an error, and so is inheriting a theme that is not there. A theme the site itself names
+ * that is not there is left out, with a warning.
+ */
+theme_chain(config: Config, warnings: Buf[string]) -> Result[[]Theme, BuildError]
+    val out: Buf[Theme] = buf()
+
+    for name in config.themes
+        val root = theme_root(config, name)
+
+        if is_dir(root) then
+            add_theme(config, name, [], out)?
+        else
+            warnings.push(s"the theme '$name' is not installed: there is no directory $root")
+
+    Ok(out.into_view())
+end theme_chain
+
+/** `path` is the chain of themes that led to this one. */
+private add_theme(config: Config, name: string, path: []const string, out: Buf[Theme]) -> Result[unit, BuildError]
+    val here: Buf[string] = buf()
+
+    here.extend(path)
+    here.push(name)
+
+    val root = theme_root(config, name)
+
+    if path.contains(name) then
+        val asker = theme_file(theme_root(config, path[path.len - 1]))
+
+        return Err(mistake_in(asker, s"theme cycle: ${here.join(" → ")}"))
+
+    for t in out do if t.name == name then return Ok(())
+
+    out.push(Theme(name, root))
+
+    for parent in inherited(root)?
+        if !is_dir(theme_root(config, parent)) then
+            return Err(mistake_in(theme_file(root),
+                                  s"theme '$name' inherits '$parent', which is not installed: there is no directory ${theme_root(config, parent)}"))
+
+        add_theme(config, parent, here.view(), out)?
+
+    Ok(())
+end add_theme
+
+private theme_root(config: Config, name: string) -> string = config.at(join(config.theme_dir, name))
+
+private theme_file(root: string) -> string = join(root, "theme.toml")
+
+/** The themes a theme's `theme.toml` says it inherits; none where it has no such file. */
+private inherited(root: string) -> Result[[]string, BuildError]
+    val file = theme_file(root)
+
+    if !sysl.fs.exists(file) then return Ok([])
+
+    for e in read_toml(file, read_source(file)?)?
+        if e.key == "inherits" then
+            return strings_in(e.value) match
+                Some(names) -> Ok(names)
+                None -> Err(mistake_in(file, "'inherits' must be a string or an array of strings"))
+
+    Ok([])
+end inherited
+
+// ## Walking
+
+/** A directory: its path, its path under the root of the walk, and its files by name. */
+private struct Folder
+    path: string
+    rel: string
+    files: []string
+
+private place(root: string, dir: string) -> string = sysl.path.normalize(join(root, dir))
+
+private has_extension(name: string, among: []const string) -> bool = extension(name) match
+    Some(e) -> among.contains(e)
+    None -> false
+
+/** Add what is at `path` to the directories a walk leaves out, where there is anything there. The
+ * site's own directory is never left out, though a configuration may name it as any of the others.
+ */
+private hide(hidden: Buf[Meta], config: Config, path: string) = (metadata(path), metadata(config.source)) match
+    (Ok(m), Ok(site)) -> if !m.same_file(site) then hidden.push(m)
+    _ -> ()
+
+private folders_if_any(root: string, hidden: Buf[Meta]) -> Result[Buf[Folder], BuildError] =
+    if is_dir(root) then folders(root, hidden) else Ok(buf())
+
+/** `root` and every directory under it, each before those in it and in name order. A symbolic link
+ * is followed, unless it leads to a directory the walk is already inside. Left out are the
+ * directories in `hidden` and any `.git`, with everything under them, and links that lead nowhere.
+ */
+private folders(root: string, hidden: Buf[Meta]) -> Result[Buf[Folder], BuildError]
+    val out: Buf[Folder] = buf()
+    val top = metadata(root) match
+        Ok(m) -> m
+        Err(e) -> return Err(refused(root, e))
+
+    walk_into(root, "", top, hidden, buf(), out)?
+    Ok(out)
+end folders
+
+private walk_into(dir: string, rel: string, meta: Meta, hidden: Buf[Meta], inside: Buf[Meta],
+                  out: Buf[Folder]) -> Result[unit, BuildError]
+    for m in inside do if m.same_file(meta) then return Ok(())
+    for m in hidden do if m.same_file(meta) then return Ok(())
+
+    val names = entries(dir) match
+        Ok(ns) -> ns
+        Err(e) -> return Err(refused(dir, e))
+
+    names.sort_stable()
+
+    val files: Buf[string] = buf()
+    val subs: Buf[(string, Meta)] = buf()
+
+    for name in names
+        metadata(join(dir, name)) match
+            Ok(m) ->
+                if m.is_file() then files.push(name)
+                elif m.is_dir() && name != ".git" then subs.push((name, m))
+            Err(sysl.fs.IoError.NotFound) -> ()
+            Err(e) -> return Err(refused(join(dir, name), e))
+
+    out.push(Folder(dir, rel, files.into_view()))
+    inside.push(meta)
+
+    for (name, m) in subs do walk_into(join(dir, name), join(rel, name), m, hidden, inside, out)?
+
+    _ = inside.pop()
+    Ok(())
+end walk_into

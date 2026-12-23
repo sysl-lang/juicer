@@ -1,0 +1,150 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.text.{Search, split}
+
+private read(line: string) -> Result[Invocation, BuildError] = read_command(split("juicer " + line, " "))
+
+private refusal(line: string) -> string = read(line) match
+    Ok(_) -> "accepted"
+    Err(e) -> e.to_string()
+
+private said(args: []string) -> string = read_command(args).expect("a command line").command match
+    Say(text) -> text
+    _ -> "a command"
+
+@test("the version is the package's, a semantic version, and the banner holds no other")
+version()
+    val parts = split(__VERSION__, ".")
+
+    assert_eq(parts.len, 3)
+
+    for p in parts do assert(sysl.text.parse_int(p).is_ok(), p)
+
+    assert_eq(banner(), s"Juicer Site Generator v$__VERSION__")
+    assert_eq(said(["juicer", "--version"]), banner() + "\n")
+    assert_eq(said(["juicer", "build", "--version"]), banner() + "\n")
+
+@test("no command, and --help, show the usage")
+usage()
+    assert(said(["juicer"]).starts_with("usage: juicer [options] <command>\n"))
+    assert(said(["juicer", "-h"]).contains("theme upgrade"))
+    assert(said(["juicer", "serve", "--help"]).contains("--live-reload"))
+    assert(!said(["juicer", "build", "--help"]).contains("--live-reload"))
+
+@test("general options stand on either side of the command, the later one winning")
+general_options()
+    val a = read("-b http://a -v config").expect("read")
+    val b = read("config --baseurl http://b -c simple").expect("read")
+    val c = read("-b http://a -c norme config -b http://b").expect("read")
+    val d = read("config").expect("read")
+
+    assert_eq(a.base_url, Some("http://a"))
+    assert(a.verbose)
+    assert_eq(b.base_url, Some("http://b"))
+    assert_eq(b.base, "simple")
+    assert_eq(c.base_url, Some("http://b"))
+    assert_eq(c.base, "norme")
+    assert_eq(d.base_url, None)
+    assert_eq(d.base, "standard")
+    assert(!d.verbose)
+
+@test("an option's value is not taken for the command")
+value_like_a_command()
+    val i = read("-c build config").expect("read")
+
+    assert_eq(i.base, "build")
+    assert(i.command is ShowConfig(_))
+
+@test("build takes its options in any order")
+build_command()
+    val o = read("build -d out -s site -D").expect("read").command match
+        Build(o) -> o
+        _ -> panic("not a build")
+
+    assert_eq(o.source, "site")
+    assert_eq(o.destination, Some("out"))
+    assert(o.drafts)
+    assert(!o.future)
+
+    val d = read("build --future").expect("read").command match
+        Build(o) -> o
+        _ -> panic("not a build")
+
+    assert_eq(d.source, ".")
+    assert_eq(d.destination, None)
+    assert(d.future)
+
+@test("serve adds a host, a port and live reload")
+serve_command()
+    val o = read("serve -s site --host 0.0.0.0 -p 9000 -L").expect("read").command match
+        Serve(o) -> o
+        _ -> panic("not a serve")
+
+    assert_eq(o.build.source, "site")
+    assert_eq(o.host, "0.0.0.0")
+    assert_eq(o.port, 9000)
+    assert(o.live_reload)
+
+    val d = read("serve").expect("read").command match
+        Serve(o) -> o
+        _ -> panic("not a serve")
+
+    assert_eq(d.host, "localhost")
+    assert_eq(d.port, 8080)
+
+    for bad in ["0", "65536", "http", "-1"]
+        assert(refusal(s"serve --port=$bad").starts_with(s"'$bad' is not a port"), bad)
+
+@test("theme add takes a URL and theme upgrade may take a name")
+theme_commands()
+    val a = read("theme add -n mine --subdir t --ref v1 --force https://x/y.git").expect("read").command match
+        ThemeAdd(o) -> o
+        _ -> panic("not a theme add")
+
+    assert_eq(a.url, "https://x/y.git")
+    assert_eq(a.name, Some("mine"))
+    assert_eq(a.subdir, Some("t"))
+    assert_eq(a.git_ref, Some("v1"))
+    assert(a.force)
+
+    val u = read("theme upgrade").expect("read").command match
+        ThemeUpgrade(o) -> o
+        _ -> panic("not a theme upgrade")
+
+    assert_eq(u.name, None)
+
+    val n = read("theme upgrade docs -r main").expect("read").command match
+        ThemeUpgrade(o) -> o
+        _ -> panic("not a theme upgrade")
+
+    assert_eq(n.name, Some("docs"))
+    assert_eq(n.git_ref, Some("main"))
+
+@test("a command line that cannot be read says what is wrong and where the help is")
+refusals()
+    assert_eq(refusal("bogus"), "unknown command 'bogus' (try 'juicer --help')")
+    assert_eq(refusal("theme"), "'theme' needs 'add' or 'upgrade' after it (try 'juicer --help')")
+    assert_eq(refusal("theme bogus"), "unknown command 'theme bogus' (try 'juicer --help')")
+    assert_eq(refusal("theme add"), "<git-url> is missing (try 'juicer theme add --help')")
+    assert_eq(refusal("theme add a b"), "unexpected argument 'b' (try 'juicer theme add --help')")
+    assert_eq(refusal("build extra"), "unexpected argument 'extra' (try 'juicer build --help')")
+    assert_eq(refusal("build --port 1"), "unknown option --port (try 'juicer build --help')")
+    assert_eq(refusal("--nope build"), "unknown option --nope (try 'juicer --help')")
+    assert_eq(refusal("config -s"), "-s requires a value (try 'juicer config --help')")
+
+@test("config succeeds, and a mistake or a command that is not built yet exits 1")
+exit_statuses()
+    val f = fixture()
+
+    defer f.remove()
+
+    assert_eq(run(["juicer", "config", "-s", f.dir]), 0)
+    assert_eq(run(["juicer", "build", "-s", f.dir]), 1)
+    assert_eq(run(["juicer", "serve", "-s", f.dir]), 1)
+    assert_eq(run(["juicer", "theme", "add", "https://x/y.git"]), 1)
+    assert_eq(run(["juicer", "theme", "upgrade"]), 1)
+    assert(!sysl.fs.exists(sysl.path.join(f.dir, "public")), "nothing is written")
+
+    f.write("site.toml", "title = \n")
+    assert_eq(run(["juicer", "config", "-s", f.dir]), 1)

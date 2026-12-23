@@ -1,0 +1,5 @@
+// `juicer`, the command line. What each command does is in the module `sh.sysl.juicer`.
+
+import sh.sysl.juicer
+
+main(args: []string) = exit(juicer.run(args))

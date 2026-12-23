@@ -1,0 +1,185 @@
+module sh.sysl.juicer
+@tests
+
+import sh.sysl.toml
+import sysl.path.file_name
+import sysl.text.Search
+
+private complaint_of(f: Fixture) -> string = f.config() match
+    Ok(_) -> "nothing"
+    Err(e) -> e.seen_from(absolute(f.dir).expect("a path")).to_string()
+
+@test("the standard baseline stands where a site says nothing")
+standard_baseline()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    val c = f.config().expect("a configuration")
+
+    assert_eq(c.title, "Untitled")
+    assert_eq(c.base_url, "http://localhost:8080")
+    assert_eq(c.content_dir, "content")
+    assert_eq(c.html_dir, "html")
+    assert_eq(c.folder_content, "_index")
+    assert_eq(c.heading_shift, 2)
+    assert(c.strip_prefix)
+    assert_eq(c.themes.len, 0)
+    assert_eq(c.default_language, "en")
+
+@test("every baseline sets the same keys")
+baselines_agree()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    val keys = f.config("standard").expect("standard").settings.all().len
+
+    assert_eq(baseline_names().len, 3)
+
+    for name in baseline_names()
+        val c = f.config(name).expect(name)
+
+        assert_eq(c.settings.all().len, keys, name)
+
+        for e in f.config("standard").expect("standard").settings.all()
+            assert(c.settings.find(e.key).is_some(), s"$name lacks ${e.key}")
+
+@test("the simple and norme baselines are chosen by name")
+other_baselines()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    assert_eq(f.config("simple").expect("simple").content_dir, ".")
+    assert(!f.config("simple").expect("simple").strip_prefix)
+    assert_eq(f.config("norme").expect("norme").data_dir, "données")
+
+    val e = f.config("other").unwrap_err()
+
+    assert_eq(e.to_string(), "unknown base configuration 'other'; choose one of simple, standard, norme")
+
+@test("TOML files are laid over the baseline in name order, a key at a time")
+overlay_order()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("b.toml", "title = \"from b\"\nauthor = \"from b\"\n[extra]\ntwo = 2\n")
+    f.write("a.toml", "title = \"from a\"\nstaticDir = \"files\"\n[extra]\none = 1\n")
+    f.write("content/c.toml", "title = \"not a setting\"\n")
+    f.write("notes.txt", "title = not TOML at all")
+
+    val c = f.config().expect("a configuration")
+
+    assert_eq(c.title, "from b")
+    assert_eq(c.author, "from b")
+    assert_eq(c.static_dir, "files")
+
+    // A table is replaced whole, not merged.
+    assert_eq(toml_text(c.settings.find("extra").unwrap()), "{ two = 2 }")
+
+@test("--baseurl replaces the configured URL")
+base_url_option_wins()
+    val f = fixture()
+
+    defer f.remove()
+
+    val c = load_config(f.dir, "standard", Some("https://example.com/docs")).expect("a configuration")
+
+    assert_eq(c.base_url, "https://example.com/docs")
+    assert(describe_config(c).contains("  baseURL = \"https://example.com/docs\"\n"))
+
+@test("a list of names may be written as one string")
+names_as_a_string()
+    val f = fixture("theme = \"one\"\nexcludeDirs = [\"a\", \"b/c\"]\nlanguages = [\"fr\", \"en\"]\n")
+
+    defer f.remove()
+
+    val c = f.config().expect("a configuration")
+
+    assert_eq(c.themes.len, 1)
+    assert_eq(c.themes[0], "one")
+    assert_eq(c.exclude_dirs.len, 2)
+    assert_eq(c.exclude_dirs[1], "b/c")
+    assert_eq(c.default_language, "fr", "the first language is the default one")
+
+@test("a setting of the wrong type names its key and the file that set it")
+wrong_types()
+    for (setting, message) in [("title = 3", "'title' must be a string"),
+                               ("stripPrefix = \"yes\"", "'stripPrefix' must be true or false"),
+                               ("headingShift = \"2\"", "'headingShift' must be a whole number"),
+                               ("headingShift = 9", "'headingShift' must be between 0 and 5"),
+                               ("headingShift = -1", "'headingShift' must be between 0 and 5"),
+                               ("theme = [\"a\", 1]", "'theme' must be a string or an array of strings")]
+        val f = empty_fixture()
+
+        defer f.remove()
+
+        f.write("a.toml", "author = \"A\"\n")
+        f.write("site.toml", setting + "\n")
+        assert_eq(complaint_of(f), s"site.toml: $message")
+
+@test("TOML that does not parse is reported at its line and column")
+malformed_toml()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\n\nauthor = = 3\n")
+
+    val e = f.config().unwrap_err()
+
+    assert_eq(file_name(e.file.unwrap()), Some("site.toml"))
+    assert_eq(e.line, Some(3))
+    assert_eq(e.column, Some(10))
+    assert(complaint_of(f).starts_with("site.toml:3: "), complaint_of(f))
+
+@test("a file that is not UTF-8 is reported at the line of the bad byte")
+not_utf8()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    sysl.fs.write_bytes(sysl.path.join(f.dir, "site.toml"), [u8('a'), u8('\n'), u8('b'), 0xff]).expect("written")
+    assert_eq(complaint_of(f), "site.toml:2: the file is not UTF-8 text")
+
+@test("a site directory that is not there is reported")
+no_site()
+    val e = load_config("/nonexistent/site").unwrap_err()
+
+    assert_eq(e.to_string(), "/nonexistent/site: there is no site directory here")
+
+@test("slugStyle is ignored, with a warning only where it asks for something else")
+slug_style()
+    for (setting, warnings) in [("slugStyle = \"juicer\"", usize(1)), ("slugStyle = \"github\"", 0), ("", 0)]
+        val f = fixture(setting)
+
+        defer f.remove()
+
+        assert_eq(f.config().expect("a configuration").warnings.len, warnings, setting)
+
+@test("the config command shows every setting in key order, written as TOML")
+description()
+    val f = fixture("odd = \"a \\\"b\\\"\\\\\\n\\u0001\"\nlist = [1, 2.5, true, \"x\"]\nwhen = 2026-12-22\n" +
+                    "empty = []\n[menu]\n\"a key\" = 1\nsub = {}\n")
+
+    defer f.remove()
+
+    val text = describe_config(f.config().expect("a configuration"))
+
+    assert(text.starts_with("Site config:\n  author = \"Unnamed\"\n  baseURL = \"http://x\"\n"), text)
+    assert(text.contains("  odd = \"a \\\"b\\\"\\\\\\n\\u0001\"\n"), text)
+    assert(text.contains("  list = [1, 2.5, true, \"x\"]\n"), text)
+    assert(text.contains("  when = 2026-12-22\n"), text)
+    assert(text.contains("  empty = []\n"), text)
+    assert(text.contains("  menu = { \"a key\" = 1, sub = {} }\n"), text)
+
+@test("an error is shown with as much of its place as is known")
+error_text()
+    assert_eq(mistake("m").to_string(), "m")
+    assert_eq(mistake_in("/s/a", "m").to_string(), "/s/a: m")
+    assert_eq(mistake_at("/s/a", 4, "m").to_string(), "/s/a:4: m")
+    assert_eq(mistake_at("/s/a", 4, "m").seen_from("/s").to_string(), "a:4: m")
+    assert_eq(mistake_at("/s/a", 4, "m").seen_from("/other").to_string(), "/s/a:4: m")
+    assert_eq(mistake_at("/s/a", 4, "m").seen_from("/s/a/b").to_string(), "/s/a:4: m")

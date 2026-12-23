@@ -1,0 +1,610 @@
+module sh.sysl.juicer
+@tests
+
+import sh.sysl.squiggly
+import sysl.buf.{Buf, buf}
+import sysl.fs.{current_dir, make_dir_all, symlink}
+import sysl.path.{components, join}
+import sysl.text.Search
+
+private rels(files: []const StaticFile) -> string
+    val out: Buf[string] = buf()
+
+    for f in files do out.push(f.rel)
+
+    out.join(" ")
+
+private page_names(site: Site) -> string
+    val out: Buf[string] = buf()
+
+    for p in site.pages do out.push(join(p.section.join("/"), p.name))
+
+    out.join(" ")
+
+// ## Directories left out
+
+@test("excludeDirs leaves out a directory at the top")
+excludes_a_directory()
+    val f = fixture("excludeDirs = [\"scratch\"]\n")
+
+    defer f.remove()
+
+    f.write("scratch/note.html", "<p>do not ship</p>")
+    f.write("kept/note.html", "<p>ship</p>")
+    assert_eq(rels(f.site().others), "kept/note.html")
+
+@test("excludeDirs may be one string")
+excludes_a_string()
+    val f = fixture("excludeDirs = \"vendor\"\n")
+
+    defer f.remove()
+
+    f.write("vendor/lib.html", "<p>vendored</p>")
+    assert_eq(rels(f.site().others), "")
+
+@test("excludeDirs leaves out a nested directory and not its parent")
+excludes_a_nested_directory()
+    val f = fixture("excludeDirs = [\"assets/raw\"]\n")
+
+    defer f.remove()
+
+    f.write("assets/ok.html", "kept")
+    f.write("assets/raw/skip.html", "skipped")
+    f.write("raw/also.html", "an entry is a path, not a name")
+    assert_eq(rels(f.site().others), "assets/ok.html raw/also.html")
+
+@test("excludeDirs may name directories that are not there")
+excludes_nothing()
+    val f = fixture("excludeDirs = [\"does-not-exist\", \"also-missing/nested\"]\n")
+
+    defer f.remove()
+
+    assert_eq(f.site().pages.len, 1)
+
+@test("excludeDirs reaches into the content directory")
+excludes_content()
+    val f = fixture("excludeDirs = [\"content/private\"]\n")
+
+    defer f.remove()
+
+    f.write("content/private/a.md", "a")
+    assert_eq(page_names(f.site()), "_index")
+
+@test("the output directory, publicDir and .git are never read")
+leaves_out_output()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("public/index.html", "old output")
+    f.write("out/index.html", "new output")
+    f.write(".git/x.html", "not ours")
+
+    val c = f.config().expect("a configuration")
+
+    assert_eq(rels(read_site(c, c.at("out")).expect("a site").others), "")
+    assert_eq(rels(f.site().others), "out/index.html")
+
+@test("a relative source with '..' in it still leaves out the installed themes")
+relative_source()
+    val f = fixture("theme = \"leaky\"\n")
+
+    defer f.remove()
+
+    f.write("themes/leaky/layouts/_default/folder.html", "folder")
+    f.write("themes/leaky/layouts/_default/404.html", "<p>theme 404</p>")
+    f.write("themes/unused/page.html", "a theme that is not active")
+
+    val up = "../".repeat(components(current_dir().expect("a directory")).len)
+    val source = up + f.dir[1..]
+    val c = load_config(source).expect("a configuration")
+    val site = read_site(c, c.at(c.public_dir)).expect("a site")
+
+    assert(source.starts_with("../"))
+    assert_eq(rels(site.others), "")
+    assert_eq(text_in(site.layouts.get("_default/folder")), "folder")
+
+@test("a directory reached by another name is the same directory")
+excluded_through_a_link()
+    val f = fixture("excludeDirs = [\"scratch\"]\n")
+
+    defer f.remove()
+
+    f.write("scratch/a.html", "a")
+    symlink(join(f.dir, "scratch"), join(f.dir, "alias")).expect("a link")
+    assert_eq(rels(f.site().others), "")
+
+@test("links are followed, but not round in a circle, and one that leads nowhere is left out")
+links()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("elsewhere/a.md", "a")
+    symlink(join(f.dir, "elsewhere"), join(f.dir, "content/linked")).expect("a link")
+    symlink(join(f.dir, "content"), join(f.dir, "content/loop")).expect("a link")
+    symlink(join(f.dir, "nothing"), join(f.dir, "content/gone.md")).expect("a link")
+    assert_eq(page_names(f.site()), "_index linked/a")
+
+// ## Data files
+
+@test("a TOML data file is at its name")
+toml_data()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("data/site.toml", "tagline = \"the small ssg\"\nyear = 2026\n")
+
+    val data = f.site().data
+
+    assert_eq(value_at(data, "site.tagline"), "the small ssg")
+    assert_eq(value_at(data, "site.year"), "2026")
+
+@test("YAML data files are read beside TOML ones")
+yaml_data()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("data/team.yaml", "members:\n  - name: Alice\n    role: Lead\n  - name: Bob\n    role: Eng\n")
+    f.write("data/short.yml", "- 1\n- 2.5\n- yes\n- true\n- null\n")
+    f.write("data/other.json", "{}")
+
+    val data = f.site().data
+    val members = data.get("team").unwrap().get("members").unwrap()
+
+    assert_eq(members.len(), 2)
+    assert_eq(value_at(members.at(0).unwrap(), "name"), "Alice")
+    assert_eq(value_at(members.at(1).unwrap(), "role"), "Eng")
+
+    val short = data.get("short").unwrap()
+
+    assert(short.at(0) == Some(squiggly.Int(1)))
+    assert(short.at(1) == Some(squiggly.Real(2.5)))
+    assert(short.at(2) == Some(squiggly.Str("yes")))
+    assert(short.at(3) == Some(squiggly.Bool(true)))
+    assert(short.at(4) == Some(squiggly.Null))
+    assert(data.get("other").is_none())
+
+@test("directories under the data directory nest")
+nested_data()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("data/menu/lunch.toml", "soup = \"pho\"\nsandwich = \"banh mi\"\n")
+    f.write("data/menu/dinner.toml", "main = \"ramen\"\n")
+
+    val data = f.site().data
+
+    assert_eq(value_at(data, "menu.lunch.soup"), "pho")
+    assert_eq(value_at(data, "menu.lunch.sandwich"), "banh mi")
+    assert_eq(value_at(data, "menu.dinner.main"), "ramen")
+
+@test("the site's data file replaces a theme's of the same name, whole")
+site_data_wins()
+    val f = fixture("theme = \"demo\"\n")
+
+    defer f.remove()
+
+    f.write("themes/demo/data/site.toml", "tagline = \"default\"\nyear = 2020\nextra = 1\n")
+    f.write("themes/demo/data/about.toml", "email = \"hi@example.com\"\n")
+    f.write("data/site.toml", "tagline = \"my tagline\"\nyear = 2026\n")
+
+    val data = f.site().data
+
+    assert_eq(value_at(data, "site.tagline"), "my tagline")
+    assert_eq(value_at(data, "site.year"), "2026")
+    assert_eq(value_at(data, "site.extra"), "absent", "a file is replaced, not merged")
+    assert_eq(value_at(data, "about.email"), "hi@example.com")
+
+@test("the site's file replaces a theme's directory at the same place, and the reverse")
+site_data_replaces_shape()
+    val f = fixture("theme = \"demo\"\n")
+
+    defer f.remove()
+
+    f.write("themes/demo/data/a/one.toml", "x = 1\n")
+    f.write("themes/demo/data/b.toml", "x = 1\n")
+    f.write("themes/demo/data/bc.toml", "x = 1\n")
+    f.write("data/a.toml", "y = 2\n")
+    f.write("data/b/two.toml", "y = 2\n")
+
+    val data = f.site().data
+
+    assert_eq(value_at(data, "a.one"), "absent")
+    assert_eq(value_at(data, "a.y"), "2")
+    assert_eq(value_at(data, "b.x"), "absent")
+    assert_eq(value_at(data, "b.two.y"), "2")
+    assert_eq(value_at(data, "bc.x"), "1", "a name that only begins the same is another place")
+
+@test("two data files of the site for one place are an error")
+data_conflicts()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("data/team.toml", "x = 1\n")
+    f.write("data/team.yaml", "x: 1\n")
+    assert_eq(f.complaint(), "data/team.yaml: this data file and 'team.toml' both define '.site.data.team'")
+
+    val g = fixture()
+
+    defer g.remove()
+
+    g.write("data/menu.toml", "x = 1\n")
+    g.write("data/menu/lunch.toml", "x = 1\n")
+    assert_eq(g.complaint(),
+              "data/menu/lunch.toml: this data file and 'menu.toml' both define '.site.data.menu.lunch'")
+
+@test("a data file that does not parse is reported at its line")
+malformed_data()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("data/a.yaml", "x: 1\ny: [1, 2\nz: 3\n")
+    assert(f.complaint().starts_with("data/a.yaml:3: "), f.complaint())
+    f.write("data/a.yaml", "x: 1\n")
+    f.write("data/b.toml", "x = 1\ny =\n")
+    assert(f.complaint().starts_with("data/b.toml:2: "), f.complaint())
+
+// ## Themes
+
+// Which theme's copy of a partial wins is settled when the site is read, so these ask the site for
+// the partial a layout would name.
+private themed(theme: string) -> Fixture = fixture(s"theme = $theme\n")
+
+private partial(f: Fixture, name: string) -> string = text_in(f.site().partials.get(name))
+
+private chain(f: Fixture) -> string
+    val out: Buf[string] = buf()
+
+    for t in f.site().themes do out.push(t.name)
+
+    out.join(" ")
+
+@test("a partial that only an inherited theme has is found")
+inherited_partial()
+    val f = themed("\"themeA\"")
+
+    defer f.remove()
+
+    f.write("themes/themeA/theme.toml", "inherits = [\"themeB\"]\n")
+    f.write("themes/themeB/partials/fromB.html", "PARTIAL-B")
+    assert_eq(partial(f, "fromB"), "PARTIAL-B")
+
+@test("a theme's partial wins over its parent's, and the site's over both")
+partial_precedence()
+    val f = themed("\"themeA\"")
+
+    defer f.remove()
+
+    f.write("themes/themeA/theme.toml", "inherits = \"themeB\"\n")
+    f.write("themes/themeA/partials/shared.html", "FROM-A")
+    f.write("themes/themeB/partials/shared.html", "FROM-B")
+    assert_eq(partial(f, "shared"), "FROM-A")
+    f.write("partials/shared.html", "FROM-SITE")
+    assert_eq(partial(f, "shared"), "FROM-SITE")
+
+@test("inheritance is followed all the way down")
+transitive()
+    val f = themed("\"themeA\"")
+
+    defer f.remove()
+
+    f.write("themes/themeA/theme.toml", "inherits = [\"themeB\"]\n")
+    f.write("themes/themeB/theme.toml", "inherits = [\"themeC\"]\n")
+    f.write("themes/themeC/partials/fromC.html", "PARTIAL-C")
+    assert_eq(partial(f, "fromC"), "PARTIAL-C")
+    assert_eq(chain(f), "themeA themeB themeC")
+
+@test("a theme listed before another wins over it and what it inherits")
+overlay_and_inheritance()
+    val f = themed("[\"overlay\", \"themeA\"]")
+
+    defer f.remove()
+
+    f.write("themes/themeA/theme.toml", "inherits = [\"themeB\"]\n")
+    f.write("themes/themeB/partials/fromB.html", "PARTIAL-B")
+    f.write("themes/overlay/partials/shared.html", "FROM-OVERLAY")
+    f.write("themes/themeA/partials/shared.html", "FROM-A")
+    assert_eq(partial(f, "fromB"), "PARTIAL-B")
+    assert_eq(partial(f, "shared"), "FROM-OVERLAY")
+    assert_eq(chain(f), "overlay themeA themeB")
+
+@test("a cycle is reported with the way round it")
+cycle()
+    val f = themed("\"themeA\"")
+
+    defer f.remove()
+
+    f.write("themes/themeA/theme.toml", "inherits = [\"themeB\"]\n")
+    f.write("themes/themeB/theme.toml", "inherits = [\"themeA\"]\n")
+    assert_eq(f.complaint(), "themes/themeB/theme.toml: theme cycle: themeA → themeB → themeA")
+
+    f.write("themes/themeA/theme.toml", "inherits = [\"themeA\"]\n")
+    assert_eq(f.complaint(), "themes/themeA/theme.toml: theme cycle: themeA → themeA")
+
+@test("a theme reached twice is kept once, where it came first")
+diamond()
+    val f = themed("[\"themeA\", \"themeB\"]")
+
+    defer f.remove()
+
+    f.write("themes/themeA/theme.toml", "inherits = [\"themeC\"]\n")
+    f.write("themes/themeB/theme.toml", "inherits = [\"themeC\"]\n")
+    f.write("themes/themeA/partials/shared.html", "FROM-A")
+    f.write("themes/themeB/partials/shared.html", "FROM-B")
+    f.write("themes/themeC/partials/shared.html", "FROM-C")
+    f.write("themes/themeB/partials/lower.html", "FROM-B")
+    f.write("themes/themeC/partials/lower.html", "FROM-C")
+    assert_eq(chain(f), "themeA themeC themeB")
+    assert_eq(partial(f, "shared"), "FROM-A")
+    assert_eq(partial(f, "lower"), "FROM-C")
+
+@test("inheriting a theme that is not there is an error")
+unknown_parent()
+    val f = themed("\"themeA\"")
+
+    defer f.remove()
+
+    f.write("themes/themeA/theme.toml", "inherits = [\"does-not-exist\"]\n")
+    assert(f.complaint().starts_with("themes/themeA/theme.toml: theme 'themeA' inherits 'does-not-exist', which is not installed"),
+           f.complaint())
+
+@test("a theme the site names that is not there is a warning")
+unknown_theme()
+    val f = themed("[\"nowhere\", \"themeA\"]")
+
+    defer f.remove()
+
+    f.write("themes/themeA/partials/a.html", "A")
+
+    val site = f.site()
+
+    assert_eq(site.themes.len, 1)
+    assert_eq(site.warnings.len, 1)
+    assert(site.warnings[0].starts_with("the theme 'nowhere' is not installed"), site.warnings[0])
+
+@test("a theme without a theme.toml stands alone")
+plain_theme()
+    val f = themed("\"themeA\"")
+
+    defer f.remove()
+
+    f.write("themes/themeA/partials/fromA.html", "PARTIAL-A")
+    assert_eq(partial(f, "fromA"), "PARTIAL-A")
+    assert_eq(chain(f), "themeA")
+
+@test("a theme.toml that is wrong is reported in that file")
+wrong_theme_file()
+    val f = themed("\"themeA\"")
+
+    defer f.remove()
+
+    f.write("themes/themeA/theme.toml", "inherits = 3\n")
+    assert_eq(f.complaint(), "themes/themeA/theme.toml: 'inherits' must be a string or an array of strings")
+    f.write("themes/themeA/theme.toml", "name = \"A\"\ninherits = [\n")
+    assert(f.complaint().starts_with("themes/themeA/theme.toml:"), f.complaint())
+
+@test("without a themeDir a theme is a directory of the site")
+theme_in_the_site()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "theme = \"look\"\n")
+    f.write("index.md", "home")
+    f.write("look/file.html", "from the theme")
+    f.write("look/extra.md", "a theme has no content")
+
+    val site = f.site("simple")
+
+    assert_eq(text_in(site.layouts.get("file")), "from the theme")
+    assert_eq(site.pages.len, 1)
+    assert_eq(rels(site.others), "")
+
+// ## The manifest
+
+@test("pages carry their place, cleaned for a URL, in name order")
+pages()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/02-guide/_index.md", "g")
+    f.write("content/02-guide/10-Last Page.md", "l")
+    f.write("content/02-guide/01-start.markdown", "s")
+    f.write("content/about.md", "a")
+
+    val site = f.site()
+
+    assert_eq(page_names(site), "_index about guide/start guide/Last-Page guide/_index")
+    assert_eq(site.pages[2].rel, "02-guide/01-start.markdown")
+    assert(site.pages[4].is_index)
+    assert(!site.pages[2].is_index)
+
+@test("a name becomes a URL segment")
+names()
+    assert_eq(clean_name("01-intro", true), "intro")
+    assert_eq(clean_name("01-intro", false), "01-intro")
+    assert_eq(clean_name("  Hello, World! ", true), "Hello-World")
+    assert_eq(clean_name("1. 2 things", true), "2-things")
+    assert_eq(clean_name("défaut", true), "défaut")
+    assert_eq(clean_name("de\u{301}faut", true), "défaut", "a decomposed accent is part of its letter")
+    assert_eq(clean_name("404", true), "404", "a number that is the whole name stays")
+    assert_eq(clean_name("...", true), "-")
+    assert_eq(clean_name("", true), "-")
+
+@test("drafts are left out unless they are asked for")
+drafts()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/a.md", "---\ndraft: true\n---\n")
+    f.write("content/b.md", "---\ndraft: false\n---\n")
+    f.write("content/c.md", "---\ndraft: \"true\"\n---\n")
+    assert_eq(page_names(f.site()), "_index b c")
+    assert_eq(page_names(f.site("standard", true)), "_index a b c")
+
+@test("files beside pages are assets, except data and templates, and only where there is a page")
+assets()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/01-trip/_index.md", "t")
+    f.write("content/01-trip/Photo 1.JPG", "jpg")
+    f.write("content/01-trip/notes.yaml", "a: 1")
+    f.write("content/01-trip/x.html", "x")
+    f.write("content/loose/b.png", "png")
+
+    val site = f.site()
+
+    assert_eq(site.assets.len, 1)
+    assert_eq(site.assets[0].name, "Photo 1.JPG")
+    assert_eq(site.assets[0].section.join("/"), "trip")
+
+@test("layouts are found by path, partials and shortcodes by name")
+template_names()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("layouts/_default/file.html", "file")
+    f.write("layouts/blog/deep/file.sq", "deep")
+    f.write("layouts/top.html", "top")
+    f.write("layouts/notes.txt", "not a template")
+    f.write("partials/nav/menu.html", "menu")
+    f.write("shortcodes/note.html", "note")
+
+    val site = f.site()
+
+    assert_eq(site.layouts.len(), 3)
+    assert_eq(text_in(site.layouts.get("_default/file")), "file")
+    assert_eq(text_in(site.layouts.get("blog/deep/file")), "deep")
+    assert_eq(text_in(site.layouts.get("top")), "top")
+    assert_eq(text_in(site.partials.get("menu")), "menu")
+    assert_eq(text_in(site.shortcodes.get("note")), "note")
+
+@test("the site's static file replaces a theme's at the same path")
+static_files()
+    val f = fixture("theme = \"demo\"\n")
+
+    defer f.remove()
+
+    f.write("themes/demo/static/css/a.css", "theme")
+    f.write("themes/demo/static/b.html", "theme")
+    f.write("static/css/a.css", "site")
+    f.write("static/.nojekyll", "")
+
+    val site = f.site()
+
+    assert_eq(rels(site.static_files), "b.html css/a.css .nojekyll")
+    assert_eq(read_source(site.static_files[1].path).expect("a file"), "site")
+    assert_eq(rels(site.others), "", "a static file is not also a template")
+
+@test("with every directory the site itself, each kind of file is told by its extension")
+simple_site()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\n")
+    f.write("_index.md", "home")
+    f.write("folder.html", "folder")
+    f.write("logo.png", "png")
+    f.write("public/old.png", "output")
+
+    val site = f.site("simple")
+
+    assert_eq(site.pages.len, 1)
+    assert_eq(rels(site.static_files), "logo.png")
+    assert_eq(text_in(site.layouts.get("folder")), "folder")
+    assert_eq(site.assets.len, 1)
+
+    // Writing into the site's own directory leaves nothing out.
+    val c = f.config("simple").expect("a configuration")
+
+    assert_eq(read_site(c, c.source).expect("a site").pages.len, 1)
+
+@test("a site with no content directory is an error")
+no_content()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "contentDir = \"pages\"\n")
+    assert_eq(f.complaint(), "pages: there is no content directory here ('contentDir' in the configuration)")
+
+// ## Front matter
+
+private divided(text: string) -> Divided = divide("p.md", text).expect("front matter that reads")
+
+private front_complaint(text: string) -> string = divide("p.md", text) match
+    Ok(_) -> "nothing"
+    Err(e) -> e.to_string()
+
+@test("front matter is taken from the top, and the body knows its line")
+front_matter()
+    val d = divided("---\ntitle: P\ntags: [a, b]\n---\n\nBody\n---\nmore\n")
+
+    assert_eq(value_at(d.front, "title"), "P")
+    assert_eq(d.front.get("tags").unwrap().len(), 2)
+    assert_eq(d.body, "\nBody\n---\nmore\n")
+    assert_eq(d.body_line, 5)
+
+@test("a file may have no front matter, an empty one, or nothing at all")
+absent_front_matter()
+    for (text, body, line) in [("# T\n---\n", "# T\n---\n", usize(1)), ("---\n---\nB", "B", 3),
+                               ("---\n# only a comment\n---\nB", "B", 4), ("", "", 1), ("---\n---", "", 3),
+                               ("----\nB", "----\nB", 1)]
+        val d = divided(text)
+
+        assert_eq(d.front.len(), 0, text)
+        assert_eq(d.body, body, text)
+        assert_eq(d.body_line, line, text)
+
+@test("Windows line ends, a byte-order mark and spaces after the fence are read")
+other_line_ends()
+    assert_eq(value_at(divided("---\r\ntitle: P\r\n---\r\nB\r\n").front, "title"), "P")
+    assert_eq(divided("---\r\ntitle: P\r\n---\r\nB\r\n").body, "B\r\n")
+    assert_eq(value_at(divided("\u{feff}---\ntitle: P\n---\n").front, "title"), "P")
+    assert_eq(value_at(divided("---  \ntitle: P\n--- \nB").front, "title"), "P")
+
+@test("keys that are not text become the text they print as")
+other_keys()
+    val d = divided("---\n2024: a\ntrue: b\n---\n")
+
+    assert_eq(value_at(d.front, "2024"), "a")
+    assert_eq(value_at(d.front, "true"), "b")
+
+@test("malformed front matter names its line in the file")
+malformed_front_matter()
+    // A tab may not indent, on the third line of the file.
+    assert(front_complaint("---\ntitle: P\n\tx: 1\n---\n").starts_with("p.md:3: "), front_complaint("---\ntitle: P\n\tx: 1\n---\n"))
+
+    // A quote never closed is reported where it opens and not where the text runs out.
+    assert(front_complaint("---\na: 1\ntitle: \"P\nb: 2\n---\n").starts_with("p.md:3: "),
+           front_complaint("---\na: 1\ntitle: \"P\nb: 2\n---\n"))
+
+    assert_eq(front_complaint("---\na: 1\nb: *gone\n---\n"),
+              "p.md:3: the alias '*gone' names an anchor that has not been defined")
+    assert_eq(front_complaint("---\ntitle: P\n"), "p.md:1: the front matter that starts here has no closing '---'")
+    assert_eq(front_complaint("---\n- a\n---\n"),
+              "p.md:2: front matter must be a list of 'key: value' settings, not a list")
+    assert_eq(front_complaint("---\njust words\n---\n"),
+              "p.md:2: front matter must be a list of 'key: value' settings, not a string")
+
+@test("a page's mistake reaches the caller with the page's path")
+malformed_page()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/guide/bad.md", "---\ntitle: P\nsummary: `code`\n---\n")
+    assert_eq(f.complaint(),
+              "content/guide/bad.md:3: found character that cannot start any token while scanning for the next token")

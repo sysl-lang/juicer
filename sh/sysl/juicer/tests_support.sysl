@@ -1,0 +1,64 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.fs.{make_dir_all, remove_dir_all, temp_dir, write_text}
+import sysl.path.{join, parent}
+
+// A site in a directory of its own, written file by file and read with the functions a build uses.
+
+struct Fixture
+    dir: string
+
+    write(self, rel: string, text: string)
+        val file = join(self.dir, rel)
+
+        make_dir_all(parent(file).expect("a file in a directory")).expect("a directory")
+        write_text(file, text).expect("a file")
+
+    config(self, base: string = "standard") -> Result[Config, BuildError] = load_config(self.dir, base)
+
+    read(self, base: string = "standard", drafts: bool = false) -> Result[Site, BuildError]
+        val c = self.config(base)?
+
+        read_site(c, c.at(c.public_dir), drafts)
+
+    site(self, base: string = "standard", drafts: bool = false) -> Site =
+        self.read(base, drafts) match
+            Ok(s) -> s
+            Err(e) -> panic(s"the site should read: $e")
+
+    /** What reading the site complains of, with the file named from the site's directory. */
+    complaint(self) -> string = self.read() match
+        Ok(_) -> "nothing"
+        Err(e) -> e.seen_from(self.config().map(_.source).unwrap_or(self.dir)).to_string()
+
+    remove(self)
+        _ = remove_dir_all(self.dir)
+end Fixture
+
+/** An empty directory. */
+empty_fixture() -> Fixture = Fixture(temp_dir("juicer-").expect("a temporary directory"))
+
+/** A site with a home page and these settings. */
+fixture(settings: string = "") -> Fixture
+    val f = empty_fixture()
+
+    f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x\"\n$settings")
+    f.write("content/_index.md", "---\ntitle: home\n---\n\n# H\n")
+    f
+
+/** The text a template file holds, for telling which of several was chosen. */
+text_in(t: Option[Template]) -> string = t match
+    Some(t) -> read_source(t.path).expect("a template file")
+    None -> "no template"
+
+/** A value in `.site.data`, or in any value, by dotted path. */
+value_at(v: sh.sysl.squiggly.Value, place: string) -> string
+    var at = v
+
+    for key in sysl.text.split(place, ".")
+        at = at.get(key) match
+            Some(x) -> x
+            None -> return "absent"
+
+    sh.sysl.squiggly.text_of(at)

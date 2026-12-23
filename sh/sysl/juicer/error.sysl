@@ -1,0 +1,76 @@
+module sh.sysl.juicer
+
+import sh.sysl.parsing.{Diagnostic, Source}
+import sysl.fs.{IoError, read_bytes}
+import sysl.path.relative_to
+import sysl.text.from_utf8
+
+/** A mistake in the site or on the command line: what is wrong and, where it is known, the file and
+ * the place in it. Lines and columns count from one, as an editor's do.
+ */
+struct BuildError
+    message: string
+    file: Option[string]
+    line: Option[usize]
+    column: Option[usize]
+
+    /** The same error with its file named from `dir` where the file is under it, so that a person
+     * reads the path they would type.
+     */
+    seen_from(self, dir: string) -> BuildError = self.file match
+        Some(f) -> BuildError(self.message, Some(path_from(dir, f)), self.line, self.column)
+        None -> self
+end BuildError
+
+/** `<file>:<line>: <message>`, leaving out what is not known. */
+impl Display for BuildError
+    display(self, out: *Writer, fmt: FormatSpec)
+        val text = (self.file, self.line) match
+            (Some(f), Some(n)) -> s"$f:$n: ${self.message}"
+            (Some(f), None) -> s"$f: ${self.message}"
+            _ -> self.message
+
+        display_str(text, out, fmt)
+    end display
+
+/** A mistake that belongs to no file, such as one on the command line. */
+mistake(message: string) -> BuildError = BuildError(message, None, None, None)
+
+/** A mistake about a file or directory as a whole. */
+mistake_in(file: string, message: string) -> BuildError = BuildError(message, Some(file), None, None)
+
+/** A mistake at a line of a file. */
+mistake_at(file: string, line: usize, message: string) -> BuildError =
+    BuildError(message, Some(file), Some(line), None)
+
+/** `file` as someone in `dir` would name it: relative where it is under `dir`, else unchanged. */
+path_from(dir: string, file: string) -> string = relative_to(file, dir) match
+    Some(r) -> if r == ".." || r.starts_with("../") then file else r
+    None -> file
+
+/** The error for a file the operating system would not read or list. */
+private[juicer] refused(file: string, e: IoError) -> BuildError = mistake_in(file, e.message())
+
+/** The error for TOML that does not parse, at the place the parser stopped. */
+private[juicer] toml_mistake(src: Source, d: Diagnostic) -> BuildError
+    val at = src.locate(d.span.start)
+
+    BuildError(d.message, Some(src.name), Some(at.line), Some(at.col))
+
+/** A file's text. Bytes that are not UTF-8 are an error at the line that holds the first of them. */
+private[juicer] read_source(file: string) -> Result[string, BuildError]
+    val bytes = read_bytes(file) match
+        Ok(b) -> b
+        Err(e) -> return Err(refused(file, e))
+
+    from_utf8(bytes) match
+        Ok(s) -> Ok(s)
+        Err(e) -> Err(mistake_at(file, 1 + newlines(bytes[0..<e.offset]), "the file is not UTF-8 text"))
+end read_source
+
+private newlines(bytes: []const u8) -> usize
+    var n: usize = 0
+
+    for b in bytes do if b == u8('\n') then n += 1
+
+    n

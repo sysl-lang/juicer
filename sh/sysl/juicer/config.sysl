@@ -1,0 +1,297 @@
+module sh.sysl.juicer
+
+import sh.sysl.parsing.{Source, source_of}
+import sh.sysl.squiggly
+import sh.sysl.toml
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.fs.{current_dir, entries, is_dir, is_file}
+import sysl.path.{extension, join, normalize}
+import sysl.text.{Search, from_utf8, str_builder}
+
+/** The site's settings by key: a baseline, and over it every `*.toml` file at the top of the site.
+ *
+ * Each key remembers the file that set it, so a value of the wrong type is reported against that
+ * file. A question about a key answers its default where the key is absent.
+ */
+struct Settings
+    private table: Buf[toml.Entry]
+    private origins: Map[string, string]
+
+    find(self, key: string) -> Option[toml.Value]
+        for e in self.table do if e.key == key then return Some(e.value)
+
+        None
+
+    text(self, key: string, default: string = "") -> Result[string, BuildError] = self.find(key) match
+        None -> Ok(default)
+        Some(toml.Str(s)) -> Ok(s)
+        Some(_) -> Err(self.mistyped(key, "a string"))
+
+    truth(self, key: string, default: bool = false) -> Result[bool, BuildError] = self.find(key) match
+        None -> Ok(default)
+        Some(toml.Bool(b)) -> Ok(b)
+        Some(_) -> Err(self.mistyped(key, "true or false"))
+
+    number(self, key: string, default: long = 0) -> Result[long, BuildError] = self.find(key) match
+        None -> Ok(default)
+        Some(toml.Int(n)) -> Ok(n)
+        Some(_) -> Err(self.mistyped(key, "a whole number"))
+
+    /** A list of names, which a site may also write as one string. Absent is no names. */
+    names(self, key: string) -> Result[[]string, BuildError] = self.find(key) match
+        None -> Ok([])
+        Some(v) -> strings_in(v) match
+            Some(names) -> Ok(names)
+            None -> Err(self.mistyped(key, "a string or an array of strings"))
+
+    /** An error about a key's value, naming the file that set it. */
+    wrong(self, key: string, message: string) -> BuildError = self.origins.get(key) match
+        Some(file) -> mistake_in(file, message)
+        None -> mistake(message)
+
+    private mistyped(self, key: string, want: string) -> BuildError = self.wrong(key, s"'$key' must be $want")
+
+    /** Every key and its value, a key's position being where it was first set. */
+    all(self) -> []const toml.Entry = self.table.view()
+
+    /** Set a key, replacing its value whole: a table is not merged with the one it replaces. */
+    private set(self, key: string, value: toml.Value, origin: Option[string])
+        val table = self.table
+
+        origin match
+            Some(file) -> self.origins.put(key, file)
+            None -> _ = self.origins.remove(key)
+
+        for i in 0..<table.len()
+            if table[i].key == key then
+                table[i] = toml.Entry(key, value)
+                return
+
+        table.push(toml.Entry(key, value))
+    end set
+end Settings
+
+/** A site's configuration. The fields are the settings that say where things are and what they are
+ * called; any other is read from `settings` by the part of the build that uses it.
+ *
+ * `source` is absolute and normalized. The directory names are as the configuration writes them, and
+ * `at` places one.
+ */
+struct Config
+    source: string
+    settings: Settings
+    warnings: []string
+
+    base_url: string
+    title: string
+    author: string
+
+    content_dir: string
+    layout_dir: string
+    partial_dir: string
+    shortcode_dir: string
+    static_dir: string
+    data_dir: string
+    theme_dir: string
+    public_dir: string
+    html_dir: string
+    exclude_dirs: []string
+
+    /** The names of the themes the site asks for, the first winning. What they inherit is not here. */
+    themes: []string
+
+    default_layout: string
+    baseof_layout: string
+    file_layout: string
+    folder_layout: string
+    folder_content: string
+
+    strip_prefix: bool
+    heading_shift: int
+
+    /** The languages the site is published in; none means a site with one language and no prefix. */
+    languages: []string
+    default_language: string
+    default_language_in_root: bool
+
+    /** Where a directory named in the configuration is. */
+    at(self, dir: string) -> string = normalize(join(self.source, dir))
+end Config
+
+/** The names `--config` accepts. */
+baseline_names() -> []string = ["simple", "standard", "norme"]
+
+private baseline(name: string) -> Option[[]const u8] = name match
+    "simple" -> Some(embed("baselines/simple.toml"))
+    "standard" -> Some(embed("baselines/standard.toml"))
+    "norme" -> Some(embed("baselines/norme.toml"))
+    _ -> None
+
+/** The configuration of the site in `source`: the named baseline, then each `*.toml` file at the top
+ * of the site in name order, a later file's key replacing an earlier one's. `base_url` replaces the
+ * `baseURL` they arrive at.
+ */
+load_config(source: string, base: string = "standard", base_url: Option[string] = None) -> Result[Config, BuildError]
+    val root = absolute(source)?
+
+    if !is_dir(root) then return Err(mistake_in(root, "there is no site directory here"))
+
+    val start = baseline(base) match
+        Some(bytes) -> from_utf8(bytes).expect("a baseline that is UTF-8")
+        None -> return Err(mistake(s"unknown base configuration '$base'; choose one of ${baseline_names().join(", ")}"))
+
+    val settings = Settings(buf(), map())
+
+    for e in read_toml(s"$base baseline", start)? do settings.set(e.key, e.value, None)
+
+    val names = entries(root) match
+        Ok(ns) -> ns
+        Err(e) -> return Err(refused(root, e))
+
+    names.sort_stable()
+
+    for name in names
+        val file = join(root, name)
+
+        if extension(name) == Some("toml") && is_file(file) then
+            for e in read_toml(file, read_source(file)?)? do settings.set(e.key, e.value, Some(file))
+
+    base_url match
+        Some(url) -> settings.set("baseURL", toml.Str(url), None)
+        None -> ()
+
+    typed(root, settings)
+end load_config
+
+private typed(root: string, s: Settings) -> Result[Config, BuildError]
+    val warnings: Buf[string] = buf()
+
+    if s.text("slugStyle", "github")? != "github" then
+        warnings.push("'slugStyle' is ignored: heading anchors follow GitHub")
+
+    val shift = s.number("headingShift")?
+
+    if shift < 0 || shift > 5 then return Err(s.wrong("headingShift", "'headingShift' must be between 0 and 5"))
+
+    val languages = s.names("languages")?
+    val first = if languages.len > 0 then languages[0] else "en"
+
+    Ok(Config(
+        source = root,
+        settings = s,
+        warnings = warnings.into_view(),
+        base_url = s.text("baseURL")?,
+        title = s.text("title")?,
+        author = s.text("author")?,
+        content_dir = s.text("contentDir")?,
+        layout_dir = s.text("layoutDir")?,
+        partial_dir = s.text("partialDir")?,
+        shortcode_dir = s.text("shortcodeDir")?,
+        static_dir = s.text("staticDir")?,
+        data_dir = s.text("dataDir")?,
+        theme_dir = s.text("themeDir")?,
+        public_dir = s.text("publicDir")?,
+        html_dir = s.text("htmlDir")?,
+        exclude_dirs = s.names("excludeDirs")?,
+        themes = s.names("theme")?,
+        default_layout = s.text("defaultLayout")?,
+        baseof_layout = s.text("baseofLayout")?,
+        file_layout = s.text("fileLayout")?,
+        folder_layout = s.text("folderLayout")?,
+        folder_content = s.text("folderContent")?,
+        strip_prefix = s.truth("stripPrefix")?,
+        heading_shift = int(shift),
+        languages = languages,
+        default_language = s.text("defaultLanguage", first)?,
+        default_language_in_root = s.truth("defaultLanguageInRoot")?))
+end typed
+
+/** A path made absolute from the current directory, then normalized: a `..` is folded only once
+ * there is a directory for it to name the parent of.
+ */
+absolute(p: string) -> Result[string, BuildError] = current_dir() match
+    Ok(here) -> Ok(normalize(join(here, p)))
+    Err(e) -> Err(refused(".", e))
+
+/** The keys at the top of a TOML document. */
+private[juicer] read_toml(file: string, text: string) -> Result[Buf[toml.Entry], BuildError]
+    val src = source_of(file, text)
+
+    toml.parse(src) match
+        Ok(v) -> Ok(v.as_table().expect("a TOML document, which is a table"))
+        Err(d) -> Err(toml_mistake(src, d))
+
+/** The strings of one string or an array of nothing else. */
+private[juicer] strings_in(v: toml.Value) -> Option[[]string] = v match
+    toml.Str(s) -> Some([s])
+    toml.Arr(items) ->
+        val out: Buf[string] = buf()
+
+        for x in items do out.push(x.as_str()?)
+
+        Some(out.into_view())
+    _ -> None
+
+/** What `juicer config` prints: every setting in key order, its value written as TOML. */
+describe_config(c: Config) -> string
+    val rows: Buf[toml.Entry] = buf()
+
+    for e in c.settings.all() do rows.push(e)
+
+    rows.sort_stable_by((a, b) -> a.key < b.key)
+
+    var b = str_builder()
+
+    b.push("Site config:\n")
+
+    for e in rows do b.push(s"  ${toml_key(e.key)} = ${toml_text(e.value)}\n")
+
+    b.finish()
+end describe_config
+
+/** A value as TOML writes it on one line. */
+toml_text(v: toml.Value) -> string = v match
+    toml.Str(s) -> quoted(s)
+    toml.Arr(items) ->
+        val out: Buf[string] = buf()
+
+        for x in items do out.push(toml_text(x))
+
+        s"[${out.join(", ")}]"
+    toml.Table(fields) ->
+        val out: Buf[string] = buf()
+
+        for f in fields do out.push(s"${toml_key(f.key)} = ${toml_text(f.value)}")
+
+        if out.len() == 0 then "{}" else s"{ ${out.join(", ")} }"
+    _ -> squiggly.text_of(squiggly.from_toml(v))
+end toml_text
+
+private toml_key(key: string) -> string
+    for c in key.bytes
+        val bare = (c >= u8('a') && c <= u8('z')) || (c >= u8('A') && c <= u8('Z')) ||
+                   (c >= u8('0') && c <= u8('9')) || c == u8('_') || c == u8('-')
+
+        if !bare then return quoted(key)
+
+    if key.len == 0 then quoted(key) else key
+end toml_key
+
+private quoted(s: string) -> string
+    var b = str_builder()
+
+    b.push("\"")
+
+    for c in s.chars
+        c match
+            '"' -> b.push("\\\"")
+            '\\' -> b.push("\\\\")
+            '\n' -> b.push("\\n")
+            '\t' -> b.push("\\t")
+            '\r' -> b.push("\\r")
+            _ -> if u32(c) < 32 || u32(c) == 127 then b.push(f"\\u${u32(c)}%04X") else b.push_char(c)
+
+    b.push("\"")
+    b.finish()
+end quoted

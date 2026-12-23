@@ -1,0 +1,297 @@
+module sh.sysl.juicer
+
+import sysl.args.{Opt, Options, Parsed, flag, long_flag, long_option, option, options, scan}
+import sysl.fs.current_dir
+import sysl.buf.{Buf, buf}
+import sysl.text.{parse_int, str_builder}
+
+/** What the options of the whole program say, and the command. */
+struct Invocation
+    /** The name of the base configuration, and the `baseURL` to use in place of the site's. */
+    base: string
+    base_url: Option[string]
+    verbose: bool
+    command: Command
+
+enum Command
+    Build(o: BuildOptions)
+    Serve(o: ServeOptions)
+    ShowConfig(source: string)
+    ThemeAdd(o: ThemeAddOptions)
+    ThemeUpgrade(o: ThemeUpgradeOptions)
+
+    /** Print this and do nothing else: help, or the version. */
+    Say(text: string)
+
+/** `destination` is the site's `publicDir` where it is not given. */
+struct BuildOptions
+    source: string
+    destination: Option[string]
+    drafts: bool
+    future: bool
+
+struct ServeOptions
+    build: BuildOptions
+    host: string
+    port: int
+    live_reload: bool
+
+struct ThemeAddOptions
+    source: string
+    url: string
+    name: Option[string]
+    git_ref: Option[string]
+    subdir: Option[string]
+    force: bool
+
+/** With no `name`, every installed theme that records where it came from. */
+struct ThemeUpgradeOptions
+    source: string
+    name: Option[string]
+    git_ref: Option[string]
+
+/** The line `juicer --version` prints. */
+banner() -> string = s"Juicer Site Generator v$__VERSION__"
+
+private const COMMANDS = """
+  build           build the site
+  serve           build the site and serve it
+  config          show the site's configuration
+  theme add       install a theme from a git URL
+  theme upgrade   fetch installed themes again from where they came from
+"""
+
+// An option is asked about by the value that describes it, and an `Opt` holds strings, which a
+// module's own `val` may not, so each is a function.
+
+private base_url_option() -> Opt = option('b', "baseurl", "URL", "the site's base URL, in place of the configured one")
+
+private base_option() -> Opt = option('c', "config", "name", "the base configuration: simple, standard (the default) or norme")
+
+private verbose_option() -> Opt = flag('v', "verbose", "say more about what is happening")
+
+private source_option() -> Opt = option('s', "source", "path", "the site's directory (default: the current one)")
+
+private dest_option() -> Opt = option('d', "dest", "path", "where to write the site (default: its publicDir)")
+
+private drafts_option() -> Opt = flag('D', "drafts", "include pages marked 'draft: true'")
+
+private future_option() -> Opt = flag('F', "future", "include pages dated in the future")
+
+private host_option() -> Opt = long_option("host", "host", "the address to listen on (default: localhost)")
+
+private port_option() -> Opt = option('p', "port", "port", "the port to listen on (default: 8080)")
+
+private live_option() -> Opt = flag('L', "live-reload", "rebuild on changes and reload the browser")
+
+private name_option() -> Opt = option('n', "name", "name", "the name to install it under (default: from the URL)")
+
+private ref_option() -> Opt = option('r', "ref", "branch|tag|commit", "the revision to fetch")
+
+private subdir_option() -> Opt = long_option("subdir", "path", "the directory in the repository that is the theme")
+
+private force_option() -> Opt = long_flag("force", "replace a theme that is already there")
+
+private general() -> []Opt = [base_url_option(), base_option(), verbose_option()]
+
+private top() -> Options =
+    options("juicer", general(), about = s"commands:\n$COMMANDS\n'juicer <command> --help' lists a command's options.",
+            version = __VERSION__, operands = "<command>")
+
+/** A command's own options with the general ones, which may stand on either side of the command. */
+private command_line(name: string, own: []const Opt, about: string, operands: string = "") -> Options
+    val all: Buf[Opt] = buf()
+
+    all.extend(own)
+    all.extend(general())
+    options(s"juicer $name", all.into_view(), about, __VERSION__, operands)
+end command_line
+
+/** Read a program's arguments, the first of which is its own path. */
+read_command(args: []string) -> Result[Invocation, BuildError]
+    val at = command_at(args)
+    val before = read_options(top(), args[0..<at])? match
+        Given(p) -> p
+        Answer(text) -> return Ok(saying(text))
+
+    if at == args.len then return Ok(saying(sysl.args.help(top())))
+
+    args[at] match
+        "build" ->
+            read_with(before, args[at..], command_line("build", build_options(), "Build the site."), 0, 0,
+                      (p) -> Ok(Build(build_from(p))))
+        "serve" ->
+            val own: Buf[Opt] = buf()
+
+            own.extend(build_options())
+            own.extend([host_option(), port_option(), live_option()])
+
+            read_with(before, args[at..], command_line("serve", own.view(), "Build the site and serve it."), 0, 0,
+                      (p) -> serve_from(p))
+        "config" ->
+            read_with(before, args[at..], command_line("config", [source_option()], "Show the site's configuration."),
+                      0, 0, (p) -> Ok(ShowConfig(p.value_or(source_option(), "."))))
+        "theme" -> read_theme(before, args[at..])
+        other -> Err(misused("juicer", s"unknown command '$other'"))
+end read_command
+
+private read_theme(before: Parsed, args: []string) -> Result[Invocation, BuildError]
+    if args.len < 2 then return Err(misused("juicer", "'theme' needs 'add' or 'upgrade' after it"))
+
+    args[1] match
+        "add" ->
+            read_with(before, args[1..],
+                      command_line("theme add", [source_option(), name_option(), ref_option(), subdir_option(),
+                                                 force_option()],
+                                   "Install a theme from a git URL into the site's themeDir.", "<git-url>"),
+                      1, 1,
+                      (p) -> Ok(ThemeAdd(ThemeAddOptions(p.value_or(source_option(), "."), p.positionals[0],
+                                                         p.value(name_option()), p.value(ref_option()),
+                                                         p.value(subdir_option()), p.given(force_option())))))
+        "upgrade" ->
+            read_with(before, args[1..],
+                      command_line("theme upgrade", [source_option(), ref_option()],
+                                   "Fetch installed themes again from where they came from.", "[<theme>]"),
+                      0, 1,
+                      (p) -> Ok(ThemeUpgrade(ThemeUpgradeOptions(
+                          p.value_or(source_option(), "."),
+                          if p.positionals.len > 0 then Some(p.positionals[0]) else None,
+                          p.value(ref_option())))))
+        other -> Err(misused("juicer", s"unknown command 'theme $other'"))
+end read_theme
+
+private build_options() -> []Opt = [source_option(), dest_option(), drafts_option(), future_option()]
+
+private build_from(p: Parsed) -> BuildOptions =
+    BuildOptions(p.value_or(source_option(), "."), p.value(dest_option()), p.given(drafts_option()),
+                 p.given(future_option()))
+
+private serve_from(p: Parsed) -> Result[Command, BuildError]
+    val written = p.value_or(port_option(), "8080")
+    val port = parse_int(written).unwrap_or(0)
+
+    if port < 1 || port > 65535 then
+        return Err(misused("juicer serve", s"'$written' is not a port, which is a number from 1 to 65535"))
+
+    Ok(Serve(ServeOptions(build_from(p), p.value_or(host_option(), "localhost"), port, p.given(live_option()))))
+end serve_from
+
+/** Read a command's part of the line, `args[0]` being the command, and check how many operands it
+ * was given. A general option given on both sides of the command has the later value.
+ */
+private read_with(before: Parsed, args: []string, spec: Options, least: usize, most: usize,
+                  make: Parsed -> Result[Command, BuildError]) -> Result[Invocation, BuildError]
+    val p = read_options(spec, args)? match
+        Given(p) -> p
+        Answer(text) -> return Ok(saying(text))
+
+    if p.positionals.len > most then
+        return Err(misused(spec.name, s"unexpected argument '${p.positionals[most]}'"))
+
+    if p.positionals.len < least then return Err(misused(spec.name, s"${spec.operands} is missing"))
+
+    val base = p.value_or(base_option(), before.value_or(base_option(), "standard"))
+    val url = if p.given(base_url_option()) then p.value(base_url_option()) else before.value(base_url_option())
+
+    Ok(Invocation(base, url, before.given(verbose_option()) || p.given(verbose_option()), make(p)?))
+end read_with
+
+private enum Reading
+    Given(p: Parsed)
+    Answer(text: string)
+
+private read_options(spec: Options, args: []string) -> Result[Reading, BuildError] = sysl.args.parse(spec, args) match
+    Ok(sysl.args.Ready(p)) -> Ok(Given(p))
+    Ok(sysl.args.HelpRequested) -> Ok(Answer(sysl.args.help(spec)))
+    Ok(sysl.args.VersionRequested) -> Ok(Answer(banner() + "\n"))
+    Err(e) -> Err(misused(spec.name, e.message()))
+
+private saying(text: string) -> Invocation = Invocation("standard", None, false, Say(text))
+
+private misused(program: string, message: string) -> BuildError =
+    mistake(s"$message (try '$program --help')")
+
+/** Where the command is among the arguments, or their count where there is none. An option that
+ * takes a value has the next word as its value, which is therefore not the command.
+ */
+private command_at(args: []string) -> usize
+    val spec = top()
+
+    // The scan leaves out the program's own path, so the word it is past is the one at `at`.
+    var s = scan(args)
+
+    loop
+        val slot = s.next() match
+            Ok(Some(sysl.args.Positional(_))) -> return s.at
+            Ok(Some(sysl.args.Short(c))) -> spec.find_short(c)
+            Ok(Some(sysl.args.Long(name))) -> spec.find_long(name)
+            _ -> return args.len
+
+        slot match
+            Some(i) -> if spec.opts[i].arg.is_some() then _ = s.value()
+            None -> ()
+end command_at
+
+/** Run the program and answer its exit status: 0, or 1 after a mistake, which has been reported on
+ * standard error as `juicer: <file>:<line>: <message>`.
+ */
+run(args: []string) -> int
+    read_command(args).and_then(execute) match
+        Ok(_) -> 0
+        Err(e) ->
+            val seen = current_dir() match
+                Ok(here) -> e.seen_from(here)
+                Err(_) -> e
+
+            eprintln(s"juicer: $seen")
+            1
+end run
+
+private execute(i: Invocation) -> Result[unit, BuildError] = i.command match
+    Say(text) ->
+        prints(text)
+        Ok(())
+    ShowConfig(source) ->
+        val c = load_config(source, i.base, i.base_url)?
+
+        warn(c.warnings)
+        prints(describe_config(c))
+        Ok(())
+    Build(o) -> check_site(i, o, "build")
+    Serve(o) -> check_site(i, o.build, "serve")
+    ThemeAdd(_) -> Err(unbuilt("theme add"))
+    ThemeUpgrade(_) -> Err(unbuilt("theme upgrade"))
+
+private unbuilt(command: string) -> BuildError =
+    mistake(s"'$command' is not available in this version")
+
+/** Read the whole site, reporting any mistake in it, and then refuse: there is no renderer. */
+private check_site(i: Invocation, o: BuildOptions, command: string) -> Result[unit, BuildError]
+    val c = load_config(o.source, i.base, i.base_url)?
+    val destination = o.destination match
+        Some(d) -> absolute(d)?
+        None -> c.at(c.public_dir)
+    val site = read_site(c, destination, o.drafts)?
+
+    warn(site.warnings)
+
+    if i.verbose then eprints(describe_site(site))
+
+    Err(mistake(s"'$command' is not available in this version; the site was read and nothing was written"))
+end check_site
+
+private warn(warnings: []const string) = for w in warnings do eprintln(s"juicer: warning: $w")
+
+/** How much of each kind of file was found, and the themes in use, a line each. */
+describe_site(site: Site) -> string
+    var b = str_builder()
+    val names: Buf[string] = buf()
+
+    for t in site.themes do names.push(t.name)
+
+    b.push(s"themes: ${if names.is_empty() then "none" else names.join(", ")}\n")
+    b.push(s"pages: ${site.pages.len}, with ${site.assets.len} files beside them\n")
+    b.push(s"templates: ${site.layouts.len()} layouts, ${site.partials.len()} partials, ${site.shortcodes.len()} shortcodes, ${site.others.len} others\n")
+    b.push(s"static files: ${site.static_files.len}\n")
+    b.finish()
+end describe_site

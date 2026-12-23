@@ -1,0 +1,119 @@
+module sh.sysl.juicer
+
+import sh.sysl.squiggly
+import sh.sysl.toml
+import sh.sysl.yaml
+import sysl.path.extension
+import sysl.text.Search
+
+// Some editors on Windows open a file with one, and it is not part of the text.
+private const BYTE_ORDER_MARK = "\u{feff}"
+
+/** A content file's text divided at its front matter. */
+struct Divided
+    front: squiggly.Value
+    body: string
+
+    /** The line of the file that `body` begins on. */
+    body_line: usize
+
+/** Divide a content file into its front matter and its body.
+ *
+ * Front matter is YAML between a first line `---` and the next line `---`; a file that opens with
+ * anything else has none. It is a mapping, and an empty one is allowed. Mistakes in it are reported
+ * at their line in the file, not in the YAML.
+ */
+divide(file: string, text: string) -> Result[Divided, BuildError]
+    val whole = if text.starts_with(BYTE_ORDER_MARK) then text[BYTE_ORDER_MARK.len..] else text
+    val (first, after) = line_at(whole, 0)
+
+    if !is_fence(first) then return Ok(Divided(squiggly.new_obj(), whole, 1))
+
+    var at = after
+    var line: usize = 2
+
+    while at < whole.len
+        val (this, next) = line_at(whole, at)
+
+        if is_fence(this) then
+            val front = read_yaml(file, whole[after..<at], 2)? match
+                squiggly.Null -> squiggly.new_obj()
+                squiggly.Obj(es) -> squiggly.Obj(es)
+                v -> return Err(mistake_at(file, 2, s"front matter must be a list of 'key: value' settings, not ${v.kind()}"))
+
+            return Ok(Divided(front, whole[next..], line + 1))
+
+        at = next
+        line += 1
+
+    Err(mistake_at(file, 1, "the front matter that starts here has no closing '---'"))
+end divide
+
+private is_fence(line: string) -> bool = line.trim_end() == "---"
+
+/** The line that starts at `at`, without its newline, and where the next one starts. */
+private line_at(text: string, at: usize) -> (string, usize) = text.index_of_byte_from(u8('\n'), at) match
+    Some(end) -> (text[at..<end], end + 1)
+    None -> (text[at..], text.len)
+
+/** A data file, read as TOML or YAML by its extension. */
+read_data(file: string) -> Result[squiggly.Value, BuildError]
+    val text = read_source(file)?
+
+    if extension(file) == Some("toml") then
+        Ok(squiggly.from_toml(toml.Table(read_toml(file, text)?)))
+    else
+        read_yaml(file, text, 1)
+end read_data
+
+/** A YAML document as a template value. `line` is the line of `file` that `text` begins on. */
+private read_yaml(file: string, text: string, line: usize) -> Result[squiggly.Value, BuildError] =
+    yaml.parse(text) match
+        Ok(v) -> Ok(from_yaml(v))
+        Err(e) -> Err(yaml_mistake(file, text, line, e))
+
+private yaml_mistake(file: string, text: string, line: usize, e: yaml.Error) -> BuildError
+    val at = (m: yaml.Mark, message: string) ->
+        BuildError(message, Some(file), Some(line + m.line), Some(m.column + 1))
+
+    e match
+        yaml.Syntax(problem, mark, context, context_at, _) ->
+            val message = context match
+                Some(c) -> s"$problem $c"
+                None -> problem
+
+            // Something left open is noticed only at the end of the text, where there is nothing to
+            // see; where it was opened is what the reader has to find.
+            at(if context.is_some() && is_end(text, mark) then context_at else mark, message)
+        yaml.NotUtf8(mark) -> at(mark, "a value that is not UTF-8 text")
+        yaml.UnknownAlias(name, mark) -> at(mark, s"the alias '*$name' names an anchor that has not been defined")
+        _ -> mistake_at(file, line, yaml.describe(e))
+end yaml_mistake
+
+/** Whether a place in `text` is past its last character. */
+private is_end(text: string, m: yaml.Mark) -> bool
+    val last = text.count_of("\n")
+    val start = text.last_index_of("\n").map(_ + 1).unwrap_or(0)
+
+    m.line > last || (m.line == last && m.column >= text[start..].chars.count())
+
+/** A YAML value as a template value. A key that is not text is the text a template would print. */
+from_yaml(v: yaml.Value) -> squiggly.Value = v match
+    yaml.Null -> squiggly.Null
+    yaml.Bool(b) -> squiggly.Bool(b)
+    yaml.Int(n) -> squiggly.Int(n)
+    yaml.Real(x) -> squiggly.Real(x)
+    yaml.Str(s) -> squiggly.Str(s)
+    yaml.Seq(items) ->
+        val out = squiggly.new_list()
+
+        for x in items do out.push(from_yaml(x))
+
+        out
+    yaml.Map(fields) ->
+        val out = squiggly.new_obj()
+
+        for f in fields do out.put(squiggly.text_of(from_yaml(f.key)), from_yaml(f.value))
+
+        out
+end from_yaml
