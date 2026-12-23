@@ -4,7 +4,7 @@ module sh.sysl.juicer
 import sh.sysl.markdown.{Doc, github_slug, to_html}
 import sh.sysl.squiggly
 import sysl.buf.{Buf, buf}
-import sysl.text.{Search, repeat, replace_all, str_builder}
+import sysl.text.{Search, from_utf8, repeat, replace_all, str_builder}
 
 private plain() -> Markup = Markup(0, new_grammars())
 
@@ -548,7 +548,7 @@ highlights_with_site_grammar()
 highlights_quotes()
     val g = new_grammars()
 
-    assert_eq(g.add("scala.tmLanguage.json", SCALA).len, 0)
+    assert(g.add("scala.tmLanguage.json", SCALA).is_none())
 
     val h = highlighted(g, "```scala\nval s = \"hi\"\n```")
 
@@ -559,7 +559,7 @@ highlights_quotes()
 highlights_unicode()
     val g = new_grammars()
 
-    assert_eq(g.add("x.tmLanguage.json", only("\\\\w+")).len, 0)
+    assert(g.add("x.tmLanguage.json", only("\\\\w+")).is_none())
     has(highlighted(g, "```x\nnaïve\n```"), "<span class=\"hl-keyword\">naïve</span>")
 
 @test("code in a language without a grammar is plain and escaped")
@@ -592,19 +592,23 @@ short_names()
     for name in names
         if new_grammars().code_block(name, "x").is_none() then panic(s"no grammar for $name")
 
-@test("every grammar juicer carries loads whole")
-carried_grammars_load()
+@test("every language juicer colours without a site's help has a grammar")
+carried_languages()
     val names = ["bash", "c", "cpp", "css", "diff", "dockerfile", "fish", "go", "graphql", "html",
                  "javascript", "json", "jsonc", "kotlin", "less", "makefile", "markdown", "php", "powershell", "python",
                  "ruby", "rust", "scala", "scss", "sql", "squiggly", "swift", "toml", "tsx", "typescript",
                  "vue", "xml", "yaml", "sysl", "avin", "hocon"]
 
     for name in names
-        val text = shipped_grammar(name).expect(name)
-        val g = new_grammars()
+        if new_grammars().code_block(name, "x").is_none() then panic(s"no grammar for $name")
 
-        assert_eq(g.add(name, text).len, 0)
-        assert(g.code_block(name, "x").is_some())
+@test("juicer's own grammar loads whole")
+own_grammar_loads()
+    val g = new_grammars()
+    val text = from_utf8(embed("grammars/squiggly.tmLanguage.json")).expect("a grammar that is UTF-8")
+
+    assert(g.add("squiggly.tmLanguage.json", text).is_none())
+    assert_eq(g.warnings().len, 0)
 
 @test("a site's grammar is used before the one juicer carries, for its short names too")
 site_grammar_wins()
@@ -624,7 +628,7 @@ site_grammar_wins()
 grammar_for_a_short_name()
     val g = new_grammars()
 
-    assert_eq(g.add("sh.tmLanguage.json", only("zog")).len, 0)
+    assert(g.add("sh.tmLanguage.json", only("zog")).is_none())
     has(g.code_block("sh", "zog").expect("sh"), "hl-keyword")
     lacks(g.code_block("bash", "zog").expect("bash"), "hl-keyword\">zog")
 
@@ -711,12 +715,139 @@ no_grammar_directory()
     assert(g.code_block("old", "x").is_none())
     assert(g.code_block("js", "x").is_some())
 
-// TODO: un-ignore when highlighter resolves an `include` of another grammar's scope.
-@test("a grammar includes another by its scope", ignore: "highlighter drops an include of another grammar")
+@test("a grammar includes another by its scope")
 grammars_include_each_other()
     val g = new_grammars()
 
-    assert_eq(g.add("inner.tmLanguage.json", only("red")).len, 0)
-    assert_eq(g.add("outer.tmLanguage.json",
-                    "{\"scopeName\":\"source.outer\",\"patterns\":[{\"include\":\"source.x\"}]}").len, 0)
+    // The one that includes is added first: an include may name a grammar that comes later.
+    assert(g.add("outer.tmLanguage.json", including("source.outer", "source.x")).is_none())
+    assert(g.add("inner.tmLanguage.json", only("red")).is_none())
+    assert_eq(g.warnings().len, 0)
     has(g.code_block("outer", "red").expect("outer"), "<span class=\"hl-keyword\">red</span>")
+
+@test("an include of a grammar nobody has is a warning naming the file")
+include_nobody_has()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("grammars/outer.tmLanguage.json", including("source.outer", "source.nobody"))
+    assert_eq(grammars_of(f).1, "grammars/outer.tmLanguage.json: 'source.outer' includes 'source.nobody', " +
+                                "and no grammar supplies 'source.nobody'")
+
+/** A grammar with the scope name `scope` that is all of the grammar `other`. */
+private including(scope: string, other: string) -> string =
+    s"{ \"scopeName\": \"$scope\", \"patterns\": [ { \"include\": \"$other\" } ] }"
+
+/** A grammar with the scope name `scope` that makes `word` a keyword. */
+private keyword_of(scope: string, word: string) -> string =
+    s"{ \"scopeName\": \"$scope\", \"patterns\": [ { \"match\": \"$word\", \"name\": \"keyword.x\" } ] }"
+
+private keyword(word: string) -> string = s"<span class=\"hl-keyword\">$word</span>"
+
+private coloured(g: Grammars, language: string, code: string) -> string = g.code_block(language, code).expect(language)
+
+@test("HTML colours its style and its script")
+html_colours_what_it_holds()
+    val h = coloured(new_grammars(), "html", "<style>p { color: red }</style>\n<script>const x = 1</script>")
+
+    has(h, "<span class=\"hl-function\">p</span>")
+    has(h, keyword("const"))
+    has(h, "<span class=\"hl-number\">1</span>")
+
+@test("a fence inside a Markdown block is coloured as its language")
+markdown_colours_its_fences()
+    has(coloured(new_grammars(), "md", "```js\nconst x = 1\n```"), keyword("const"))
+
+@test("a site's CSS grammar is the one used inside HTML")
+site_grammar_inside_html()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("grammars/css.tmLanguage.json", keyword_of("source.css", "zog"))
+
+    val (g, warnings) = grammars_of(f)
+    val h = coloured(g, "html", "<style>p zog</style>")
+
+    has(h, keyword("zog"))
+    lacks(h, "<span class=\"hl-function\">p</span>")
+    assert_eq(warnings, "")
+
+@test("a theme's grammar is used inside a carried one, and a site's before it")
+layers_inside_html()
+    val f = fixture("theme = \"one\"\n")
+
+    defer f.remove()
+
+    f.write("themes/one/grammars/css.tmLanguage.json", keyword_of("source.css", "one"))
+    has(coloured(grammars_of(f).0, "html", "<style>site one</style>"), keyword("one"))
+
+    f.write("grammars/css.tmLanguage.json", keyword_of("source.css", "site"))
+
+    val h = coloured(grammars_of(f).0, "html", "<style>site one</style>")
+
+    has(h, keyword("site"))
+    lacks(h, keyword("one"))
+
+@test("a grammar holds its language's scope name whatever its file is called")
+scope_name_holds_the_language()
+    val f = fixture("theme = \"one\"\n")
+
+    defer f.remove()
+
+    f.write("grammars/mine.tmLanguage.json", keyword_of("source.js", "site"))
+    f.write("themes/one/grammars/javascript.tmLanguage.json", keyword_of("source.js", "one"))
+
+    val (g, _) = grammars_of(f)
+
+    for name in ["javascript", "js", "mjs", "mine"]
+        has(coloured(g, name, "site one"), keyword("site"))
+
+    has(coloured(g, "html", "<script>site one</script>"), keyword("site"))
+
+@test("two grammars with one scope name are each used for their own language")
+shared_scope_name()
+    val g = new_grammars()
+
+    assert(g.add("a.tmLanguage.json", only("first")).is_none())
+    assert(g.add("b.tmLanguage.json", only("second")).is_none())
+    assert(g.add("outer.tmLanguage.json", including("source.outer", "source.x")).is_none())
+    has(coloured(g, "a", "first second"), keyword("first"))
+    has(coloured(g, "b", "first second"), keyword("second"))
+
+    // An include goes by the scope name, which the first holds.
+    has(coloured(g, "outer", "first second"), keyword("first"))
+    lacks(coloured(g, "outer", "first second"), keyword("second"))
+
+@test("a grammar added after code was coloured is used from then on")
+added_after_use()
+    val g = new_grammars()
+
+    lacks(coloured(g, "css", "zog"), keyword("zog"))
+    assert(g.add("css.tmLanguage.json", keyword_of("source.css", "zog")).is_none())
+    has(coloured(g, "css", "zog"), keyword("zog"))
+    has(coloured(g, "html", "<style>zog</style>"), keyword("zog"))
+
+@test("a squiggly template colours its HTML, and its tags wherever in the HTML they are")
+squiggly_colours_html()
+    val g = new_grammars()
+    val tag = "<span class=\"hl-punctuation\">.</span><span class=\"hl-variable\">x</span>"
+
+    for code in ["<p>{{ .x }}</p>", "<a href=\"{{ .x }}\">", "<style>p { width: {{ .x }} }</style>",
+                 "<script>var a = \"{{ .x }}\"</script>"]
+        val h = coloured(g, "squiggly", code)
+
+        if h.index_of(tag).is_none() then panic(s"$code: $h")
+
+    has(coloured(g, "squiggly", "<style>p { color: red }</style>"), "<span class=\"hl-function\">p</span>")
+    has(coloured(g, "squiggly", "<script>const x = 1</script>"), keyword("const"))
+    lacks(coloured(g, "squiggly", "<!-- {{ if }} -->"), keyword("if"))
+
+@test("a site's HTML grammar is the one inside a squiggly template")
+site_html_inside_squiggly()
+    val g = new_grammars()
+
+    assert(g.add("html.tmLanguage.json", keyword_of("text.html.basic", "zog")).is_none())
+    has(coloured(g, "squiggly", "zog {{ if }}"), keyword("zog"))
+    has(coloured(g, "squiggly", "zog {{ if }}"), keyword("if"))

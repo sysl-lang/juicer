@@ -27,7 +27,7 @@ this repository writes. Versions are the packages' latest tags.
 | Markdown | `package.scala` (`buildMarkdownConfig`) | markdown 0.5.4, except attributes (gap 4) |
 | Emoji shortcodes | markdown's `EmojiConfig` | markdown 0.5.4 `emoji()` |
 | Heading shift, unique ids, table of contents, link rewriting | `BuildSupport.scala`, `package.scala` | markdown's `Doc` (`walk`, `set_kind`), `heading_ids()`, new |
-| Highlighting from site and theme grammars, with language aliases | `package.scala` (`loadHighlighters`) | highlighter 0.3.1, new alias table |
+| Highlighting from site and theme grammars, with language aliases | `package.scala` (`loadHighlighters`) | highlighter 0.4.0, a few aliases of juicer's own |
 | Templates, layouts, partials | squiggly | squiggly 0.2.0 |
 | Host functions: `relURL`, `absURL`, `relLangURL`, `absLangURL`, `markdownify`, `imageDims`, `imageVariants`, `srcset`, `asset`, `ogTags`, `i18n` | `BuildSupport.scala` | new, through `Engine.define` |
 | Shortcodes: the immediate `[= =]` pass and the deferred `[~ ~]` pass | `Preprocessor.scala`, `ShortcodeParser.scala` | new |
@@ -80,7 +80,7 @@ Each is fixed in the repository named, not worked around here.
 | 9 | A parsed TOML or YAML value does not say where it was | `title = 3` parses to `Entry(key: "title", value: Int(3))`, with no position, so a value of the wrong type is reported as `site.toml: 'title' must be a string`, without a line | toml, yaml | the line number in those messages |
 | 10 | YAML numbers lose the text they were written as | `version: 1.10` reads as `1.1` and the key `007` as `7`. The Scala juicer keeps `1.10` | yaml | front matter and data holding unquoted version numbers |
 | 11 | A key given twice in a YAML mapping is accepted | `a: 1`, `a: 2` parses to a map with both entries; YAML 1.2 requires keys to be unique. juicer keeps the last | yaml | nothing |
-| 12 | One grammar cannot include another | `{"scopeName":"text.html","patterns":[{"include":"source.css"}]}` leaves its CSS uncoloured, with no warning. highlighter 0.3.1 lists it as not done | highlighter | colouring in templates and in HTML's `<style>` and `<script>`; one ignored test |
+| 12 | One grammar cannot include another | With highlighter 0.3.1, `{"scopeName":"text.html","patterns":[{"include":"source.css"}]}` left its CSS uncoloured, with no warning | highlighter | nothing: fixed in highlighter 0.4.0, which juicer uses |
 
 What httpd owes: an importable module; a handler that receives the request (method, path, query) and
 answers a status, headers and body; a handler that may wait, for the long-poll; and an "address in
@@ -346,8 +346,8 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 15 | Deferred shortcodes are read before Markdown and filled in after it. One written by another shortcode's template is not expanded | Markdown changes the quotes in their arguments, and their line would be lost. No bundled theme writes one | Finding them in the HTML, as the Scala juicer does |
 | 16 | A `layout:` that names a missing layout is an error | The Scala juicer renders `baseof` alone, which looks like an empty page | – |
 | 17 | `relURL` and its kin leave `mailto:`, `tel:` and `//host` addresses alone | The Scala juicer prefixes them, which breaks them | – |
-| 18 | Code is coloured without any `grammars/` in the site, by grammars juicer has. A site's own win, then its themes' | The Scala juicer colours nothing until a site supplies grammars | – |
-| 19 | Only permissively licensed grammars are carried, so Java, HCL and Terraform are not | Theirs are EPL 2.0 and MPL 2.0. A site can add them itself | Carrying every grammar VS Code has |
+| 18 | Code is coloured without any `grammars/` in the site, by the highlighter's grammars and juicer's own for squiggly. All are one set: a site's own win, then its themes', for the language and where another grammar includes it. A grammar holds its scope name whatever its file is called | The Scala juicer colours nothing until a site supplies grammars | A set per grammar, which cannot colour one language inside another |
+| 19 | Only permissively licensed grammars are carried, by the highlighter or by juicer, so Java, HCL and Terraform are not. juicer keeps no copy of a grammar the highlighter carries | Theirs are EPL 2.0 and MPL 2.0. A site can add them itself | Carrying every grammar VS Code has |
 | 20 | A grammar that does not load is a warning naming its file | The site still builds, with that language plain | An error |
 | 21 | A build is written whole into a directory inside the destination, then moved into place a file at a time. A record, `.juicer-files`, names what juicer wrote; of that, what the site no longer has is removed | A failed build leaves the last one alone, and a stale page or a withdrawn draft does not stay published | The Scala juicer writes in place and never removes anything. Replacing the whole directory would delete a `.git`, or what another program adds after the build |
 | 22 | A destination that is, or holds, a directory the site is read from is refused | Its files could be overwritten | – |
