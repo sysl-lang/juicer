@@ -72,7 +72,7 @@ Each is fixed in the repository named, not worked around here.
 | 1 | httpd cannot be imported, and its routes are fixed | A program that names it as a dependency fails: `'httpd' has no modules — a package is a tree of directories holding source, each of them a module, and there is nothing here to import`. `serve` takes an address and a `Config`, with no request handler | httpd | S6 |
 | 2 | A recursive watch is not recursive on Linux | Documented in libuv's README: `FS_EVENT_RECURSIVE` "is not honoured there and each subdirectory needs a watcher of its own". Not run on Linux. `sysl.fs.watch` is non-recursive by design | libuv | live reload on Linux |
 | 3 | No AVIF | stb's `decode` answers `unknown image type` for an AVIF file, libwebp handles WebP only, and there is no AVIF package | a new binding | the `avif` image format |
-| 4 | No attribute syntax in markdown | `## Hello {#own .big}` renders as `<h2 id="hello-own-big">Hello {#own .big}</h2>`, and `{width=30}` after an image stays as text | markdown | question 1 |
+| 4 | No attribute syntax in markdown | `## Hello {#own .big}` renders as `<h2 id="hello-own-big">Hello {#own .big}</h2>`, and `{width=30}` after an image stays as text | markdown | nothing (decision 1) |
 | 5 | squiggly does not build with json 0.5.0 | `enum 'Json' has no variant 'Real'` at `convert.sysl:53`. It builds with json 0.2.6 | squiggly | nothing, while juicer does not ask for a newer json |
 | 6 | No Linux x86-64 build of sysl | The 0.23.0 release has `darwin-arm64` and `linux-arm64` archives only, and the docs workflows run on `ubuntu-latest`, which is x86-64 | sysl | cut-over in CI |
 
@@ -183,7 +183,7 @@ sh/sysl/juicer/
     images.sysl           dimensions and variants
     serve.sysl            server, watcher, live reload
     themes.sysl           theme add and upgrade
-themes/                   the official themes, if question 5 is accepted
+themes/                   the official themes, decision 5
 ```
 
 | Type | Holds |
@@ -215,7 +215,7 @@ own with its tests; specs keep their Scala names below.
 | S5 | Asset pipeline and images | AssetPipeline, ImageDimensions, ImageDimsBuiltin, ImageVariants, ImageVariantGenerator, ImageVariantsBuiltin | 600 | 700 | S2 |
 | S6 | `serve` and live reload | LiveReload, plus tests over real sockets | 350 | 250 | S2, gap 1 |
 | S7 | Themes copied and restyled; cut-over | the checks below | 100 | 100 | S4–S6, gap 6 |
-| S8 | **Proposal, not decided:** the theme system | ThemeAdd, plus new tests | 500 | 400 | S1; independent of S2–S7 |
+| S8 | The theme system | ThemeAdd, plus new tests | 500 | 400 | S1; independent of S2–S7 |
 
 That is about 5,000 lines of code and 5,600 of tests before S8. S4, S5 and S6 can run in parallel
 with one another once their own dependencies have landed.
@@ -245,7 +245,7 @@ Then the Homebrew formula moves. It depends on libuv, libyaml, webp and onigurum
 `sass`, `esbuild` and `git` stay optional tools found on `PATH`. The workflows that run the Scala
 juicer change with it: juicer's own docs, sysl, sysl.sh, texish and fettle.
 
-### S8: the theme system (proposal)
+### S8: the theme system
 
 - `juicercommon` built into the binary, so any theme can inherit it without installing it.
 - `theme add` and `theme upgrade` in the native binary, which today work only on the JVM.
@@ -253,16 +253,17 @@ juicer change with it: juicer's own docs, sysl, sysl.sh, texish and fettle.
 - A `requires` version in `theme.toml`, checked before the build starts.
 - The official themes kept in this repository.
 
-If S8 is not accepted, plain `theme add` and `theme upgrade` still have to be ported, at about 200
-lines and 100 of tests, or the feature is lost at cut-over.
+Plain `theme add` and `theme upgrade`, about 200 lines and 100 of tests, land before cut-over.
 
-## 6. Questions for the user
+## 6. Decisions
 
-| # | Question | Recommendation |
-|---|---|---|
-| 1 | Keep `{#id .class key=value}` attributes? | Drop them. GitHub does not read them and the docs do not use them. If wanted, they belong in markdown as an extension |
-| 2 | Keep the `avif` image format? | Leave it out of the first release and refuse it with a clear message. The demo sites use `webp` and `original` |
-| 3 | How should CI on x86-64 Linux get juicer? | Publish a Linux x86-64 sysl, then a juicer binary built with it. Arm runners are the fallback |
-| 4 | Should a user's mistake print one message instead of a stack trace? | Yes: `juicer: <file>:<line>: <message>` and exit code 1 |
-| 5 | Accept the theme system in S8? | Yes, after cut-over, except plain `theme add` and `theme upgrade`, which land before it |
-| 6 | Keep `slugStyle = "juicer"`? | No. Accept `"github"`, and warn on any other value that anchors now follow GitHub |
+Made on the maintainer's behalf on 2026-12-22 and open to review; any of them can be reversed.
+
+| # | Decision | Why | Rejected |
+|---|---|---|---|
+| 1 | `{#id .class key=value}` attributes are dropped | GitHub does not read them and the docs do not use them | An extension in markdown, which can still be added if a site needs it |
+| 2 | The `avif` image format is kept, on a new libavif binding | A format the Scala juicer has should not be lost at cut-over | Refusing it with a message |
+| 3 | sysl publishes a Linux x86-64 archive, and juicer a binary built with it | Every docs workflow runs on x86-64 | Moving the workflows to Arm runners, which is the fallback |
+| 4 | A user's mistake prints `juicer: <file>:<line>: <message>` and exits 1 | A stack trace tells a site's author nothing | – |
+| 5 | The theme system (S8) is accepted. Plain `theme add` and `theme upgrade` land before cut-over, the rest after it | Themes can then be installed without copying their parents by hand | Holding cut-over for all of S8 |
+| 6 | `slugStyle = "juicer"` is dropped, with a warning that anchors follow GitHub | One slug rule, the one readers know | Keeping both |
