@@ -500,6 +500,12 @@ code, pre, kbd, samp {
   opacity: 1;
   filter: none;
 }
+/* A logo is drawn for a light page, so on a dark one its light and dark are swapped, under the pointer too. */
+[data-theme="dark"] .juicerlanding-trust-list img,
+[data-theme="dark"] .juicerlanding-trust-list a:hover img,
+[data-theme="dark"] .juicerlanding-trust-list li:hover img {
+  filter: grayscale(100%) invert(1);
+}
 
 /* ============================================================
    Features

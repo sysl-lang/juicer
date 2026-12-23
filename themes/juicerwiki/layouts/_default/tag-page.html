@@ -46,7 +46,7 @@
       <article class="juicerwiki-note">
         <header class="juicerwiki-note-head">
           <h1 class="juicerwiki-note-title">#{{ .term.name }}</h1>
-          <p class="juicerwiki-note-meta">{{ .term.count }} notes</p>
+          <p class="juicerwiki-note-meta">{{ if .term.count = 1 }}1 note{{ else }}{{ .term.count }} notes{{ end }}</p>
           <p class="juicerwiki-note-summary"><a href="{{ relLangURL '/tags/' }}">← All tags</a></p>
         </header>
         {{ if .term.pages }}

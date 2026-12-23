@@ -559,3 +559,4 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | Y7 | `juicerlanding` escapes `codeSnippet` and `[code]`'s `snippet` | Its documentation shows them as plain text. A site that wrote `&lt;` itself to work round it now shows that | Highlighting them, which would change the look |
 | Y8 | The pictures of the demos' authors are initials on the themes' colours, drawn for them as SVG | They named files that were never there | Photographs |
 | Y9 | Up to 40rem wide, `juicercook` has its links below the site's name, on as many lines as they need | They ran off the screen | Hiding them behind a button, which needs a script |
+| Y10 | `juicerlanding` swaps the light and dark of the trust bar's logos on a dark page | Logos drawn for a light page were almost invisible there | A second logo for the dark page, which each site would have to supply |

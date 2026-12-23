@@ -16,7 +16,7 @@
       <li class="juicerstudy-nav-subsection">
         <a href="{{ sub.url }}" data-juicerstudy-nav-link class="juicerstudy-nav-subheading">
           <span class="juicerstudy-nav-subheading-label">{{ sub.title }}</span>
-          {{ if sub.pages }}<span class="juicerstudy-nav-subheading-count" aria-label="{{ sub.pages.length }} pieces">{{ sub.pages.length }}</span>{{ end }}
+          {{ if sub.pages }}<span class="juicerstudy-nav-subheading-count" aria-label="{{ if sub.pages.length = 1 }}1 piece{{ else }}{{ sub.pages.length }} pieces{{ end }}">{{ sub.pages.length }}</span>{{ end }}
         </a>
         {{ partial 'nav-children' sub }}
       </li>
