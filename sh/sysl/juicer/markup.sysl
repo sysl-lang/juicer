@@ -49,12 +49,15 @@ struct Markup
     end page_shift
 
     /** Read a page: CommonMark with footnotes, tables, strikethrough, bare links, task lists, emoji,
-     * math, alerts, smart punctuation and definition lists. Every heading has the id GitHub gives it,
-     * unique in the page, and is moved down by `shift`, stopping at the levels HTML has.
+     * math, alerts, smart punctuation and definition lists. Every heading has the id it ends with, as
+     * `## Reaching a host {#reaching}` does, or else the one GitHub gives it, unique in the page. It
+     * is moved down by `shift`, stopping at the levels HTML has.
      */
     parse(self, text: string, shift: int) -> Doc
-        val doc = parse_with(text, ParseOptions(extensions()))
+        val slugs: Buf[string] = buf()
+        val doc = parse_with(text, ParseOptions(extensions(slugs)))
 
+        identify_headings(doc, slugs.view())
         shift_headings(doc, shift)
         doc
 
@@ -73,7 +76,7 @@ struct Markup
      */
     summary(self, front: squiggly.Value, doc: Doc) -> Summary
         front.get("summary") match
-            Some(squiggly.Str(s)) -> return Summary(s, html_text(s))
+            Some(squiggly.Str(s)) -> return Summary(s, summary_text(s))
             _ -> ()
 
         before_more(doc) match
@@ -88,7 +91,10 @@ end Markup
 /** The Markdown settings of a site, with the grammars its code is highlighted by. */
 site_markup(config: Config, grammars: Grammars) -> Markup = Markup(config.heading_shift, grammars)
 
-private extensions() -> Registry
+/** The extensions a page is read with. The slug of each heading, in order and before any is numbered,
+ * is added to `slugs`.
+ */
+private extensions(slugs: Buf[string]) -> Registry
     val r = registry()
 
     // Footnotes are first because they are settled before any other extension reads the tree.
@@ -102,11 +108,98 @@ private extensions() -> Registry
     r.add(alerts())
     r.add(smart_punctuation())
     r.add(definition_lists())
-    r.add(heading_ids())
+    r.add(OwnIds())
+
+    r.add(heading_ids_with(HeadingIdOptions(text ->
+        val slug = github_slug(text)
+
+        slugs.push(slug)
+        slug
+    , "", false)))
     r
 end extensions
 
 // ---- Headings
+
+/** Reads `{#id}` at the end of a heading, as a node that `identify_headings` takes out again. Anywhere
+ * else it is text, as it is with a class or a space in the braces.
+ */
+private struct OwnIds
+end OwnIds
+
+private val OWN_ID = "own_id"
+
+impl Extension for OwnIds
+    name(self) -> string = OWN_ID
+
+    override triggers(self) -> string = "{"
+
+    override inline_match(self, s: Subject) -> InlineMatch
+        val rest = s.text[s.pos..].trim()
+
+        if !rest.starts_with("{#") || !rest.ends_with("}") then return NoMatch
+
+        val id = rest[2..<rest.len - 1]
+
+        if id.len == 0 then return NoMatch
+
+        for c in id.chars
+            c match
+                '{' | '}' | '<' | '>' | '"' | '\'' | '`' | '=' -> return NoMatch
+                _ -> if is_space(c) then return NoMatch
+
+        Inline(Ext(ExtNode(OWN_ID, 0, id, false)), rest.len)
+    end inline_match
+
+    override post_pass(self, d: Doc)
+        for n in nodes_in(d)
+            d.kind(n) match
+                Ext(x) if x.ext == OWN_ID ->
+                    d.parent(n).map(p -> d.kind(p)) match
+                        Some(Heading(_, _)) -> trim_before(d, n)
+                        _ -> d.set_kind(n, Text("{#" + x.data + "}"))
+                _ -> ()
+end Extension
+
+/** Take the space off the end of the text before `n`. */
+private trim_before(d: Doc, n: NodeId)
+    d.prev_sibling(n) match
+        Some(p) ->
+            d.kind(p) match
+                Text(t) -> d.set_kind(p, Text(t.trim_end()))
+                _ -> ()
+        None -> ()
+
+/** Give every heading its id: its own as it is written, else its slug, numbered past every other id in
+ * the page. An own id is numbered only where an earlier heading has the same. `slugs` are those of the
+ * headings in order.
+ */
+private identify_headings(doc: Doc, slugs: []const string)
+    val heads: Buf[(NodeId, u8, Option[string])] = buf()
+    val taken = slugger()
+
+    // All of the headings' own ids first, so that a slug gives way to one further down the page too.
+    for n in nodes_in(doc)
+        doc.kind(n) match
+            Heading(level, _) -> heads.push((n, level, own_id(doc, n).map(id -> taken.unique(id))))
+            _ -> ()
+
+    for i in 0..<heads.len()
+        val (n, level, own) = heads[i]
+        val id = if own.is_some() then own else if slugs[i].len == 0 then None else Some(taken.unique(slugs[i]))
+
+        doc.set_kind(n, Heading(level, id))
+end identify_headings
+
+/** The id a heading ends with, which is taken out of it. */
+private own_id(doc: Doc, heading: NodeId) -> Option[string]
+    val last = doc.last_child(heading)?
+
+    doc.kind(last) match
+        Ext(x) if x.ext == OWN_ID ->
+            doc.unlink(last)
+            Some(x.data)
+        _ -> None
 
 /** Warn of a page that asks for a `slugStyle` other than GitHub's, the one there is. */
 check_slug_style(front: squiggly.Value, places: FrontPlaces, warnings: Buf[string]) = front.get("slugStyle") match
@@ -305,6 +398,50 @@ private summary_part(k: Kind) -> Part = k match
     Heading(level, _) -> Whole(Heading(level, None))
     Ext(x) if x.ext == "footnotes" -> Nothing
     _ -> Whole(k)
+
+/** The words of a summary as an author writes it: text that may hold HTML, and code in backticks, in
+ * which `<N>` is no tag. The backticks stay.
+ */
+summary_text(summary: string) -> string
+    val b = summary.bytes
+    var out = str_builder()
+    var i: usize = 0
+
+    while i < b.len
+        if b[i] != u8('`') then
+            var j = i
+
+            while j < b.len && b[j] != u8('`') do j += 1
+
+            out.push(summary[i..<j])
+            i = j
+        else
+            val end_ = code_end(b, i)
+
+            out.push(escape_html(summary[i..<end_]))
+            i = end_
+
+    html_text(out.finish())
+end summary_text
+
+/** Where the code that the backticks at `from` open ends, or where they do if nothing closes them. */
+private code_end(b: []const u8, from: usize) -> usize
+    var open = from
+
+    while open < b.len && b[open] == u8('`') do open += 1
+
+    var i = open
+
+    while i < b.len
+        val start = i
+
+        while i < b.len && b[i] == u8('`') do i += 1
+
+        if i - start == open - from then return i
+        if i == start then i += 1
+
+    open
+end code_end
 
 /** The first paragraph of the page itself that has words, cut to the length of a summary. */
 private opening_words(doc: Doc) -> string

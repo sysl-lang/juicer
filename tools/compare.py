@@ -45,7 +45,7 @@ It needs Python 3.11, and for the screenshots Google Chrome and ImageMagick's `m
 It exits with 1 if anything differs or a link is broken.
 """
 
-import argparse, collections, concurrent.futures, difflib, fcntl, html.parser, http.server
+import argparse, collections, concurrent.futures, fcntl, html.parser, http.server
 import json, os, pathlib, re, shlex, shutil, subprocess, sys, tempfile, threading, tomllib, base64
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -185,8 +185,19 @@ def page_differences(files):
     if raw[0] == raw[1]:
         return []
     a, b = (Tokens(t).all for t in raw)
-    return [(clip(a[i:j]), clip(b[k:l]), " ".join(a[max(0, i - 3):i])[-70:])
-            for op, i, j, k, l in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes() if op != "equal"]
+    return [(clip(a[i:j]), clip(b[k:l]), " ".join(a[max(0, i - 3):i])[-70:]) for i, j, k, l in changes(a, b)]
+
+
+def changes(a, b):
+    """Where two lists differ, `a[i:j]` against `b[k:l]`, by `diff`: difflib takes minutes over a long page."""
+    with tempfile.TemporaryDirectory() as d:
+        files = [pathlib.Path(d, n) for n in "ab"]
+        for f, tokens in zip(files, (a, b)):
+            f.write_text("".join(json.dumps(t) + "\n" for t in tokens))
+        said = subprocess.run(["diff", *map(str, files)], capture_output=True, text=True).stdout
+    for i, j, op, k, l in re.findall(r"^(\d+)(?:,(\d+))?([acd])(\d+)(?:,(\d+))?$", said, re.M):
+        i, k, j, l = int(i), int(k), int(j or i), int(l or k)
+        yield (i if op == "a" else i - 1), j, (k if op == "d" else k - 1), l
 
 
 def compare_html(old, new, limit):

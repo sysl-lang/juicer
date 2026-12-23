@@ -229,7 +229,7 @@ The first three were reproduced with minimal inputs. The front matter row comes 
 | A definition whose text continues on the next line | the second line falls out of the list | it stays in the definition | sysl is right; the port tests that `definition_lists()` is on |
 | A definition of one line | its text is wrapped in `<p>` | no `<p>` | CSS that relies on `dd p` |
 | A front matter value that starts with a backtick | read | libyaml refuses it, as YAML reserves the character | quote `summary:` in three sysl reference pages: `ffi`, `attributes` and `vectors` |
-| Attributes, `{#id .class}` | read | left as text (gap 4) | none: a search of the four docs trees found no use of them |
+| Attributes, `{#id .class}` | read | `{#id}` alone, at the end of a heading, is read (D1); the rest is left as text (gap 4) | none in the five sites that use juicer today: fettle's 293 are all an id on a heading |
 
 ## 4. Layout and data
 
@@ -525,6 +525,12 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | T7 | A `button` whose address begins with `/` is given the site's base path | It led out of a site that is not at the top of its host | – |
 | T8 | A theme links to tags with `relLangURL` and `slugify`, in `juicerblog`, `juicercook`, `juicerpodcast` and `juicerwiki` | Each language has its own tags (C13) | – |
 | T9 | The search of `juicerdocs` shows the pages of the reader's language and those in none | – | Pages of every language, the reader's first |
+
+<!-- docs-compare -->
+| D1 | A heading that ends with `{#id}` has that id, in any page, and a slug is numbered past it. This replaces the part of decision 1 that is about ids; classes and `key=value` stay dropped | fettle's documentation came to have 293 of them after decision 1 was made, one for each error code among them, which links from elsewhere name. Without this each showed its braces and lost its address | Raw `<a id="…">` before 293 headings, which the table of contents and the search would not lead to; waiting for an extension in the markdown package, where this can move |
+| D2 | The words of a summary, which `ogTags`, the feeds and `search.json` have, take `<N>` in backticks as text. The backticks stay | The themes run a summary through `markdownify`, so its code is code; `` `<N>T` is an array `` came out as `` ` T` is an array `` | Reading the whole of a summary as Markdown, which would take the `*` of a derived one, already words, for emphasis |
+| D3 | A site sets `slugStyle = "github"` and mends its links while the Scala juicer still builds it. The setting is allowed here and says nothing | The Scala juicer knows it, and then gives the sysl, texish, fettle, avin and turbine docs the very ids this one does, so the change of program moves no anchor | Changing the anchors and the program at once; pinning each old id with `{#id}`, which GitHub shows |
+| D4 | At the change-over a site keeps the themes it has. fettle's are those of `464dbd7`, so it can take the ones here with it; for sysl, texish, avin and turbine they are a new look, and come after | With its own themes a site looks the same, but for curly quotes, `\|` in tables, code that is now coloured and pages in the order of their weights | New themes and a new program at once, where a difference could come from either |
 
 <!-- themes-shows -->
 | TS1 | The home page of `juicergallery` has the galleries in the order of their dates, the newest first, as its documentation says | Sections of one weight are in the order of their names, which said nothing of the date. The Scala juicer has them in whatever order it read the directories | The order of names; `sortBy` for sections too, which would move every site's sidebar |
