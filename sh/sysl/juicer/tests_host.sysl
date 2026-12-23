@@ -455,6 +455,13 @@ og_tags_choices()
     assert(some.contains("og:title\" content=\"og\""), some)
     assert(some.contains("og:description\" content=\"d\""), some)
     assert(some.contains("og:image\" content=\"https://cdn/x.png\""), some)
+
+    val site = obj([("image", str("/site.png")), ("ogImage", str("/site-og.png"))])
+
+    for (page, image) in [(obj([("image", str("/p.png")), ("ogImage", str("/p-og.png"))]), "p-og"), (obj([("image", str("/p.png"))]), "p"),
+                          (obj([]), "site-og")]
+        assert(tags(page, site).contains(s"og:image\" content=\"https://e.com/docs/$image.png\""), image)
+
     assert_eq(tags(obj([]), obj([])), "<meta property=\"og:type\" content=\"article\" />\n" +
         "<meta name=\"twitter:card\" content=\"summary\" />\n")
 

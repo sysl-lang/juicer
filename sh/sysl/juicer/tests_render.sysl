@@ -136,7 +136,7 @@ end dates
 
 @test("a page without a date has its file's, and one that is no date is a warning")
 file_dates()
-    val f = site_with("{{ .page.dateISO }}")
+    val f = site_with("{{ .page.dateISO }} {{ .page.dateShort }}")
 
     defer f.remove()
 
@@ -146,13 +146,13 @@ file_dates()
     page(f, "_index.md", "Home")
     sysl.fs.set_modified(file, sysl.time.Instant(1000000)).expect("a time")
     assert_eq(f.build(warnings = warnings), "built")
-    assert_eq(f.out("index.html"), "1970-01-01T00:00:01Z")
+    assert_eq(f.out("index.html"), "1970-01-01T00:00:01Z 1970-01-01")
     assert_eq(warnings.len(), 0)
 
     page(f, "_index.md", "Home", "", "date: soon\n")
     sysl.fs.set_modified(file, sysl.time.Instant(2000000)).expect("a time")
     assert_eq(f.build(warnings = warnings), "built")
-    assert_eq(f.out("index.html"), "1970-01-01T00:00:02Z")
+    assert_eq(f.out("index.html"), "1970-01-01T00:00:02Z 1970-01-01")
     assert_eq(warnings.len(), 1)
     has(warnings[0], "_index.md:3: 'date' must be a date such as")
 end file_dates
@@ -212,16 +212,19 @@ end contents_of_page
 
 @test("the site's pages have what is known of each, their HTML and contents included")
 site_pages()
-    val f = site_with("{{ for p <- .site.pages }}<{{ p.url }} {{ p.title }}: {{ p.summary }} {{ p.wordCount }} {{ p.content }} " +
-                      "{{ for h <- p.contents }}{{ h.id }}{{ end }}>{{ end }}")
+    val f = site_with("{{ for p <- .site.pages }}<{{ p.url }} {{ p.relPermalink }} {{ p.title }}: {{ p.summary }} {{ p.wordCount }} " +
+                      "{{ p.content }} {{ for h <- p.contents }}{{ h.id }}{{ end }}>{{ end }}")
 
     defer f.remove()
 
     page(f, "_index.md", "Home", "Hi.")
     page(f, "about.md", "About", "## Us\n\nWe are.")
+    page(f, "contact.md", "Contact", "Write.", "summary: A blurb.\n")
     assert_eq(f.build(), "built")
     assert_eq(f.out("index.html"),
-              "</ Home: Hi. 1 <p>Hi.</p> ></about/ About: We are. 3 <h4 id=\"us\">Us</h4>\n<p>We are.</p> us>")
+              "</ / Home: Hi. 1 <p>Hi.</p> >" +
+              "</about/ /about/ About: We are. 3 <h4 id=\"us\">Us</h4>\n<p>We are.</p> us>" +
+              "</contact/ /contact/ Contact: A blurb. 1 <p>Write.</p> >")
 end site_pages
 
 @test("a page is found by its address, under the base URL's path")
@@ -255,7 +258,30 @@ heading_shift()
     has(shifted("headingShift = 2\n", "headingShift: 0\n"), "<h2 id=\"functions\">Functions</h2>\n<h3")
     has(shifted("headingShift = 2\n", "headingShift: \"0\"\n"), "<h2")
     has(shifted("headingShift = 0\n", "headingShift: 3\n"), "<h5 id=\"functions\">Functions</h5>\n<h6")
+    assert_eq(shifted("headingShift = 0\n", ""), "<h2 id=\"functions\">Functions</h2>\n<h3 id=\"push\">push</h3>")
+    assert_eq(shifted("headingShift = 1\n", ""), "<h3 id=\"functions\">Functions</h3>\n<h4 id=\"push\">push</h4>")
 end heading_shift
+
+@test("anchors follow GitHub, in the page and its contents, whatever slugStyle asks for, with a warning")
+slug_styles()
+    val f = site_with("{{ for h <- .tocList }}[{{ h.id }}]{{ end }}{{ .content }}", settings = "slugStyle = \"juicer\"\nheadingShift = 0\n")
+    val warnings: Buf[string] = buf()
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "## the type_s own values")
+    page(f, "api.md", "API", "## starts_with", "slugStyle: juicer\n")
+    page(f, "odd.md", "Odd", "## Buf[T]", "slugStyle: klingon\n")
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(f.out("index.html"), "[the-type_s-own-values]<h2 id=\"the-type_s-own-values\">the type_s own values</h2>")
+    assert_eq(f.out("api/index.html"), "<h2 id=\"starts_with\">starts_with</h2>")
+    assert_eq(f.out("odd/index.html"), "<h2 id=\"buft\">Buf[T]</h2>")
+
+    // The site's own is among the warnings of its configuration.
+    assert_eq(warnings.len(), 2)
+
+    for w in warnings do has(w, "'slugStyle' is ignored: heading anchors follow GitHub")
+end slug_styles
 
 @test("a page's shift is its own alone")
 heading_shift_of_one()
@@ -489,4 +515,19 @@ end static_and_pages
 
 @test("markdownify writes Markdown as the pages have it")
 markdownify_in_layout()
-    assert_eq(home("{{ markdownify 'a **bold** word' }}", ""), "<p>a <strong>bold</strong> word</p>")
+    assert_eq(home("{{ markdownify 'a **bold** and *italic* word' }}", ""),
+              "<p>a <strong>bold</strong> and <em>italic</em> word</p>")
+
+@test("emojify writes the emoji that are named between colons, and leaves other text as it is")
+emojify_in_layout()
+    assert_eq(home("{{ emojify 'hi :smile: world' }}", ""), "hi 😄 world")
+    assert_eq(home("{{ emojify ':+1::smile:' }}", ""), "👍😄")
+
+    // A colon that ends no name may begin one.
+    assert_eq(home("{{ emojify 'note:smile: at 12:30:smile:' }}", ""), "note😄 at 12:30😄")
+
+    for text in ["", "plain", ":", "::", ":smile", "smile:", ":Smile:", ":no such:", "é: <b> :é:", "a : b : c"]
+        assert_eq(home(s"[{{ emojify '$text' }}]", ""), s"[$text]")
+
+    has(home("{{ emojify 3 }}", ""), "layouts/_default/folder.html:1: `emojify`: expected a string")
+end emojify_in_layout

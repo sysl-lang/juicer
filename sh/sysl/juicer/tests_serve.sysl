@@ -241,6 +241,9 @@ private heeds(file: string, is_directory: bool = false) -> bool =
 outside_the_destination()
     for file in ["/tmp/site/content/_index.md", "/tmp/site/site.toml", "/tmp/site/i18n/fr.toml"] do assert(heeds(file), file)
 
+    // In another directory that is watched, such as a theme's.
+    assert(matters(site_places(), "/tmp/elsewhere", "/tmp/elsewhere/foo", false))
+
 @test("a change in the destination does not matter, nor the destination itself or what is made to hold it")
 inside_the_destination()
     for file in ["/tmp/site/public/index.html", "/tmp/site/public/img/logo.svg", "/tmp/site/public/deep/nested/file.json",
@@ -258,7 +261,9 @@ beside_the_destination()
     assert(heeds("/tmp/site/public-staging.txt"))
 
 @test("before the destination is known every change matters")
-no_destination() = assert(matters(Places(["/tmp/site"], [], ""), "/tmp/site", "/tmp/site/public/x", false))
+no_destination()
+    assert(matters(Places(["/tmp/site"], [], ""), "/tmp/site", "/tmp/site/public/x", false))
+    assert(matters(Places(["/"], [], ""), "/", "/anything", false))
 
 @test("a directory that is left out does not matter, but for what a build reads in it")
 left_out()

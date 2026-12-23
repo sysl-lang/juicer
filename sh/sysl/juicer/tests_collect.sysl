@@ -317,14 +317,15 @@ end author_pages
 
 @test("everyone in the configuration is in .site.authorRegistry, in its order, and listed though none wrote")
 author_registry()
-    val f = site_of("{{ for a <- .site.authorRegistry }}[{{ a.id }}|{{ a.name }}]{{ end }}", PEOPLE)
+    // A key that juicer has no use for, such as `role`, is there for the layouts.
+    val f = site_of("{{ for a <- .site.authorRegistry }}[{{ a.id }}|{{ a.name }}|{{ a.role }}]{{ end }}", PEOPLE + "role = \"Founder\"\n")
 
     defer f.remove()
 
     layout(f, "author-list", "{{ for a <- .site.authorRegistry }}[{{ a.id }}]{{ end }}")
     layout(f, "author-page", "P")
     built(f)
-    assert_eq(f.out("index.html"), "[ed|Ed][alice|Alice]")
+    assert_eq(f.out("index.html"), "[ed|Ed|][alice|Alice|Founder]")
     assert_eq(f.out("authors/index.html"), "[ed][alice]")
     assert(!f.has("authors/ed/index.html"))
 
@@ -335,10 +336,13 @@ authors_path()
     defer f.remove()
 
     page(f, "post.md", "P", "author: ed\n")
+    built(f)
+    assert_eq(f.out("index.html"), "[/authors/]/authors/ed/")
+    assert(!f.has("authors"), "there is no layout for them")
     layout(f, "author-list", "L")
     layout(f, "author-page", "P")
     built(f)
-    assert_eq(f.out("index.html"), "[/authors/]/authors/ed/")
+    assert(f.has("authors/ed/index.html"))
 
     for written in ["team", "/team", "team/", "/team/", " //team// "]
         f.write("zz.toml", s"authorsPath = \"$written\"\n" + PEOPLE)
@@ -346,7 +350,7 @@ authors_path()
         assert_eq(f.out("index.html"), "[/team/]/team/ed/")
         assert_eq(f.out("team/index.html"), "L")
         assert_eq(f.out("team/ed/index.html"), "P")
-        assert(!f.has("authors/index.html"))
+        assert(!f.has("authors"))
 end authors_path
 
 @test("authors who cannot be are an error at their line")
@@ -513,6 +517,13 @@ sort_by_setting()
     assert_eq(f.out("t/index.html"), "Pin;Mid;New;old;Undated;|Pin;old;Mid;Undated;New;")
     assert_eq(f.out("w/index.html"), "Pin;old;Mid;Undated;New;|Pin;old;Mid;Undated;New;")
     assert_eq(f.out("x/index.html"), "Pin;New;Mid;old;Undated;|Pin;old;Mid;Undated;New;")
+
+    // The list is put in order before it is divided.
+    f.write("zz.toml", "sortBy = \"date\"\npaginate = 4\n")
+    built(f)
+    assert_eq(f.out("index.html"), "Pin;New;Mid;old;|Pin;old;Mid;Undated;New;")
+    assert_eq(f.out("page/2/index.html"), "Undated;|Pin;old;Mid;Undated;New;")
+
     f.write("zz.toml", "sortBy = \"colour\"\n")
     assert_eq(f.build(), "zz.toml:1: 'sortBy' must be 'weight', 'date' or 'title'")
 end sort_by_setting
@@ -743,6 +754,25 @@ calendar_events()
     assert_eq(warned(f), "")
     assert_eq(f.out("index.html"), "6/2:T 6/9:T *15 6/16:T 6/20:O 6/23:T 6/30:T 7/7:T 7/11:N 7/14:T 7/18:N 7/21:T 7/25:N 7/28:T ")
 end calendar_events
+
+@test("a weekly event is on its day in every week of the calendar's twelve months")
+calendar_all_weeks()
+    val f = site_of(DAYS)
+
+    defer f.remove()
+
+    page(f, "events/_index.md", "E")
+    page(f, "events/weekly.md", "W", "date: 2020-01-01\nrecurring: weekly\nrecurringDay: Wednesday\n")
+    built(f)
+
+    val text = f.out("index.html")
+
+    // The Wednesdays from June 3, 2026, to May 26, 2027.
+    assert_eq(sysl.text.split(text, ":W ").len, 53)
+    assert(text.starts_with("6/3:W 6/10:W *15 6/17:W "), text)
+    has(text, "12/30:W 1/6:W ")
+    assert(text.ends_with("5/19:W 5/26:W "), text)
+end calendar_all_weeks
 
 @test("a day has its events by date, and recurring that is not weekly, or a day that is none, is a warning")
 calendar_warnings()
