@@ -3,7 +3,8 @@
 {{ if .page.title }}{{ if .page.title = .site.title }}<title>{{ .site.title }}{{ if .site.tagline }} · {{ .site.tagline }}{{ end }}</title>{{ else }}<title>{{ .page.title }} — {{ .site.title }}</title>{{ end }}{{ else }}<title>{{ .site.title }}{{ if .site.tagline }} · {{ .site.tagline }}{{ end }}</title>{{ end }}
 {{ if .site.favicon }}<link rel="icon" href="{{ relURL .site.favicon }}">{{ end }}
 
-{{ partial 'seo' . }}
+{{ partial 'seo' . }}{{ if .site.podcastURL }}
+<link rel="alternate" type="application/rss+xml" title="{{ if .site.podcast.title }}{{ .site.podcast.title }}{{ else }}{{ .site.title }}{{ end }}" href="{{ absURL .site.podcastURL }}">{{ end }}
 
 {{ partial 'dark-mode-init' . }}
 

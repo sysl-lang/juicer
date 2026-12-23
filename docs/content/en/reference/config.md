@@ -434,6 +434,57 @@ in their frontmatter. See
 [Concepts → Blogging features → Author registry](../../concepts/blogging/#author-registry)
 for the full narrative.
 
+## `[podcast]` — the podcast feed
+
+With this table the build writes `/podcast.xml`, an RSS 2.0 feed with the tags that Apple Podcasts, Spotify and the other directories read. That address is what you give them. Without the table there is no such file. The Atom feeds are separate, and `feeds = false` does not turn this one off.
+
+```toml
+[podcast]
+language  = "en"
+category  = "Society & Culture > Documentary"
+cover     = "/img/cover.jpg"
+explicit  = false
+copyright = "Sara Lindholm"
+owner     = { name = "Sara Lindholm", email = "show@example.com" }
+```
+
+| Key | Default | What |
+|-----|---------|------|
+| `title`, `author`, `description` | those of the site | The show's name, who makes it, and what it is about, in at most 4000 bytes. The build stops if neither place has one. |
+| `language` | the pages' language, or `defaultLanguage` | The language spoken: `en`, `pt-BR`. The build stops if none of these is set. |
+| `category` | required | One of [Apple's categories](https://podcasters.apple.com/support/1691-apple-podcasts-categories), with a subcategory after `>`. For several give a list, the main one first. |
+| `cover` | required | The artwork: a square JPEG or PNG of 1400 to 3000 pixels a side, without transparency. |
+| `explicit` | required | `true` if the show has explicit language or content, else `false`. |
+| `type` | `"episodic"` | `"serial"` for a show to be heard from its first episode on. Each episode then needs its number. |
+| `copyright` | none | |
+| `link` | the home page | The show's page. |
+| `owner` | none | `{ name, email }`. Some directories write to this address to check that the show is yours. Anybody can read it in the feed. |
+| `guid` | none | The show's own [identifier](https://github.com/Podcastindex-org/podcast-namespace/blob/main/docs/tags/guid.md), a UUID that it keeps wherever it moves. |
+| `locked` | none | `true` asks other hosts not to import the show, `false` allows it. |
+| `newFeedURL` | none | The feed's new address, after a move. |
+| `complete` | `false` | `true` when there will be no more episodes. |
+| `block` | `false` | `true` keeps the show out of Apple Podcasts. |
+
+An episode is a page with `audio` (or `enclosure`) and a `date`. A section's `_index.md` is never one. These keys of its front matter are read:
+
+| Key | What |
+|-----|------|
+| `audio` | The recording: a file of the site or a whole address. Apple takes `.mp3`, `.m4a`, `.mp4`, `.m4v`, `.mov` and `.pdf`. |
+| `audioLength`, `audioType` | Its size in bytes and its MIME type. For a file of the site leave both out: the size is read from the file, and the type is known by its extension. A recording elsewhere needs `audioLength`. |
+| `duration` | `PT42M30S`, `42:30`, or seconds. |
+| `episode`, `season` | Whole numbers. Apple asks that they are not in the title. |
+| `episodeType` | `trailer` or `bonus`; otherwise the episode is `full`. |
+| `explicit` | `true` or `false`, where it is not as the show. |
+| `image` | The episode's artwork, with the same rules as the cover. A picture that is not square is left out of the feed. |
+| `transcriptFile` | A `.vtt`, `.srt`, `.json`, `.html` or `.txt` file, or a list of them. |
+| `guid` | What apps know the episode by. |
+
+The show notes are the page's text, with its links made whole.
+
+**Keep each episode's GUID.** An app that meets a new one takes it for a new episode, and your listeners get it twice. Without `guid` it is the path of the page's file under `content/`, without the language, the extension and any number that orders it: `season-1/pilot`. It stays the same when the site moves or the title changes, but not when you rename the file. Before you rename one, set `guid` to what the feed has. If you bring a show from another host, give each episode the `guid` it had there.
+
+In a site with several languages, each language with episodes is a show of its own at `/fr/podcast.xml`; that of a default language at the top of the site is `/podcast.xml`. A language can have its own values in `[languageSettings.fr.podcast]`, and `podcast = false` under `[languageSettings.fr]` leaves it without a show. `guid` and `newFeedURL` at the top are those of the default language's show alone.
+
 ## Custom keys
 
 Any key you set in `site.toml` is available as `.site.<key>` in templates. Use this for site-wide settings the theme exposes — e.g., `editURL`, `discussionURL`, `social.twitter`. Themes typically document the keys they recognize in their README.

@@ -1,6 +1,6 @@
 ---
 title: Demo site
-summary: Echo Chamber — a fictional weekly interview show with four episodes. Showcases the audio player, Atom enclosures, subscribe strip, and PodcastEpisode JSON-LD.
+summary: Echo Chamber — a fictional weekly interview show with four episodes. Showcases the audio player, the podcast feed, subscribe strip, and PodcastEpisode JSON-LD.
 weight: 20
 ---
 
@@ -12,9 +12,9 @@ This page is the placeholder for the live juicerpodcast demo. When the docs site
 
 - **Audio player + cover artwork** on every episode page.
 - **Audio player on every home-page card** so listeners can sample without leaving the index.
-- **Atom feed enclosures** at `/feed.xml`. Open it to see the `<link rel="enclosure">` of each episode.
+- **Podcast feed** at `/podcast.xml`, the RSS 2.0 feed that Apple Podcasts and the other directories ask for.
 - **PodcastEpisode JSON-LD** on every episode page.
-- **Subscribe strip** with four buttons: three platforms and the feed.
+- **Subscribe strip** with four buttons: three platforms and the podcast feed.
 
 ## Preview locally
 

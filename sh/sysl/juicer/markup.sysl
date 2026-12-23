@@ -500,6 +500,132 @@ end paragraphs
  */
 unlinked(html: string) -> string = with_tags(html, name -> if name == "a" then Absent else Present)
 
+/** HTML to be read away from its page: `href` answers what each link, image or file in it leads to. Comments, scripts and
+ * styles are left out, since a feed reader runs none, and so are the other sizes of an image.
+ */
+with_links(html: string, href: &Fn(string) -> string) -> string =
+    each_tag(html, tag ->
+        with_attributes(tag, (name, value) ->
+            if ["href", "src", "poster", "cite", "data"].contains(name) then Some(href(value))
+            elif name == "srcset" || name == "sizes" then None
+            else Some(value)))
+
+// The tags of a line of text that a podcast app shows.
+private val SIMPLE = ["p", "ol", "ul", "li", "b", "i", "strong", "em"]
+
+// The elements that become a paragraph for it.
+private val PARAGRAPHS = ["pre", "tr", "dt", "dd", "figcaption", "summary", "caption"]
+
+/** HTML in the tags that a podcast app shows, which are paragraphs, lists, links and emphasis: a heading becomes a paragraph
+ * in bold, and so does each row of a table a paragraph. Of any other element the words stay.
+ */
+simple_html(html: string) -> string
+    // Whether the link that is open was kept.
+    var linked = false
+
+    each_tag(html, tag ->
+        val name = tag_name(tag)
+        val closes = tag.starts_with("</")
+
+        if SIMPLE.contains(name) then (if closes then s"</$name>" else s"<$name>")
+        elif name == "a" && closes then
+            val was = linked
+
+            linked = false
+            if was then "</a>" else ""
+        elif name == "a" then
+            val kept = with_attributes(tag, (key, value) -> if key == "href" then Some(value) else None)
+
+            linked = kept != "<a>"
+            if linked then kept else ""
+        elif name.len == 2 && name[0..<1] == "h" && is_digit_byte(name.bytes[1]) then
+            (if closes then "</strong></p>" else "<p><strong>")
+        elif PARAGRAPHS.contains(name) then (if closes then "</p>" else "<p>")
+        elif name == "br" || BLOCKS.contains(name) then " "
+        else "").replace_all("<p></p>", "").trim()
+end simple_html
+
+/** HTML with each tag replaced by what `f` says of it. Comments, scripts and styles are left out. */
+private each_tag(html: string, f: &Fn(string) -> string) -> string
+    val s = html.bytes
+    var out = str_builder()
+    var i: usize = 0
+
+    while i < s.len
+        val from = i
+
+        if html[i..].starts_with("<!--") then i = after(html, i + 4, "-->")
+        else if s[i] == u8('<') && i + 1 < s.len && opens_tag(s[i + 1]) then
+            i = tag_end(s, i)
+
+            val name = tag_name(html[from..<i])
+
+            if name == "script" || name == "style" then
+                if s[from + 1] != u8('/') then i = closing(html, i, name)
+            else out.push(f(html[from..<i]))
+        else
+            i += 1
+            while i < s.len && s[i] != u8('<') do i += 1
+            out.push(html[from..<i])
+    end while
+
+    out.finish()
+end each_tag
+
+/** A tag with what `f` says of the value of each of its attributes, given its name in lower case, or without those it
+ * says nothing of. A value is as it is written, with its character references. One without a value stays.
+ */
+private with_attributes(tag: string, f: &Fn(string, string) -> Option[string]) -> string
+    val s = tag.bytes
+    val name = tag_name(tag)
+
+    if name == "" || s[1] == u8('/') || s[s.len - 1] != u8('>') then return tag
+
+    val to = if tag.ends_with("/>") then s.len - 2 else s.len - 1
+    val blank = (c: u8) -> c.is_space() || c == u8('/')
+    var out = str_builder()
+    var i = 1 + name.len
+
+    out.push(tag[0..<i])
+
+    while i < to
+        while i < to && blank(s[i]) do i += 1
+
+        val from = i
+
+        while i < to && !blank(s[i]) && (s[i] != u8('=') || i == from) do i += 1
+
+        val key = tag[from..<i]
+        var next = i
+
+        while next < to && s[next].is_space() do next += 1
+
+        if key == "" then continue
+
+        if next == to || s[next] != u8('=') then
+            if f(to_lower(key), "").is_some() then out.push(" " + key)
+            continue
+
+        i = next + 1
+        while i < to && s[i].is_space() do i += 1
+
+        val quote = if i < to && (s[i] == u8('"') || s[i] == u8('\'')) then s[i] else 0
+        val value_at = if quote != 0 then i + 1 else i
+
+        i = value_at
+        while i < to && (if quote != 0 then s[i] != quote else !s[i].is_space()) do i += 1
+
+        f(to_lower(key), tag[value_at..<i]) match
+            Some(v) -> out.push(s" $key=\"${v.replace_all("\"", "&quot;")}\"")
+            None -> ()
+
+        if quote != 0 then i += 1
+    end while
+
+    out.push(tag[to..])
+    out.finish()
+end with_attributes
+
 // The elements that do not stand in a line of text.
 private val BLOCKS = ["address", "article", "aside", "blockquote", "body", "center", "dd", "details", "dialog", "dir",
                       "div", "dl", "dt", "fieldset", "figcaption", "figure", "footer", "form", "h1", "h2", "h3", "h4",

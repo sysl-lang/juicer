@@ -1,24 +1,23 @@
 # juicerpodcast
 
-Audio-first blog / podcast theme for [juicer](https://github.com/sysl-lang/juicer). Each episode is a markdown file with an `audio:` path — the page embeds a native `<audio>` player, the Atom feed emits a `<link rel="enclosure">` for it, and a schema.org `PodcastEpisode` JSON-LD block ships in the head.
+Audio-first blog / podcast theme for [juicer](https://github.com/sysl-lang/juicer). Each episode is a markdown file with an `audio:` path — the page embeds a native `<audio>` player, the podcast feed has it as an episode, and a schema.org `PodcastEpisode` JSON-LD block ships in the head.
 
 ## Shape
 
 - **Episodes are flat or sectioned by season.** `content/ep-01.md` or `content/season-1/ep-01.md`.
 - **Hero artwork + audio player + show notes** is the episode page shape.
 - **Home page** — a root `_index.md` with `layout: home` lists every episode with a `date:`, newest first.
-- **Atom feed enclosures** for feed readers. Apple Podcasts asks for RSS 2.0, which juicer does not write. Frontmatter `audio:`, `audioType:`, `audioLength:` drive the enclosure attributes.
+- **Podcast feed** — `[podcast]` in `site.toml` makes `/podcast.xml`, the RSS 2.0 feed that Apple Podcasts, Spotify and the other directories ask for.
 - **Subscribe strip** — `[[juicerpodcast.subscribe]]` in `site.toml` populates the home-page subscribe buttons.
 
 ## Frontmatter
 
 ```yaml
 ---
-title: Episode 12 — Talking to Claude
+title: Talking to Claude
+episode: 12
 date: 2024-04-01
 audio: /audio/ep12.mp3
-audioType: audio/mpeg
-audioLength: 18347281        # bytes — read with `ls -l audio/ep12.mp3`
 duration: PT42M30S           # ISO 8601 — shown on the episode card
 guest: Alice Author
 image: /img/ep12-art.jpg
@@ -50,5 +49,18 @@ url   = "https://podcasts.apple.com/..."
 
 [[juicerpodcast.subscribe]]
 label = "RSS"
-url   = "/feed.xml"
+url   = "/podcast.xml"
 ```
+
+## The podcast feed
+
+```toml
+[podcast]
+language = "en"
+category = "Society & Culture > Documentary"
+cover    = "/img/cover.jpg"      # square, 1400 to 3000 pixels a side
+explicit = false
+```
+
+The title, the author and the description are those of the site. The cover is on the home page too, unless `[juicerpodcast]` has one of its own.
+All the keys are in juicer's [configuration reference](https://juicer.build/reference/config/).

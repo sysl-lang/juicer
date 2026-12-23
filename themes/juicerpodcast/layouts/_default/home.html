@@ -5,7 +5,9 @@
     <div class="juicerpodcast-hero-inner">
       {{ if .site.juicerpodcast.cover }}
       <img class="juicerpodcast-hero-cover" src="{{ relURL .site.juicerpodcast.cover }}" alt="">
-      {{ end }}
+      {{ else }}{{ if .site.podcast.cover }}
+      <img class="juicerpodcast-hero-cover" src="{{ relURL .site.podcast.cover }}" alt="">
+      {{ end }}{{ end }}
       <div class="juicerpodcast-hero-text">
         {{ if .site.title }}<h1 class="juicerpodcast-hero-title">{{ .site.title }}</h1>{{ end }}
         {{ if .site.tagline }}<p class="juicerpodcast-hero-tagline">{{ .site.tagline }}</p>{{ end }}

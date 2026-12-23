@@ -1,4 +1,5 @@
-<!-- Episode page. Cover art on the left, meta + native HTML5 audio
+<!-- Episode page, and the page of anything else: one without `audio` is not
+     spoken of as an episode. Cover art on the left, meta + native HTML5 audio
      player + show notes on the right. Falls back to a single column
      on narrow viewports. -->
 {{ define content }}
@@ -31,13 +32,13 @@
 
     {{ if .content }}
     <div class="juicerpodcast-episode-body">
-      <h2 class="juicerpodcast-section-h">Show notes</h2>
+      {{ if .page.audio }}<h2 class="juicerpodcast-section-h">Show notes</h2>{{ end }}
       {{ .content }}
     </div>
     {{ end }}
 
     {{ if .page.links }}
-    <section class="juicerpodcast-episode-links" aria-label="Mentioned in this episode">
+    <section class="juicerpodcast-episode-links" aria-label="Mentioned {{ if .page.audio }}in this episode{{ else }}on this page{{ end }}">
       <h2 class="juicerpodcast-section-h">Mentioned</h2>
       <ul class="juicerpodcast-episode-link-list">
         {{ for l <- .page.links }}<li><a href="{{ relURL l.url }}">{{ l.label }}</a></li>{{ end }}
@@ -59,7 +60,7 @@
     {{ end }}
 
     {{ if .page.prev or .page.next }}
-    <nav class="juicerpodcast-episode-nav" aria-label="Episode navigation">
+    <nav class="juicerpodcast-episode-nav" aria-label="{{ if .page.audio }}Episode{{ else }}Page{{ end }} navigation">
       {{ if .page.prev }}<a class="juicerpodcast-episode-nav-prev" href="{{ .page.prev.url }}"><span>← Previous</span><span>{{ .page.prev.title }}</span></a>{{ else }}<span></span>{{ end }}
       {{ if .page.next }}<a class="juicerpodcast-episode-nav-next" href="{{ .page.next.url }}"><span>Next →</span><span>{{ .page.next.title }}</span></a>{{ else }}<span></span>{{ end }}
     </nav>

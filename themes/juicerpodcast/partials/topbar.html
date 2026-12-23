@@ -12,8 +12,8 @@
         {{ for n <- .site.topnav }}<a href="{{ if n.url }}{{ relURL n.url }}{{ else }}#{{ end }}">{{ n.label }}</a>{{ end }}
       </nav>
       {{ end }}
-      {{ if .site.feedURL }}
-      <a class="juicerpodcast-rss" href="{{ relURL .site.feedURL }}" aria-label="Subscribe (RSS)">
+      {{ if .site.podcastURL or .site.feedURL }}
+      <a class="juicerpodcast-rss" href="{{ if .site.podcastURL }}{{ relURL .site.podcastURL }}{{ else }}{{ relURL .site.feedURL }}{{ end }}" aria-label="Subscribe (RSS)">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" aria-hidden="true"><circle cx="5.5" cy="18.5" r="2.5" fill="currentColor" stroke="none"/><path d="M3 11.5a9.5 9.5 0 0 1 9.5 9.5M3 4.5a16.5 16.5 0 0 1 16.5 16.5"/></svg>
       </a>
       {{ end }}

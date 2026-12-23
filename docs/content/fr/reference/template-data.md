@@ -15,6 +15,7 @@ La configuration de site fusionnée (`site.toml` superposé sur la base) plus qu
 | `.site.<config>` | varie               | Chaque clé de `site.toml` |
 | `.site.toc`      | `List[TOCItem]`     | La navigation : `nav` s'il est défini, sinon chaque page. Une liste d'étiquettes, chacune `{label}`, et de suites de pages, chacune `{headings}`, où une page est `{href, html, title}` |
 | `.site.feedURL`  | `String?`           | Adresse du flux pour la langue de la page, pour `relURL` ; absente avec `feeds = false` |
+| `.site.podcastURL` | `String?`         | Adresse du [flux du balado](/reference/config/) pour la langue de la page ou sinon celui du site, pour `relURL` ; absente sans `[podcast]` |
 | `.site.start`    | `String?`           | URL de la page d'accueil conventionnelle |
 | `.site.pages`    | `List[Map]`         | L'enregistrement enrichi de chaque page |
 | `.site.pagesByPath` | `Map[String, Map]`  | Mêmes enregistrements, indexés par `relPermalink` |

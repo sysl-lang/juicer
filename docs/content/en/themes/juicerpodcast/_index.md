@@ -1,10 +1,10 @@
 ---
 title: juicerpodcast
-summary: Audio-first blog / podcast theme. Native HTML5 audio player per episode, Atom feed with <link rel="enclosure"> entries, PodcastEpisode JSON-LD, subscribe-strip.
+summary: Audio-first blog / podcast theme. Native HTML5 audio player per episode, an RSS feed for Apple Podcasts and the other directories, PodcastEpisode JSON-LD, subscribe-strip.
 weight: 100
 ---
 
-`juicerpodcast` turns juicer into a podcast's website. Each episode is a markdown file with an `audio:` path in frontmatter — the page embeds a native `<audio controls>` player, the Atom feed emits a `<link rel="enclosure">` for it, and a schema.org `PodcastEpisode` JSON-LD block ships in the head.
+`juicerpodcast` turns juicer into a podcast's website. Each episode is a markdown file with an `audio:` path in frontmatter — the page embeds a native `<audio controls>` player, the podcast feed has it as an episode, and a schema.org `PodcastEpisode` JSON-LD block ships in the head.
 
 It lives at `themes/juicerpodcast/` in the juicer repo:
 
@@ -15,7 +15,7 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerp
 
 …and set `theme = "juicerpodcast"` in `site.toml`. The [Demo site](./demo/) — Echo Chamber, a fictional weekly interview show with four episodes — is the canonical example.
 
-The feed is Atom. Apple Podcasts [asks for RSS 2.0](https://podcasters.apple.com/support/823-podcast-requirements) with tags of its own, which juicer does not write: to be listed there, a show needs an RSS feed from elsewhere, such as its audio host.
+To be listed in Apple Podcasts, Spotify and the other directories, add a [`[podcast]` table](/reference/config/) to `site.toml` and give them the address of the feed it makes, `/podcast.xml`.
 
 ## What's in the box
 
@@ -23,7 +23,7 @@ An episode is a single markdown file with an `audio:` path in frontmatter. The h
 
 - **Audio-first home page** — every episode card has an inline `<audio>` player so listeners can sample without leaving the index.
 - **Native HTML5 audio** — no JS framework, no third-party player. Works in every browser, on every device.
-- **Atom feed enclosures** — juicer's feed generator emits `<link rel="enclosure">` per entry that declares `audio:` in frontmatter, so a feed reader that knows enclosures can fetch the episode.
+- **Podcast feed** — with `[podcast]` in `site.toml`, juicer writes `/podcast.xml`, the RSS 2.0 feed that the directories ask for. The theme links to it in the head, the topbar and the JSON-LD.
 - **`PodcastSeries` + `PodcastEpisode` JSON-LD** — schema.org structured data for richer search / podcast directory results.
 - **Subscribe strip** — `[[juicerpodcast.subscribe]]` in `site.toml` populates the home-page subscribe buttons (Apple Podcasts, Overcast, Spotify, RSS, etc.).
 - **Show notes, mentions, transcript** — frontmatter `links:` renders as a "Mentioned" list; `transcript:` renders inside a `<details>` collapsible below it.
@@ -34,11 +34,10 @@ An episode is a single markdown file with an `audio:` path in frontmatter. The h
 
 ```yaml
 ---
-title: Episode 12 — Talking to Claude
+title: Talking to Claude
+episode: 12
 date: 2024-04-01
 audio: /audio/ep12.mp3
-audioType: audio/mpeg
-audioLength: 18347281        # bytes — `ls -l audio/ep12.mp3` to find it
 duration: PT42M30S           # ISO 8601 — shown next to the date, as written
 guest: Alice Author
 image: /img/ep12-art.jpg
@@ -55,7 +54,7 @@ transcript: |
 Show notes go in the markdown body.
 ```
 
-`audio:`, `audioType:`, and `audioLength:` are the three keys the Atom feed enclosure reads. `audio:` and `audioType:` also drive the JSON-LD `associatedMedia` block, and `audioLength:`, the file size in bytes, is shown beside the download link. Without `audioType` or `audioLength`, the enclosure is written without its `type` or `length`.
+`audio:` is all that an episode needs beside its `date:`. With `[podcast]`, juicer reads the size of a recording that is in the site from the file, and tells its type by the extension; the size is shown beside the download link. For a recording hosted elsewhere give its size in bytes in `audioLength:`, and its type in `audioType:` if the address does not end in an extension such as `.mp3`.
 
 ## When to pick juicerpodcast vs juicerblog
 

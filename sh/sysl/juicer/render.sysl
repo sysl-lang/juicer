@@ -70,11 +70,17 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
     val graph = section_graph(placed)
     val linked = referrers(links, placed)
 
+    val files = site_files(site, assets, bundles)
+
+    // Before the records are copied from one page to another, since what is found out of a recording goes in its page's.
+    val episodes = if has_podcast(config) then read_episodes(config, pages, files, bundles, warnings)? else buf()
+    val shows = if has_podcast(config) then shows_of(config, episodes, files, warnings)? else buf()
+
     connect(graph, linked, pages, bundles)
     connect_languages(config, graph, pages)
 
-    val whole = site_record(host, graph, pages, now)?
-    val sites = sites_by_language(config, graph, pages, whole)?
+    val whole = site_record(host, graph, pages, shows, now)?
+    val sites = sites_by_language(config, graph, pages, shows, whole)?
     val collections = collect_by_language(config, pages, sites, now, warnings)?
     val finished: Buf[Finished] = buf()
 
@@ -117,7 +123,7 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
 
     add_copies(out, host.images)?
 
-    val generated = add_generated(host, out, graph, pages, finished, sites, lists, now)?
+    val generated = add_generated(host, out, graph, pages, finished, sites, lists, shows, episodes, now)?
 
     // Again, for those that only the template of `404.html` asked for.
     add_copies(out, host.images)?
@@ -483,9 +489,10 @@ end set_backlinks
  * pages in the order they were read, the same by address, the home page as `root`, the navigation and the
  * time of the build. In a site with several languages it has the pages of them all, and the home page
  * of the default one unless there is one above them. `feedURL` is the address of the site's feed for
- * `relURL`, and is absent where feeds are off.
+ * `relURL`, and is absent where feeds are off; `podcastURL` is that of the podcast feed, where there is one.
  */
-private site_record(host: Host, graph: Graph, pages: Buf[&Described], now: Instant) -> Result[squiggly.Value, BuildError]
+private site_record(host: Host, graph: Graph, pages: Buf[&Described], shows: Buf[Show],
+                    now: Instant) -> Result[squiggly.Value, BuildError]
     val out = host.site_data()
     val all = squiggly.new_list()
     val by_path = squiggly.new_obj()
@@ -510,6 +517,10 @@ private site_record(host: Host, graph: Graph, pages: Buf[&Described], now: Insta
     out.put("now", time)
 
     if host.site.config.settings.truth("feeds", true)? then out.put("feedURL", squiggly.Str("/feed.xml"))
+
+    podcast_url(host.site.config, shows, "") match
+        Some(url) -> out.put("podcastURL", squiggly.Str(url))
+        None -> ()
 
     Ok(out)
 end site_record
