@@ -123,6 +123,8 @@ Sans `paginate`, la taille est de 10 ; `paginate = 0` met toutes les pages dans 
 
 ### `sortBy`
 
+L'ordre des pages d'une section, dans sa liste paginée et dans toute autre : `.section.pages`, `.page.pages` et la part de la section dans `.site.pages`.
+
 | Valeur    | Ordre                                                        |
 |-----------|--------------------------------------------------------------|
 | `"date"`  | `.page.date` décroissant (plus récent d'abord), les pages sans date en dernier |
@@ -130,6 +132,8 @@ Sans `paginate`, la taille est de 10 ; `paginate = 0` met toutes les pages dans 
 | `"weight"`| frontmatter `weight` croissant, puis par nom de fichier ; le défaut |
 
 Les pages avec un frontmatter `weight` viennent d'abord, par poids, quel que soit le tri utilisé par la section ; vous pouvez donc épingler un article « Bienvenue » au-dessus des listings triés par date.
+
+Avec `"date"`, les liens sous un article suivent aussi la date : `.page.prev` est l'article plus ancien et `.page.next` le plus récent, un article épinglé ayant parmi eux sa place dans le temps. Ils restent dans la section : le plus ancien article n'a donc pas de `prev`, ni le plus récent de `next`. Avec les deux autres, ils parcourent tout le site dans l'ordre de lecture. Voir [Ordonnancement des pages](/fr/reference/template-data/#ordonnancement-des-pages) pour les détails.
 
 ### Surcharges par section
 

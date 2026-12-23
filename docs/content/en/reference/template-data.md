@@ -17,7 +17,7 @@ The merged site config (`site.toml` overlaid on the baseline) plus a few compute
 | `.site.feedURL`  | `String?`           | Address of the feed for the page's language, for `relURL`; absent with `feeds = false` |
 | `.site.podcastURL` | `String?`         | Address of the [podcast feed](/reference/config/) for the page's language or else the site's, for `relURL`; absent without `[podcast]` |
 | `.site.start`    | `String?`           | URL of the conventional landing page |
-| `.site.pages`    | `List[Map]`         | Every page's enriched record, in reading order: the order that `.page.next` goes through them |
+| `.site.pages`    | `List[Map]`         | Every page's enriched record, in reading order: a section's index, its pages in [their order](#page-ordering), then its subsections, and on into the next section |
 | `.site.pagesByPath` | `Map[String, Map]`  | Same records, keyed by `relPermalink` |
 | `.site.posts`    | `List[Map]`         | Dated, non-section, non-`static` pages, newest first (see below) |
 | `.site.pagesByYear` | `List[Map]`      | Same posts grouped by year, year descending (see below) |
@@ -320,8 +320,8 @@ The current page's enriched record:
 | `.page.isSection`      | `Boolean` | `true` for `_index.md` pages |
 | `.page.parent`         | `Map?`    | Enclosing section's `_index` record |
 | `.page.ancestors`      | `List[Map]` | Root → parent chain (excluding self) |
-| `.page.next`           | `Map?`    | Next page in reading order: a section's index, its pages by `pageOrder`, then its subsections, and so on into the next section |
-| `.page.prev`           | `Map?`    | Previous page in the same order |
+| `.page.next`           | `Map?`    | Next page in reading order, or the next newer post in a section that is by date. See [where they lead](#where-pageprev-and-pagenext-lead) |
+| `.page.prev`           | `Map?`    | Previous page in reading order, or the next older post |
 | `.page.tags`           | `List[String]` | Frontmatter `tags` (always a list, even when authored as a single string) |
 | `.page.categories`     | `List[String]` | Frontmatter `categories`, normalized the same way |
 | `.page.date`           | `DateTime` | Parsed publication date, from frontmatter `date`. A page without one has none of these four |
@@ -357,8 +357,8 @@ For section index pages (where `.page.isSection` is `true`), additionally:
 
 | Key                  | Type        | What |
 |----------------------|-------------|------|
-| `.page.pages`        | `List[Map]` | Non-`_index` siblings, sorted |
-| `.page.subsections`  | `List[Map]` | Direct child sections, sorted |
+| `.page.pages`        | `List[Map]` | The section's pages but the index, in [their order](#page-ordering) |
+| `.page.subsections`  | `List[Map]` | Direct child sections, by weight and then by folder name |
 
 ### `.page.backlinks` shape
 
@@ -406,8 +406,9 @@ Always available (for non-`_index` pages it describes the enclosing section):
 
 | Key                     | Type        | What |
 |-------------------------|-------------|------|
-| `.section.pages`        | `List[Map]` | Non-`_index` siblings, sorted |
-| `.section.subsections`  | `List[Map]` | Direct child sections, sorted |
+| `.section.pages`        | `List[Map]` | The section's pages but the index, in [their order](#page-ordering) |
+| `.section.sortBy`       | `String`    | What that order is by: `"weight"`, `"date"` or `"title"` |
+| `.section.subsections`  | `List[Map]` | Direct child sections, by weight and then by folder name |
 | `.section.index`        | `Map?`      | Section's `_index` record |
 | `.section.assets`       | `List[Map]` | Page-bundle assets for the enclosing section (see [Page bundles](#page-bundles)) |
 | `.section.paginator`    | `Map`       | Pagination state for the current slice (always present — see below) |
@@ -575,7 +576,25 @@ the per-theme `[juicerXxx]` palette / typography / sizing tables.
 
 ## Page ordering
 
-`pageOrder` is **weight ascending, then name ascending**. Pages with no `weight` frontmatter come after all that have one.
+A section has one order, and every list of its pages is in it: `.section.pages`, `.page.pages`, `.section.paginator.pages`, and the section's part of `.site.pages`. [`sortBy`](/reference/config/#blog-features) in `site.toml`, or on the section's `_index.md`, says which. A layout finds it as `.section.sortBy`.
+
+| `sortBy`   | Order | Pages that are equal |
+|------------|-------|----------------------|
+| `"weight"` | By file name; the default | – |
+| `"date"`   | The newest first, then the pages without a `date:`, by path | By path |
+| `"title"`  | Alphabetical, without regard to capitals | By file name |
+
+In all three, pages with a `weight` come before the others, the lowest first.
+
+`sortBy` orders pages and not sections. The sections in a section, `.section.subsections`, are always by the `weight` of their `_index.md`, then by the name of their folder, and those without a weight come last.
+
+`.site.toc` follows `nav` where there is one, whatever `sortBy` says. Without a `nav`, the pages of a section that is by date or by title are in that order there too.
+
+### Where `.page.prev` and `.page.next` lead
+
+They go through the pages of one language in reading order: a section's index, its pages in their order, then its subsections, and on into the next section.
+
+The posts of a section that is by date are apart from that. A post here is a page with a `date:` that is not `static: true`. From a post, `prev` is the next older post of the section and `next` the next newer one, which is the list backwards. The oldest has no `prev` and the newest no `next`, so the two never leave the section. They go by the date alone, so a post that a `weight` puts at the head of the list still stands between its neighbours in time. The section's index and its other pages are in the reading order of the site, which passes over the posts.
 
 [= note =]
 You'll almost always want to set explicit `weight` values on pages that need a particular order — installation before quickstart, etc.

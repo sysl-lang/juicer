@@ -126,8 +126,8 @@ Projects opt into the project layout by setting `layout: project`. The home grid
 |----------------|----------|------|
 | `layout`       | `String` | `project` to opt in. Required for the home grid + project layout. |
 | `title`        | `String` | The project name. Required. |
-| `weight`       | `Int`    | Place among the projects of its folder, the lowest first, in the home grid, the archive and the prev/next order. Projects without one come after, by file name. Where projects are in several folders, the grid has them folder by folder, and a folder's place is the `weight` of its `_index.md`. |
-| `date`         | `Date`   | Used as `dateCreated` in the structured data, and shown in the archive when there is no `year`. It does not order the projects. |
+| `weight`       | `Int`    | Place among the projects of its folder, the lowest first, in the home grid, the archive and the prev/next order. Projects without one come after, in the order of [`sortBy`](/reference/template-data/#page-ordering), which is by file name unless you set it. Where projects are in several folders, the grid has them folder by folder, and a folder's place is the `weight` of its `_index.md`. |
+| `date`         | `Date`   | Used as `dateCreated` in the structured data, and shown in the archive when there is no `year`. It orders the projects only with `sortBy = "date"`. |
 | `year`         | `String` | Display-only year (e.g. `"2024"` or `"2023–2024"`). Appears on the home card byline, in the meta sidebar, and in the archive. |
 | `tagline`      | `String` | One-line subtitle on the home card under the title. |
 | `summary`      | `String` | Italic subtitle directly under the title on the project page; also `<meta name="description">`, and its line in the archive. Without one there is no subtitle, and the others have the first paragraph of the page. Set `summary: ""` to have none there either. |
@@ -152,11 +152,11 @@ indexes (`/work/_index.md`, `/press/_index.md`).
 | `title`   | `String` | Page heading + `<title>`. |
 | `summary` | `String` | Italic subtitle under the title of a prose page; also `<meta name="description">`, and its line in a list. Without one there is no subtitle, and the others have the first paragraph of the page. Set `summary: ""` to have none there either. |
 | `date`    | `Date`   | Shown under the title in `folder.html` listings. Optional on prose pages. |
-| `weight`  | `Int`    | Place in `folder.html` listings, the lowest first. Pages without one come after, by file name. |
+| `weight`  | `Int`    | Place in `folder.html` listings, the lowest first. Pages without one come after, in the order of `sortBy`. |
 
 ## Prev / next reading order
 
-Project pages get `← Previous` / `Next →` nav at the bottom, sourced from the engine's `.page.prev` / `.page.next` fields. The reading order goes through the whole site, folder by folder, and each folder by `weight` and then file name. It does not stop at the projects: if `/work/` has an `_index.md`, that page is the one before the first project, and otherwise it is the last page before the folder. The page after the last project is the first of the next folder.
+Project pages get `← Previous` / `Next →` nav at the bottom, sourced from the engine's `.page.prev` / `.page.next` fields. The reading order goes through the whole site, folder by folder, and each folder by `weight` and then file name. It does not stop at the projects: if `/work/` has an `_index.md`, that page is the one before the first project, and otherwise it is the last page before the folder. The page after the last project is the first of the next folder. With `sortBy = "date"` it does stop there: "Previous" is the next older project of the folder and "Next" the next newer one.
 
 The demo's `content/work/_index.md` is intentionally minimal — it doubles as a text-list archive of all projects via `folder.html`. If you don't want a `/work/` archive page, leave the `_index.md` out.
 

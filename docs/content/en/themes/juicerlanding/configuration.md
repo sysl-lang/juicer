@@ -253,7 +253,7 @@ Most pages on a juicerlanding site are the home page (`layout: home`) and a hand
 | `title`   | `String` | Heading at the top of a secondary page; also `<title>`. The home `_index.md` should omit this so the page title falls through to `.site.title`. |
 | `summary` | `String` | Subtitle under the title of a prose page; also `<meta name="description">` for the page, and its line in the list of its section. Without one there is no subtitle, and the others have the first paragraph of the page. Set `summary: ""` to have none there either. |
 | `date`    | `Date`   | Shown under the title in `folder.html` listings. Optional. |
-| `weight`  | `Int`    | Place in `folder.html` listings, the lowest first. Pages without one come after, by file name. |
+| `weight`  | `Int`    | Place in `folder.html` listings, the lowest first. Pages without one come after, in the order of [`sortBy`](/reference/template-data/#page-ordering), which is by file name unless you set it. |
 
 ## SEO
 

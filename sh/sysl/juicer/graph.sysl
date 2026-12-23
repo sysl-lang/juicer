@@ -7,7 +7,7 @@ import sysl.buf.{Buf, buf}
 import sysl.container.{Map, Set, map}
 import sysl.encoding.{Percent, percent_decode_string}
 import sysl.path.{components, join, normalize, parent, stem}
-import sysl.text.{Search, split, str_builder}
+import sysl.text.{Search, split, str_builder, to_lower}
 import sysl.time.{at_offset, day_of, month_of, year_of}
 
 // How the pages of a site relate: what a section's index passes down to the pages under it, where each
@@ -261,6 +261,55 @@ private[juicer] title_of(front: squiggly.Value) -> Option[string] =
 
 // ## Sections
 
+/** What a section's pages are ordered by. It says nothing of the sections in it, which are by weight and
+ * then by name on disk whatever this is.
+ */
+private[juicer] enum SortBy
+    /** By weight, then by name on disk. */
+    ByWeight
+
+    /** The newest first, and those without a date last. */
+    ByDate
+    ByTitle
+
+    /** As the setting has it. */
+    name(self) -> string = self match
+        ByWeight -> "weight"
+        ByDate -> "date"
+        ByTitle -> "title"
+end SortBy
+
+private sort_named(name: string) -> Option[SortBy] = name match
+    "weight" -> Some(ByWeight)
+    "date" -> Some(ByDate)
+    "title" -> Some(ByTitle)
+    _ -> None
+
+private const SORTS = "'weight', 'date' or 'title'"
+
+/** What a section is ordered by: the `sortBy` of its index, or else its language's, or else the site's. */
+private sort_by(config: Config, s: Section, warnings: Buf[string]) -> Result[SortBy, BuildError]
+    val at = Local(config, if within_language(config, s.parts).len < s.parts.len then s.parts[0] else "")
+    val usual = sort_named(at.text("sortBy", "weight")?) match
+        Some(by) -> by
+        None -> return Err(at.wrong("sortBy", s"'sortBy' must be $SORTS"))
+    val index = s.index match
+        Some(p) -> p.parsed
+        None -> return Ok(usual)
+
+    index.front.get("sortBy").unwrap_or(squiggly.Null) match
+        squiggly.Null -> Ok(usual)
+        v ->
+            val named = v match
+                squiggly.Str(name) -> sort_named(name)
+                _ -> None
+
+            if named.is_none() then
+                warnings.push(warning(index.page.places.wrong("sortBy", s"'sortBy' must be $SORTS; the site's is used")))
+
+            Ok(named.unwrap_or(usual))
+end sort_by
+
 /** A directory of the content: its index page, the pages in it and the directories in it, in order. */
 private[juicer] struct Section
     /** The directories it is under and its own, as addresses have them; none for the content itself. */
@@ -269,6 +318,9 @@ private[juicer] struct Section
     /** The name it has on disk, by which it is in order among those of its weight. */
     dir: string
     index: Option[&Placed]
+
+    /** What the pages in it are ordered by, wherever they are listed. */
+    by: SortBy
     pages: Buf[&Placed]
     sections: Buf[&Section]
 
@@ -292,6 +344,22 @@ private[juicer] struct Section
 
         out
     end subsections
+
+    /** Put its pages in order. Whatever that is by, those with a weight are first and by weight, and those
+     * that are equal are by name on disk, or by path where it is by date.
+     */
+    private put_in_order(self)
+        self.pages.sort_stable_by((a, b) -> comes_first(a.weight, name_on_disk(*a), b.weight, name_on_disk(*b)))
+
+        self.by match
+            ByWeight -> ()
+            ByDate -> self.sort_rest((a, b) -> comes_before(*a.parsed, *b.parsed, true))
+            ByTitle -> self.sort_rest((a, b) -> sort_title(*a) < sort_title(*b))
+    end put_in_order
+
+    private sort_rest(self, before: &Fn(&Placed, &Placed) -> bool) =
+        self.pages.sort_stable_by((a, b) ->
+            if a.weight.is_some() || b.weight.is_some() then a.weight.is_some() && b.weight.is_none() else before(a, b))
 end Section
 
 /** The sections of a site as a tree. */
@@ -303,6 +371,13 @@ private[juicer] struct Graph
 
     /** Every page in reading order: a section's index, its pages, and then the sections in it. */
     order: Buf[&Placed]
+
+    /** The runs of pages that `prev` and `next` go through, each page being in one. The posts of a section that
+     * is by date are a run from the oldest to the newest, whatever weight they have, since what is said of
+     * the two is that one is older and the other newer. All the rest of a language's pages are a run in
+     * reading order.
+     */
+    runs: Buf[Buf[&Placed]]
     private by_key: Map[string, &Section]
 
     section_of(self, p: Placed) -> &Section =
@@ -321,11 +396,34 @@ private[juicer] struct Graph
 
         out
     end ancestors
+
+    /** `listed`, which has every page of each section it has any of, with those of a section that is by date or
+     * by title in the section's order, in the places that they have between them. `pages` is all of the site's.
+     */
+    in_sections_order(self, listed: Buf[&Described], pages: Buf[&Described]) -> Buf[&Described]
+        val out: Buf[&Described] = buf()
+        val seen: Map[string, usize] = map()
+
+        for p in listed
+            val key = section_key(p.parsed.page.section)
+            val s = self.by_key.get(key).expect("a page's section")
+
+            if p.parsed.page.is_index || s.by == ByWeight then
+                out.push(p)
+                continue
+
+            val n = seen.get(key).unwrap_or(0)
+
+            seen.put(key, n + 1)
+            out.push(pages[s.pages[n].number])
+
+        out
+    end in_sections_order
 end Graph
 
-private[juicer] section_graph(pages: Buf[&Placed]) -> Graph
+private[juicer] section_graph(config: Config, pages: Buf[&Placed], warnings: Buf[string]) -> Result[Graph, BuildError]
     val root = new_section([], "")
-    val g = Graph(root, buf(), buf(), map())
+    val g = Graph(root, buf(), buf(), buf(), map())
 
     g.sections.push(root)
     g.by_key.put("", root)
@@ -352,15 +450,38 @@ private[juicer] section_graph(pages: Buf[&Placed]) -> Graph
     end for
 
     for s in g.sections
-        s.pages.sort_stable_by((a, b) -> comes_first(a.weight, name_on_disk(*a), b.weight, name_on_disk(*b)))
+        s.by = sort_by(config, *s, warnings)?
+        s.put_in_order()
         s.sections.sort_stable_by((a, b) -> comes_first(a.weight(), a.dir, b.weight(), b.dir))
 
     read_through(*root, g.order)
-    g
+    add_runs(g)
+    Ok(g)
 end section_graph
 
+private add_runs(g: Graph)
+    val rest: Buf[&Placed] = buf()
+
+    for p in g.order do if !(g.section_of(*p).by == ByDate && is_post(*p.parsed)) then rest.push(p)
+
+    // Reading goes on from page to page in one language.
+    g.runs.extend(by_language(rest).view())
+
+    for s in g.sections
+        if s.by != ByDate then continue
+
+        val posts: Buf[&Placed] = buf()
+
+        for p in s.pages do if is_post(*p.parsed) then posts.push(p)
+
+        // The order of the section's list backwards, for those of one moment too.
+        posts.sort_stable_by((a, b) -> comes_before(*b.parsed, *a.parsed, true))
+        g.runs.push(posts)
+    end for
+end add_runs
+
 private new_section(parts: []string, dir: string) -> &Section =
-    Section(parts, dir, None, buf(), buf(), squiggly.new_obj())
+    Section(parts, dir, None, ByWeight, buf(), buf(), squiggly.new_obj())
 
 private read_through(s: Section, order: Buf[&Placed])
     s.index match
@@ -370,6 +491,9 @@ private read_through(s: Section, order: Buf[&Placed])
     order.extend(s.pages.view())
 
     for inner in s.sections do read_through(*inner, order)
+
+// Without regard to capitals, since a reader looks for a title by its letters.
+private sort_title(p: Placed) -> string = to_lower(title_of(p.parsed.front).unwrap_or(p.parsed.page.name))
 
 // By the name on disk and not the one in the address, which has lost a leading number.
 private name_on_disk(p: Placed) -> string = stem(p.parsed.page.rel).unwrap_or(p.parsed.page.rel)

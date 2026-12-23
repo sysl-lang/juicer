@@ -409,7 +409,7 @@ the Scala tests are without it here, as `htmlDir` is `""` unless a site sets it 
 | slice a section's pages into page/N/index.html runs at the configured paginate size | covered | collect: "a section's list is ten pages at a time, each at page/N/ with the addresses of the others" |
 | respect a site-wide `paginate = N` override | covered | collect: "paginate says how many are on a page, a section may say otherwise, and 0 is all of them" |
 | expose paginator.first/last anchoring slice 1 and slice N | covered | collect: "a section's list is ten pages at a time, each at page/N/ with the addresses of the others" |
-| sortBy = "date" puts newest posts on slice 1 | ported | collect: "sortBy orders a list by date, title or weight, pages with a weight being first, and .section.pages stays" |
+| sortBy = "date" puts newest posts on slice 1 | ported | collect: "sortBy orders a list by date, title or weight, pages with a weight being first, and .section.pages with it" |
 
 ## PermalinksSpec
 

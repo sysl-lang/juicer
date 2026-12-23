@@ -96,6 +96,7 @@ Optional intro shown above the category chips.
 | `hideJuicerCredit` | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" line. |
 | `topnav`           | `[[topnav]]` | unset  | Topbar nav entries, `{label, url}`. |
 | `links`            | `[[links]]` | unset   | Footer link entries, `{label, url}`. |
+| `sortBy`           | `String`    | `"weight"` | Order of the recipes on a section's page. Set it to `"date"` for the newest first. The home page and the tag pages are by date whatever it says. |
 | `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. |
 | `[images]`         | `Table`     | unset   | Image-variants pipeline. Strongly recommended — the hero and recipe-card images use it. |
 
@@ -105,7 +106,7 @@ Optional intro shown above the category chips.
 |----------------|----------|------|
 | `title`        | `String` | Required. |
 | `date`         | `String` | Needed for the recipe to be on the home page, which is ordered by it. Also `datePublished` in JSON-LD. |
-| `weight`       | `Int`    | Place on a section's page, the lowest first. Recipes without one come after, by file name. `sortBy` does not change it. |
+| `weight`       | `Int`    | Place on a section's page, the lowest first. Recipes without one come after, in the order of `sortBy`. |
 | `author`       | `String` | The `id` of an [`[[authors]]`](/reference/frontmatter/#authors) entry in `site.toml`. The author in the JSON-LD and `<meta name="author">`; not shown on the page. |
 | `servings`     | `String` | "1 loaf", "4–6", etc. Maps to `recipeYield`. |
 | `prepTime`     | `String` | **ISO 8601 duration** — `PT30M`, `PT2H`, `P1D`. Readers see "30 min", "2 h", "24 h". Anything else, such as `half an hour`, is shown as you write it, and is not in the JSON-LD. |

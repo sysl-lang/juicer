@@ -64,7 +64,7 @@ Standard juicer keys, with a note on how juicerblog uses each:
 | `baseURL`      | string  | `"http://localhost:8080"` | Used for absolute permalinks, sitemap, OpenGraph, atom feeds |
 | `theme`        | string  | (required)   | Set this to `"juicerblog"` |
 | `paginate`     | int     | `10`         | Posts per page in a section's list (`folder.html`). The home page always has the five latest posts, and the archive page all of them |
-| `sortBy`       | string  | `"weight"`   | Order of a section's list. Set it to `"date"` for a blog. The home page, the archive and the tag and author pages are by date whatever it says |
+| `sortBy`       | string  | `"weight"`   | Order of a section's list. Set it to `"date"` for a blog: "Older" and "Newer" under a post lead to its neighbours in time only then, and otherwise to the pages before and after it in [reading order](/reference/template-data/#page-ordering). The home page, the archive and the tag and author pages are by date whatever it says |
 | `description`  | string  | (none)       | Meta description of a page without a summary, and the site's description in the structured data |
 | `favicon`      | string  | (none)       | Path of the favicon |
 | `customCSS`    | array   | (none)       | Style sheets of your own, loaded after the theme's, in the order given |

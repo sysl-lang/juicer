@@ -368,7 +368,7 @@ private[juicer] sites_by_language(config: Config, graph: Graph, pages: Buf[&Desc
 
         site.put("pages", listed)
         site.put("root", home_of(graph, l, pages))
-        site.put("toc", navigation(config, l, mine, pages)?)
+        site.put("toc", navigation(config, l, graph.in_sections_order(mine, pages), pages)?)
 
         if config.settings.truth("feeds", true)? then
             site.put("feedURL", squiggly.Str(in_language(config, if has_feed(mine) then l else "", "/feed.xml")))

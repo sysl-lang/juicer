@@ -17,7 +17,7 @@ La configuration de site fusionnée (`site.toml` superposé sur la base) plus qu
 | `.site.feedURL`  | `String?`           | Adresse du flux pour la langue de la page, pour `relURL` ; absente avec `feeds = false` |
 | `.site.podcastURL` | `String?`         | Adresse du [flux du balado](/reference/config/) pour la langue de la page ou sinon celui du site, pour `relURL` ; absente sans `[podcast]` |
 | `.site.start`    | `String?`           | URL de la page d'accueil conventionnelle |
-| `.site.pages`    | `List[Map]`         | L'enregistrement enrichi de chaque page, dans l'ordre de lecture : celui dans lequel `.page.next` les parcourt |
+| `.site.pages`    | `List[Map]`         | L'enregistrement enrichi de chaque page, dans l'ordre de lecture : l'index d'une section, ses pages dans [leur ordre](#ordonnancement-des-pages), puis ses sous-sections, et ainsi de suite dans la section suivante |
 | `.site.pagesByPath` | `Map[String, Map]`  | Mêmes enregistrements, indexés par `relPermalink` |
 | `.site.posts`    | `List[Map]`         | Pages datées, non-section, non-`static`, plus récent d'abord (voir ci-dessous) |
 | `.site.pagesByYear` | `List[Map]`      | Mêmes articles groupés par année, année décroissante (voir ci-dessous) |
@@ -321,8 +321,8 @@ L'enregistrement enrichi de la page courante :
 | `.page.isSection`      | `Boolean` | `true` pour les pages `_index.md` |
 | `.page.parent`         | `Map?`    | Enregistrement `_index` de la section englobante |
 | `.page.ancestors`      | `List[Map]` | Chaîne racine → parent (sans soi-même) |
-| `.page.next`           | `Map?`    | Page suivante dans l'ordre de lecture : l'index d'une section, ses pages par `pageOrder`, puis ses sous-sections, et ainsi de suite dans la section suivante |
-| `.page.prev`           | `Map?`    | Page précédente dans le même ordre |
+| `.page.next`           | `Map?`    | Page suivante dans l'ordre de lecture, ou l'article suivant dans le temps si la section est ordonnée par date. Voir [où ils mènent](#où-mènent-pageprev-et-pagenext) |
+| `.page.prev`           | `Map?`    | Page précédente dans l'ordre de lecture, ou l'article précédent dans le temps |
 | `.page.tags`           | `List[String]` | `tags` du frontmatter (toujours une liste, même rédigés comme une simple chaîne) |
 | `.page.categories`     | `List[String]` | `categories` du frontmatter, normalisées de la même façon |
 | `.page.date`           | `DateTime` | Date de publication analysée, du frontmatter `date`. Une page qui n'en a pas n'a aucun de ces quatre champs |
@@ -358,8 +358,8 @@ Pour les pages d'index de section (où `.page.isSection` vaut `true`), en plus :
 
 | Clé                  | Type        | Quoi |
 |----------------------|-------------|------|
-| `.page.pages`        | `List[Map]` | Pages sœurs non-`_index`, triées |
-| `.page.subsections`  | `List[Map]` | Sections enfants directes, triées |
+| `.page.pages`        | `List[Map]` | Les pages de la section sauf l'index, dans [leur ordre](#ordonnancement-des-pages) |
+| `.page.subsections`  | `List[Map]` | Sections enfants directes, par poids puis par nom de dossier |
 
 ### Forme de `.page.backlinks`
 
@@ -407,8 +407,9 @@ Toujours disponible (pour les pages non-`_index`, elle décrit la section englob
 
 | Clé                     | Type        | Quoi |
 |-------------------------|-------------|------|
-| `.section.pages`        | `List[Map]` | Pages sœurs non-`_index`, triées |
-| `.section.subsections`  | `List[Map]` | Sections enfants directes, triées |
+| `.section.pages`        | `List[Map]` | Les pages de la section sauf l'index, dans [leur ordre](#ordonnancement-des-pages) |
+| `.section.sortBy`       | `String`    | Ce que suit cet ordre : `"weight"`, `"date"` ou `"title"` |
+| `.section.subsections`  | `List[Map]` | Sections enfants directes, par poids puis par nom de dossier |
 | `.section.index`        | `Map?`      | Enregistrement `_index` de la section |
 | `.section.assets`       | `List[Map]` | Ressources de paquet de page pour la section englobante (voir [Paquets de page](/fr/reference/template-data/#paquets-de-page)) |
 | `.section.paginator`    | `Map`       | État de pagination pour la tranche courante (toujours présent — voir ci-dessous) |
@@ -574,7 +575,25 @@ dimensionnement `[juicerXxx]` par thème.
 
 ## Ordonnancement des pages
 
-`pageOrder` est **poids croissant, puis nom croissant**. Les pages sans frontmatter `weight` viennent après toutes celles qui en ont un.
+Une section a un seul ordre, et toute liste de ses pages le suit : `.section.pages`, `.page.pages`, `.section.paginator.pages`, et la part de la section dans `.site.pages`. [`sortBy`](/fr/reference/config/) dans `site.toml`, ou dans le `_index.md` de la section, dit lequel. Un layout le trouve dans `.section.sortBy`.
+
+| `sortBy`   | Ordre | Pages à égalité |
+|------------|-------|-----------------|
+| `"weight"` | Par nom de fichier ; le défaut | – |
+| `"date"`   | La plus récente d'abord, puis les pages sans `date:`, par chemin | Par chemin |
+| `"title"`  | Alphabétique, sans égard aux majuscules | Par nom de fichier |
+
+Dans les trois cas, les pages qui ont un `weight` viennent avant les autres, le plus bas d'abord.
+
+`sortBy` ordonne les pages et non les sections. Les sections d'une section, `.section.subsections`, sont toujours par `weight` de leur `_index.md`, puis par nom de dossier, et celles qui n'ont pas de poids viennent en dernier.
+
+`.site.toc` suit `nav` s'il y en a un, quoi que dise `sortBy`. Sans `nav`, les pages d'une section ordonnée par date ou par titre y sont aussi dans cet ordre.
+
+### Où mènent `.page.prev` et `.page.next`
+
+Ils parcourent les pages d'une langue dans l'ordre de lecture : l'index d'une section, ses pages dans leur ordre, puis ses sous-sections, et ainsi de suite dans la section suivante.
+
+Les articles d'une section ordonnée par date sont à part. Un article est ici une page qui a une `date:` et n'est pas `static: true`. Depuis un article, `prev` est l'article de la section qui le précède dans le temps, et `next` celui qui le suit, soit la liste à rebours. Le plus ancien n'a pas de `prev` et le plus récent pas de `next` : les deux ne sortent donc jamais de la section. Seule la date compte : un article qu'un `weight` met en tête de liste garde sa place entre ses voisins dans le temps. L'index de la section et ses autres pages sont dans l'ordre de lecture du site, qui passe par-dessus les articles.
 
 [= note =]
 Vous voudrez presque toujours définir des valeurs `weight` explicites sur les pages qui nécessitent un ordre particulier — installation avant démarrage rapide, etc.

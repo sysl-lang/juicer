@@ -4,7 +4,10 @@
      clean long-form essay with no post chrome. This is the simplest way
      to cover about/colophon/contact pages without adding a separate
      `page.html` selector to the engine — see the about page in
-     docs/demos/juicerblog for the static-page variant. -->
+     docs/demos/juicerblog for the static-page variant.
+
+     In a section that is by date, a page without one is no post, and what
+     is before and after it is so in reading order and not in time. -->
 {{ define content }}
   <article class="juicerblog-post {{ if .page.static }}juicerblog-post--static{{ else }}juicerblog-post--dated{{ end }}">
     <h1 class="juicerblog-post-title">{{ .page.title }}</h1>
@@ -23,16 +26,16 @@
     {{ if not .page.static }}{{ partial 'series-nav' . }}{{ end }}
   </article>
 
-  {{ if not .page.static }}
+  {{ if not .page.static }}{{ untimed := .section.sortBy = 'date' and not .page.dateISO }}
     {{ if .page.prev }}
     <nav class="juicerblog-prev-next" aria-label="Post navigation">
       <a class="juicerblog-prev-next-link juicerblog-prev-next-prev" href="{{ .page.prev.url }}">
-        <span class="juicerblog-prev-next-label">← Older</span>
+        <span class="juicerblog-prev-next-label">← {{ if untimed }}Previous{{ else }}Older{{ end }}</span>
         <span class="juicerblog-prev-next-title">{{ .page.prev.title }}</span>
       </a>
       {{ if .page.next }}
       <a class="juicerblog-prev-next-link juicerblog-prev-next-next" href="{{ .page.next.url }}">
-        <span class="juicerblog-prev-next-label">Newer →</span>
+        <span class="juicerblog-prev-next-label">{{ if untimed }}Next{{ else }}Newer{{ end }} →</span>
         <span class="juicerblog-prev-next-title">{{ .page.next.title }}</span>
       </a>
       {{ else }}<span></span>{{ end }}
@@ -42,7 +45,7 @@
       <nav class="juicerblog-prev-next" aria-label="Post navigation">
         <span></span>
         <a class="juicerblog-prev-next-link juicerblog-prev-next-next" href="{{ .page.next.url }}">
-          <span class="juicerblog-prev-next-label">Newer →</span>
+          <span class="juicerblog-prev-next-label">{{ if untimed }}Next{{ else }}Newer{{ end }} →</span>
           <span class="juicerblog-prev-next-title">{{ .page.next.title }}</span>
         </a>
       </nav>

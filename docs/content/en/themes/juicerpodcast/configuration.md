@@ -81,6 +81,7 @@ Optional intro shown in the hero.
 | `hideJuicerCredit` | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" footer line. |
 | `topnav`           | `[[topnav]]` | unset  | Topbar nav entries, `{label, url}`. |
 | `links`            | `[[links]]` | unset   | Footer link entries, `{label, url}`. |
+| `sortBy`           | `String`    | `"weight"` | Order of the episodes on a season's page. Set it to `"date"` for the newest first, and for "Previous" and "Next" under an episode to be the one before it and the one after it in time. The home page, the tag pages and the feed are by date whatever it says. |
 | `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. |
 | `feeds`            | `Boolean`   | `true`  | Set `false` to disable the Atom feeds entirely, and with them the topbar's RSS icon, unless there is a podcast feed for it to lead to. |
 
@@ -90,7 +91,7 @@ Optional intro shown in the hero.
 |----------------|----------|------|
 | `title`        | `String` | Required. |
 | `date`         | `String` | Needed for the episode to be on the home page, which is ordered by it. Also needed to be in the podcast feed, as the time it came out. |
-| `weight`       | `Int`    | Place on a season's page, the lowest first. Episodes without one come after, by file name. `sortBy` does not change it. |
+| `weight`       | `Int`    | Place on a season's page, the lowest first. Episodes without one come after, in the order of `sortBy`. |
 | `audio`        | `String` | What makes a page an episode: required for the home page, the audio player, the podcast feed and the JSON-LD. Absolute URL or site-relative path. |
 | `audioType`    | `String` | MIME type — `audio/mpeg` (mp3), `audio/x-m4a` (m4a). With `[podcast]` it is known by the file's extension. |
 | `audioLength`  | `Int`    | The recording's size in bytes, shown beside the download link. With `[podcast]` it is read from a file that is in the site. |
@@ -103,7 +104,7 @@ Optional intro shown in the hero.
 | `transcript`   | `String` | Markdown string — rendered inside a `<details>` collapsible below the show notes and links. |
 | `tags`         | `List`   | Drives `/tags/<slug>/` archives. |
 
-Every page that is not a section's `_index.md` has this layout, an about page too. Only the text of one with `audio:` is under a "Show notes" heading, and only such a page is on the home page and in the podcast feed; the Atom feed has them all. "Previous" and "Next" at the bottom go through all the pages of a section.
+Every page that is not a section's `_index.md` has this layout, an about page too. Only the text of one with `audio:` is under a "Show notes" heading, and only such a page is on the home page and in the podcast feed; the Atom feed has them all. "Previous" and "Next" at the bottom go through the pages of the site [in reading order](/reference/template-data/#page-ordering); with `sortBy = "date"`, those of a dated page go through the dated pages of its section, from the oldest to the newest.
 
 ## The feeds
 

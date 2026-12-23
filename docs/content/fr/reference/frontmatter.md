@@ -93,7 +93,7 @@ devient `functional-programming`.
 | Clé            | Type     | Quoi |
 |----------------|----------|------|
 | `weight`       | `Int`    | Position de tri explicite au sein d'une section. Les poids plus bas se trient en premier. Les pages sans poids viennent après les pages pondérées. |
-| `sortBy`       | `String` | (sur le `_index.md` d'une section) Supplante le `sortBy` du site. L'un de `"date"`, `"title"`, `"weight"`. |
+| `sortBy`       | `String` | (sur le `_index.md` d'une section) Supplante le [`sortBy`](/fr/reference/template-data/#ordonnancement-des-pages) du site, l'ordre des pages de la section. L'un de `"date"`, `"title"`, `"weight"`. Il vaut pour cette section et non pour celles qu'elle contient, sauf s'il est dans `cascade`. |
 | `paginate`     | `Int`    | (sur le `_index.md` d'une section) Supplante la taille de tranche `paginate` du site. |
 
 ### Auteurs
@@ -229,7 +229,7 @@ construction, par-dessus ce que la page a sous le même nom :
 | `readingTime`        | `ceil(wordCount / 200)` minutes, plancher 1 pour les pages non vides. |
 | `isSection`          | `true` pour les pages `_index.md`. |
 | `parent`, `ancestors`| L'enregistrement `_index` de la section, puis la chaîne racine → parent. |
-| `next`, `prev`       | Les pages précédente et suivante dans l'ordre de lecture : l'index d'une section, ses pages, puis ses sous-sections, et ainsi de suite dans la section suivante. |
+| `next`, `prev`       | Les pages précédente et suivante dans l'ordre de lecture : l'index d'une section, ses pages, puis ses sous-sections, et ainsi de suite dans la section suivante. Dans une section avec `sortBy: date`, l'article plus récent et le plus ancien. |
 | `pages`, `subsections`| (`_index.md` seulement) Enfants de la section. |
 | `series` (bloc)      | `{name, pages, prev, next, index, total}` — peuplé quand la page déclare un `series:`. |
 

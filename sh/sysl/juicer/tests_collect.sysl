@@ -528,7 +528,7 @@ paginate()
     assert_eq(f.build(), "zz.toml:1: 'paginate' cannot be less than 0")
 end paginate
 
-@test("sortBy orders a list by date, title or weight, pages with a weight being first, and .section.pages stays")
+@test("sortBy orders a list by date, title or weight, pages with a weight being first, and .section.pages with it")
 sort_by_setting()
     val f = site_of("{{ for p <- .section.paginator.pages }}{{ p.title }};{{ end }}|{{ for p <- .section.pages }}{{ p.title }};{{ end }}", "sortBy = \"date\"\n")
 
@@ -549,16 +549,16 @@ sort_by_setting()
     page(f, "x/_index.md", "X", "sortBy: colour\n")
     all("x/")
     has(warned(f), "content/x/_index.md:3: 'sortBy' must be 'weight', 'date' or 'title'; the site's is used")
-    assert_eq(f.out("index.html"), "Pin;New;Mid;old;Undated;|Pin;old;Mid;Undated;New;")
-    assert_eq(f.out("t/index.html"), "Pin;Mid;New;old;Undated;|Pin;old;Mid;Undated;New;")
+    assert_eq(f.out("index.html"), "Pin;New;Mid;old;Undated;|Pin;New;Mid;old;Undated;")
+    assert_eq(f.out("t/index.html"), "Pin;Mid;New;old;Undated;|Pin;Mid;New;old;Undated;")
     assert_eq(f.out("w/index.html"), "Pin;old;Mid;Undated;New;|Pin;old;Mid;Undated;New;")
-    assert_eq(f.out("x/index.html"), "Pin;New;Mid;old;Undated;|Pin;old;Mid;Undated;New;")
+    assert_eq(f.out("x/index.html"), "Pin;New;Mid;old;Undated;|Pin;New;Mid;old;Undated;")
 
     // The list is put in order before it is divided.
     f.write("zz.toml", "sortBy = \"date\"\npaginate = 4\n")
     built(f)
-    assert_eq(f.out("index.html"), "Pin;New;Mid;old;|Pin;old;Mid;Undated;New;")
-    assert_eq(f.out("page/2/index.html"), "Undated;|Pin;old;Mid;Undated;New;")
+    assert_eq(f.out("index.html"), "Pin;New;Mid;old;|Pin;New;Mid;old;Undated;")
+    assert_eq(f.out("page/2/index.html"), "Undated;|Pin;New;Mid;old;Undated;")
 
     f.write("zz.toml", "sortBy = \"colour\"\n")
     assert_eq(f.build(), "zz.toml:1: 'sortBy' must be 'weight', 'date' or 'title'")

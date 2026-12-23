@@ -1,0 +1,398 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.text.Search
+
+// The order of a section's pages, which `sortBy` names: in every list of them, in what `prev` and `next`
+// lead to, and in the lists of the official themes.
+
+private page(f: Fixture, rel: string, title: string, more: string = "") =
+    f.write(s"content/$rel", s"---\ntitle: $title\n$more---\n\nBody\n")
+
+private built(f: Fixture) = assert_eq(f.build(), "built")
+
+/** Where a page's `prev` and `next` lead, on either side of its title. */
+private val AROUND = "{{ if .page.prev }}{{ .page.prev.title }}{{ end }}<{{ .page.title }}>{{ if .page.next }}{{ .page.next.title }}{{ end }}"
+
+/** A site whose indexes are written with `folder` and its other pages with `AROUND`. */
+private site_of(settings: string, folder: string = AROUND) -> Fixture
+    val f = fixture(settings)
+
+    f.write("layouts/_default/folder.html", folder)
+    f.write("layouts/_default/file.html", AROUND)
+    f
+
+/** Pages whose order is another by name, by date and by title. */
+private five(f: Fixture, dir: string)
+    page(f, dir + "a.md", "old", "date: 2024-01-01\n")
+    page(f, dir + "b.md", "Mid", "date: 2024-06-01\n")
+    page(f, dir + "c.md", "Undated")
+    page(f, dir + "d.md", "New", "date: 2024-12-01\n")
+    page(f, dir + "e.md", "Pin", "weight: 1\ndate: 2024-03-01\n")
+
+private val LISTS = "{{ .section.sortBy }}:{{ for p <- .section.pages }}{{ p.title }};{{ end }}|{{ for p <- .page.pages }}{{ p.title }};{{ end }}|" +
+                    "{{ for p <- .section.paginator.pages }}{{ p.title }};{{ end }}|" +
+                    "{{ for p <- .site.pages }}{{ if not p.isSection }}{{ p.title }};{{ end }}{{ end }}|" +
+                    "{{ for i <- .site.toc }}{{ for h <- i.headings }}{{ h.title }};{{ end }}{{ end }}"
+
+@test("every list of a section's pages is in its one order")
+one_order()
+    for (by, order) in [("weight", "Pin;old;Mid;Undated;New;"), ("date", "Pin;New;Mid;old;Undated;"), ("title", "Pin;Mid;New;old;Undated;")]
+        val f = site_of(s"sortBy = \"$by\"\n", LISTS)
+
+        defer f.remove()
+
+        five(f, "")
+        built(f)
+
+        // Without a `nav`, the navigation of a section by weight is in the order of the files.
+        val toc = if by == "weight" then "old;Mid;Undated;New;Pin;" else order
+
+        assert_eq(f.out("index.html"), s"$by:$order|$order|$order|$order|$toc")
+    end for
+end one_order
+
+@test("a site that sets no sortBy is by weight, then by file name")
+usual_order()
+    val f = site_of("", LISTS)
+
+    defer f.remove()
+
+    five(f, "")
+    built(f)
+    assert(f.out("index.html").starts_with("weight:Pin;old;Mid;Undated;New;|"))
+end usual_order
+
+@test("the record of a section has its pages in their order where another page meets it")
+order_from_afar()
+    val f = site_of("sortBy = \"date\"\n", "{{ for s <- .site.root.subsections }}{{ for p <- s.pages }}{{ p.title }};{{ end }}{{ end }}")
+
+    defer f.remove()
+
+    page(f, "s/_index.md", "S")
+    five(f, "s/")
+    built(f)
+    assert_eq(f.out("index.html"), "Pin;New;Mid;old;Undated;")
+end order_from_afar
+
+@test("a section's own sortBy wins over the site's, and is not that of the sections in it unless cascaded")
+own_order()
+    val f = site_of("sortBy = \"date\"\n", "{{ .section.sortBy }}:{{ for p <- .section.pages }}{{ p.title }};{{ end }}")
+
+    defer f.remove()
+
+    page(f, "t/_index.md", "T", "sortBy: title\n")
+    five(f, "t/")
+    page(f, "t/in/_index.md", "In")
+    five(f, "t/in/")
+    page(f, "c/_index.md", "C", "cascade:\n  sortBy: title\n")
+    page(f, "c/in/_index.md", "In")
+    five(f, "c/in/")
+    built(f)
+    assert_eq(f.out("t/index.html"), "title:Pin;Mid;New;old;Undated;")
+    assert_eq(f.out("t/in/index.html"), "date:Pin;New;Mid;old;Undated;")
+    assert_eq(f.out("c/index.html"), "date:")
+    assert_eq(f.out("c/in/index.html"), "title:Pin;Mid;New;old;Undated;")
+    assert_eq(f.out("t/a/index.html"), "New<old>Undated")
+    assert_eq(f.out("t/in/a/index.html"), "<old>Pin")
+end own_order
+
+@test("a wrong sortBy is told once, and where no index would show it too")
+wrong_order()
+    val f = site_of("")
+
+    defer f.remove()
+
+    val warnings: Buf[string] = buf()
+
+    page(f, "s/_index.md", "S", "sortBy: colour\n")
+    page(f, "s/a.md", "A")
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(warnings.len(), 1)
+    f.write("zz.toml", "sortBy = \"colour\"\n")
+    assert_eq(f.build(), "zz.toml:1: 'sortBy' must be 'weight', 'date' or 'title'")
+end wrong_order
+
+@test("the sections in a section are by weight and then by folder, whatever sortBy says")
+sections_stay()
+    for by in ["weight", "date", "title"]
+        val f = site_of(s"sortBy = \"$by\"\n", "{{ for s <- .section.subsections }}{{ s.title }};{{ end }}")
+
+        defer f.remove()
+
+        page(f, "a/_index.md", "Z", "date: 2024-01-01\n")
+        page(f, "b/_index.md", "Y", "date: 2024-06-01\n")
+        page(f, "c/_index.md", "X", "weight: 1\n")
+        built(f)
+        assert_eq(f.out("index.html"), "X;Z;Y;")
+    end for
+end sections_stay
+
+@test("an explicit nav keeps the author's order")
+nav_stays()
+    val f = site_of("sortBy = \"date\"\nnav = [\"a.md\", \"d.md\", \"b.md\"]\n",
+                    "{{ for i <- .site.toc }}{{ for h <- i.headings }}{{ h.title }};{{ end }}{{ end }}")
+
+    defer f.remove()
+
+    five(f, "")
+    built(f)
+    assert_eq(f.out("index.html"), "old;New;Mid;")
+end nav_stays
+
+@test("without a nav, each section's pages are under its label in its own order")
+toc_by_section()
+    val f = site_of("sortBy = \"date\"\n",
+                    "{{ for i <- .site.toc }}{{ if i.label }}[{{ i.label }}]{{ end }}{{ for h <- i.headings }}{{ h.title }};{{ end }}{{ end }}")
+
+    defer f.remove()
+
+    page(f, "s/_index.md", "S", "sortBy: title\n")
+    five(f, "s/")
+    page(f, "u/_index.md", "U")
+    five(f, "u/")
+    built(f)
+    assert_eq(f.out("index.html"), "[s]S;Pin;Mid;New;old;Undated;[u]U;Pin;New;Mid;old;Undated;")
+end toc_by_section
+
+@test("in a section by date, prev is the older post and next the newer, a pinned one in its place in time, and neither leaves the section")
+older_and_newer()
+    val f = site_of("")
+
+    defer f.remove()
+
+    page(f, "about.md", "About", "date: 2020-01-01\n")
+    page(f, "blog/_index.md", "Blog", "sortBy: date\n")
+    five(f, "blog/")
+    page(f, "z/_index.md", "Z")
+    built(f)
+    assert_eq(f.out("blog/a/index.html"), "<old>Pin")
+    assert_eq(f.out("blog/e/index.html"), "old<Pin>Mid")
+    assert_eq(f.out("blog/b/index.html"), "Pin<Mid>New")
+    assert_eq(f.out("blog/d/index.html"), "Mid<New>")
+
+    // What is no post is read as before, the posts being passed over.
+    assert_eq(f.out("index.html"), "<home>About")
+    assert_eq(f.out("about/index.html"), "home<About>Blog")
+    assert_eq(f.out("blog/index.html"), "About<Blog>Undated")
+    assert_eq(f.out("blog/c/index.html"), "Blog<Undated>Z")
+    assert_eq(f.out("z/index.html"), "Undated<Z>")
+end older_and_newer
+
+@test("posts of one moment are linked in the list's order backwards, and a static page with a date is no post")
+ties_and_static()
+    val f = site_of("sortBy = \"date\"\n", "{{ for p <- .section.pages }}{{ p.title }};{{ end }}")
+
+    defer f.remove()
+
+    page(f, "a.md", "A", "date: 2024-01-01\n")
+    page(f, "b.md", "B", "date: 2024-01-01\n")
+    page(f, "c.md", "C", "date: 2024-01-01\n")
+    page(f, "s.md", "Static", "date: 2024-01-02\nstatic: true\n")
+    built(f)
+    assert_eq(f.out("index.html"), "Static;A;B;C;")
+    assert_eq(f.out("c/index.html"), "<C>B")
+    assert_eq(f.out("b/index.html"), "C<B>A")
+    assert_eq(f.out("a/index.html"), "B<A>")
+    assert_eq(f.out("s/index.html"), "home<Static>")
+end ties_and_static
+
+@test("titles that are equal but for capitals are by file name")
+title_ties()
+    val f = site_of("sortBy = \"title\"\n", "{{ for p <- .section.pages }}{{ p.slug }};{{ end }}")
+
+    defer f.remove()
+
+    page(f, "b.md", "SAME")
+    page(f, "c.md", "same")
+    page(f, "d.md", "Early")
+    built(f)
+    assert_eq(f.out("index.html"), "d;b;c;")
+end title_ties
+
+@test("a section by title is read through in that order, from the section before into the next")
+title_reading()
+    val f = site_of("")
+
+    defer f.remove()
+
+    page(f, "g/_index.md", "Glossary", "sortBy: title\n")
+    page(f, "g/1.md", "Zebra")
+    page(f, "g/2.md", "apple")
+    page(f, "h/_index.md", "H")
+    built(f)
+    assert_eq(f.out("g/index.html"), "home<Glossary>apple")
+    assert_eq(f.out("g/2/index.html"), "Glossary<apple>Zebra")
+    assert_eq(f.out("g/1/index.html"), "apple<Zebra>H")
+end title_reading
+
+@test("a directory without an index goes by the site's sortBy")
+order_without_index()
+    val f = site_of("sortBy = \"date\"\n")
+
+    defer f.remove()
+
+    five(f, "blog/")
+    built(f)
+    assert_eq(f.out("blog/a/index.html"), "<old>Pin")
+    assert_eq(f.out("blog/d/index.html"), "Mid<New>")
+    assert_eq(f.out("blog/c/index.html"), "home<Undated>")
+end order_without_index
+
+@test("each language has its own sortBy, and its posts lead to no other's")
+order_by_language()
+    val f = site_of("languages = [\"en\", \"fr\"]\ndefaultLanguage = \"en\"\nsortBy = \"date\"\n\n[languageSettings.fr]\nsortBy = \"title\"\n",
+                    "{{ .section.sortBy }}:{{ for p <- .section.pages }}{{ p.title }};{{ end }}|" +
+                    "{{ for p <- .site.pages }}{{ if not p.isSection }}{{ p.title }};{{ end }}{{ end }}|" +
+                    "{{ for i <- .site.toc }}{{ for h <- i.headings }}{{ if h.href != '/' }}{{ h.title }};{{ end }}{{ end }}{{ end }}")
+
+    defer f.remove()
+
+    for l in ["en", "fr"]
+        page(f, s"$l/_index.md", s"Home $l")
+        five(f, s"$l/")
+
+    built(f)
+    assert_eq(f.out("en/index.html"), "date:Pin;New;Mid;old;Undated;|Pin;New;Mid;old;Undated;|Pin;New;Mid;old;Undated;")
+    assert_eq(f.out("fr/index.html"), "title:Pin;Mid;New;old;Undated;|Pin;Mid;New;old;Undated;|Pin;Mid;New;old;Undated;")
+    assert_eq(f.out("en/a/index.html"), "<old>Pin")
+    assert_eq(f.out("en/d/index.html"), "Mid<New>")
+    assert_eq(f.out("fr/a/index.html"), "New<old>Undated")
+    assert_eq(f.out("fr/c/index.html"), "old<Undated>")
+end order_by_language
+
+// ## The themes
+
+/** A site of this theme under `/sub/`, with a home page. */
+private themed(theme: string, settings: string) -> Fixture
+    val f = empty_fixture()
+
+    f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x.org/sub/\"\nthemeDir = \"${repository("themes")}\"\n" +
+                         s"theme = \"$theme\"\n$settings")
+    page(f, "_index.md", "Home")
+    f
+end themed
+
+/** These are all in the text, and the first place of each is after that of the one before. */
+private in_turn(what: string, text: string, parts: []const string)
+    var from: usize = 0
+
+    for part in parts
+        val at = text.index_of(part).unwrap_or(text.len)
+
+        assert(at < text.len, s"$what: '$part' is not in: $text")
+        assert(at >= from, s"$what: '$part' is too early in: $text")
+        from = at
+end in_turn
+
+@test("a section's page in each theme lists its pages in the section's order")
+themes_list_in_order()
+    for theme in ["juicerblog", "juicercafe", "juicerchurch", "juicercook", "juicerdocs", "juicerlanding", "juicerpodcast",
+                  "juicerportfolio", "juicerstudy", "juicerwiki"]
+        for (by, order) in [("weight", ["a", "b", "c"]), ("date", ["b", "c", "a"]), ("title", ["c", "a", "b"])]
+            val f = themed(theme, s"sortBy = \"$by\"\n")
+
+            defer f.remove()
+
+            page(f, "s/_index.md", "Section")
+            page(f, "s/a.md", "Bb", "date: 2024-01-01\n")
+            page(f, "s/b.md", "Cc", "date: 2024-12-01\n")
+            page(f, "s/c.md", "Aa", "date: 2024-06-01\n")
+            built(f)
+            in_turn(s"$theme by $by", f.out("s/index.html"), [s"/s/${order[0]}/\"", s"/s/${order[1]}/\"", s"/s/${order[2]}/\""])
+        end for
+end themes_list_in_order
+
+@test("the albums and sermons of juicerchurch and juicercafe are in the section's order")
+special_lists()
+    for (theme, layout) in [("juicerchurch", "photo-album"), ("juicercafe", "photo-album"), ("juicerchurch", "sermon-archive"), ("juicercafe", "menu")]
+        val f = themed(theme, "sortBy = \"date\"\n")
+
+        defer f.remove()
+
+        page(f, "s/_index.md", "Section", s"layout: $layout\n")
+        page(f, "s/a.md", "Oldest one", "date: 2024-01-01\n")
+        page(f, "s/b.md", "Newest one", "date: 2024-12-01\n")
+        built(f)
+        in_turn(s"$theme $layout", f.out("s/index.html"), ["Newest one", "Oldest one"])
+    end for
+end special_lists
+
+@test("what is upcoming has the soonest first and what is past the latest, where the events are by date")
+events_in_order()
+    for theme in ["juicerchurch", "juicercafe"]
+        for (by, order) in [("date", ["Soon", "Later", "Yesterday", "Long ago"]), ("weight", ["Later", "Soon", "Long ago", "Yesterday"])]
+            val f = themed(theme, s"sortBy = \"$by\"\n")
+
+            defer f.remove()
+
+            page(f, "events/_index.md", "Events", "layout: event-list\n")
+            page(f, "events/a.md", "Later", "date: 2026-12-01\n")
+            page(f, "events/b.md", "Soon", "date: 2026-07-01\n")
+            page(f, "events/c.md", "Long ago", "date: 2020-01-01\n")
+            page(f, "events/d.md", "Yesterday", "date: 2026-06-14\n")
+            built(f)
+            in_turn(s"$theme by $by", f.out("events/index.html"), order)
+        end for
+end events_in_order
+
+@test("a home page with the recent pages has the newest first, whatever sortBy says")
+recent_by_date()
+    for theme in ["juicerblog", "juicercook", "juicerpodcast", "juicerwiki"]
+        for by in ["weight", "date", "title"]
+            val f = themed(theme, s"sortBy = \"$by\"\n")
+
+            defer f.remove()
+
+            page(f, "_index.md", "Home", "layout: home\n")
+            page(f, "a.md", "Aa", "date: 2024-01-01\naudio: /a.mp3\n")
+            page(f, "b.md", "Bb", "date: 2024-12-01\naudio: /b.mp3\nweight: 9\n")
+            page(f, "c.md", "Cc", "date: 2024-06-01\naudio: /c.mp3\nweight: 1\n")
+            built(f)
+            in_turn(s"$theme by $by", f.out("index.html"), ["/b/\"", "/c/\"", "/a/\""])
+        end for
+end recent_by_date
+
+@test("the links under a page of each theme that has them lead to the older post and then the newer, under words that are true of them")
+theme_neighbours()
+    for (theme, older, newer) in [("juicerblog", "← Older", "Newer →"), ("juicerpodcast", "← Previous", "Next →"),
+                                  ("juicerportfolio", "Previous", "Next"), ("juicerstudy", "← Previous", "Next →"),
+                                  ("juicerdocs", "← Previous", "Next →")]
+        val f = themed(theme, "sortBy = \"date\"\n")
+
+        defer f.remove()
+
+        page(f, "s/_index.md", "Section")
+
+        val more = if theme == "juicerportfolio" then "layout: project\n" else ""
+
+        page(f, "s/a.md", "Third", "date: 2024-12-01\n" + more)
+        page(f, "s/b.md", "First", "date: 2024-01-01\n" + more)
+        page(f, "s/c.md", "Second", "date: 2024-06-01\n" + more)
+        built(f)
+
+        // From the first link of the kind to the end, past any sidebar.
+        val text = f.out("s/c/index.html")
+        val links = text[text.index_of(s">$older").expect("the link to the older")..<text.len]
+
+        in_turn(theme, links, [older, "First", newer, "Third"])
+        assert(!f.out("s/b/index.html").contains(s">$older"), s"$theme: the oldest has an older")
+        assert(!f.out("s/a/index.html").contains(s">$newer"), s"$theme: the newest has a newer")
+    end for
+end theme_neighbours
+
+@test("juicerblog says previous and next of a page without a date where the posts are by date, and older and newer elsewhere")
+blog_words()
+    for (by, older, newer) in [("date", "← Previous", "Next →"), ("weight", "← Older", "Newer →")]
+        val f = themed("juicerblog", s"sortBy = \"$by\"\n")
+
+        defer f.remove()
+
+        page(f, "a.md", "A")
+        page(f, "b.md", "B")
+        page(f, "c.md", "C")
+        built(f)
+        in_turn(by, f.out("b/index.html"), [older, ">A<", newer, ">C<"])
+    end for
+end blog_words

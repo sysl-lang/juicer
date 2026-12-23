@@ -194,7 +194,7 @@ optional.
 | Key          | Default   | What |
 |--------------|-----------|------|
 | `paginate`     | `10`      | Default slice size for section index pages; `0` puts all pages in one slice. A section whose layout shows nothing of `.section.paginator` renders in a single page no matter how many children it has. |
-| `sortBy`       | `weight`  | Order of the pages in `.section.paginator`, and of no other list: `"date"` (newest first), `"title"` (alphabetical), or `"weight"` (juicer's default — `weight` ascending) |
+| `sortBy`       | `weight`  | Order of a section's pages, wherever they are listed: `"date"` (newest first), `"title"` (alphabetical), or `"weight"` (juicer's default — `weight` ascending, then file name). With `"date"`, `.page.prev` and `.page.next` lead to the older and the newer post of the section. See [Page ordering](/reference/template-data/#page-ordering) |
 | `dateArchives` | `false`   | Emit `/<year>/` and `/<year>/<month>/` archive pages from posts' parsed dates. Requires matching `date-year.html` / `date-month.html` layouts; missing layouts are silent skips. Only pages with **explicit** `date:` frontmatter are included. |
 
 [= note =]

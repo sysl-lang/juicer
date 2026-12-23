@@ -68,7 +68,7 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
 
     val bodies = parse_pages(host, markup, placed, links, warnings)?
     val pages = describe_pages(config, markup, placed, bodies, bundles)?
-    val graph = section_graph(placed)
+    val graph = section_graph(config, placed, warnings)?
 
     val files = site_files(site, assets, bundles)
 
@@ -428,6 +428,7 @@ private connect(graph: Graph, linked: Buf[Buf[usize]], pages: Buf[&Described], b
         val inside = records_of(s.pages, pages)
         val below = records_of(s.subsections(), pages)
 
+        s.data.put("sortBy", squiggly.Str(s.by.name()))
         s.data.put("pages", inside)
         s.data.put("subsections", below)
         s.data.put("assets", bundles.listed(s.parts))
@@ -441,8 +442,7 @@ private connect(graph: Graph, linked: Buf[Buf[usize]], pages: Buf[&Described], b
                 pages[p.number].record.put("subsections", below)
             None -> ()
 
-    // Reading goes on from page to page in one language.
-    for run in by_language(graph.order)
+    for run in graph.runs
         for i in 0..<run.len()
             val p = run[i]
             val d = pages[p.number]
@@ -500,8 +500,8 @@ end set_backlinks
 // ## The site
 
 /** What a template sees as `.site`: the settings, the data files and the words, and with them the
- * pages in reading order, as `prev` and `next` go through them, the same by address, the home page as `root`, the navigation and the
- * time of the build. In a site with several languages it has the pages of them all, and the home page
+ * pages in reading order, the same by address, the home page as `root`, the navigation and the time of
+ * the build. In a site with several languages it has the pages of them all, and the home page
  * of the default one unless there is one above them. `feedURL` is the address of the site's feed for
  * `relURL`, and is absent where feeds are off; `podcastURL` is that of the podcast feed, where there is one.
  */
@@ -527,7 +527,7 @@ private site_record(host: Host, graph: Graph, pages: Buf[&Described], shows: Buf
     out.put("root", graph.root.index match
         Some(p) -> pages[p.number].full
         None -> home_of(graph, host.site.config.default_language, pages))
-    out.put("toc", navigation(host.site.config, host.site.config.default_language, pages, pages)?)
+    out.put("toc", navigation(host.site.config, host.site.config.default_language, graph.in_sections_order(pages, pages), pages)?)
     out.put("now", time)
 
     if host.site.config.settings.truth("feeds", true)? then out.put("feedURL", squiggly.Str("/feed.xml"))
@@ -545,8 +545,8 @@ end site_record
  *
  * It follows the configuration's `nav`, where a string that names a Markdown file is that page, any
  * other string is a label, and `{ "Words" = "file.md" }` is a page under words of its own. Without a
- * `nav` it is every one of `pages` but the home pages, each section's under a label that is the
- * section's name. A `nav` is that of `language` where it has its own, and the file is looked for among
+ * `nav` it is every one of `pages` but the home pages, in their order, each section's under a label that
+ * is the section's name. A `nav` is that of `language` where it has its own, and the file is looked for among
  * `all` in that language first.
  */
 private[juicer] navigation(config: Config, language: string, pages: Buf[&Described],

@@ -1,8 +1,9 @@
 <!-- Sermons section index. Two passes through `.section.pages`: first to
-     pull every distinct series name (in date-desc order of first
-     appearance — squiggly's distinct preserves first-seen position),
-     then per-series to render an ordered card list. Standalone sermons
-     (no `series` frontmatter) get their own bottom block.
+     pull every distinct series name (in the order in which the section's
+     order first comes to them — squiggly's distinct preserves first-seen
+     position), then per-series to render a card list, in that order too.
+     Standalone sermons (no `series` frontmatter) get their own bottom
+     block.
 
      Section's _index.md picks this layout via `layout: sermon-archive`. -->
 {{ define content }}

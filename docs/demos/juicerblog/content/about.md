@@ -10,7 +10,7 @@ This site exists for one reason: to be a realistic-looking blog so we can iterat
 ## What it exercises
 
 - **Tagging** — most posts carry one or two tags, with `meta` deliberately overloaded (used by three posts) and `life` used exactly once, so the tag cloud has visible weight differences.
-- **Series** — the *Reading on screens* posts are a three-part series by Alice. The series sidebar lists all three.
+- **Series** — the *Reading on screens* posts are a three-part series by Alice. The series sidebar lists all three; the links "Older" and "Newer" under a post step through all the posts in chronological order, regardless of series.
 - **Multiple authors** — Ed, Alice, and Ben each have author records under `[[authors]]` in `site.toml`. One post (*Why static sites still win*) has co-authors.
 - **Date archives** — `dateArchives = true` in `site.toml`, so `/2024/`, `/2024/07/`, `/2024/08/`, etc., land as their own pages.
 - **Aliases** — *Why static sites still win* declares two old URLs that resolve via meta-refresh.

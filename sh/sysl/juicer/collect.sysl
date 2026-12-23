@@ -21,7 +21,7 @@ import sysl.time.{Date, Instant, Offset, Weekday, at_offset, day_of, days_in_mon
 // no language goes with the default one, whose collections the whole of the site shows.
 
 /** The configuration as a language has it: `[languageSettings.<code>]` over the rest. */
-private struct Local
+private[juicer] struct Local
     config: Config
 
     /** "" for a site with one language. */
@@ -324,7 +324,7 @@ private collect(at: Local, pages: Buf[&Described], now: Instant, warnings: Buf[s
 
     for t in taxonomies do collect_terms(*t, newest, at, warnings)
 
-    val posts = chosen(newest, p -> p.parsed.date.given && !p.parsed.page.is_index && !is_static(p.parsed.front))
+    val posts = chosen(newest, p -> is_post(*p.parsed))
     val section = at.config.settings.text("eventsSection", "events")?
     val events = chosen(in_order(pages, false), p ->
         p.parsed.date.given && !p.parsed.page.is_index && in_section(*p.parsed.page, section))
@@ -346,6 +346,9 @@ end collect
 /** Whether a page is in the section called `name` at the top of the site or of its language, or in one under it. */
 private[juicer] in_section(page: Page, name: string) -> bool = page.folders().len > 0 && page.folders()[0] == name
 
+/** Whether a page is a post: it says a date, and is neither an index nor `static`. */
+private[juicer] is_post(p: ParsedPage) -> bool = p.date.given && !p.page.is_index && !is_static(p.front)
+
 private is_static(front: squiggly.Value) -> bool = front.get("static") match
     Some(squiggly.Bool(b)) -> b
     Some(squiggly.Str(s)) -> s == "true"
@@ -361,7 +364,8 @@ private in_order(pages: Buf[&Described], newest: bool) -> Buf[&Described]
     out.sort_stable_by((a, b) -> comes_before(*a.parsed, *b.parsed, newest))
     out
 
-private comes_before(a: ParsedPage, b: ParsedPage, newest: bool) -> bool
+/** Whether `a` is before `b` in a list by date. */
+private[juicer] comes_before(a: ParsedPage, b: ParsedPage, newest: bool) -> bool
     if a.date.given != b.date.given then return a.date.given
 
     if a.date.given && a.date.at != b.date.at then
@@ -1013,9 +1017,9 @@ private struct Slice
  *
  * `.section.paginator` has some of the section's pages as `pages`, and `current` of `total`, `url`,
  * `first`, `last`, `prevURL` and `nextURL`, the last two empty where there is none. The site's
- * `paginate` says how many are on a page, 10 if it does not and all of them if it says 0, and its
- * `sortBy` how they are ordered; a section's front matter may say otherwise. A layout that shows
- * nothing of the paginator would write one page again and again, so then there is only the first.
+ * `paginate` says how many are on a page, 10 if it does not and all of them if it says 0; a section's
+ * front matter may say otherwise. They are in the section's order. A layout that shows nothing of the
+ * paginator would write one page again and again, so then there is only the first.
  */
 private[juicer] lay_out_section(host: Host, p: Described, f: Finished, section: Section, pages: Buf[&Described],
                                 site: squiggly.Value, out: Outputs) -> Result[unit, BuildError]
@@ -1045,20 +1049,19 @@ private[juicer] unpaginated(section: squiggly.Value, url: squiggly.Value) -> squ
 
 private section_slices(at: Local, p: Described, section: Section, pages: Buf[&Described],
                        warnings: Buf[string]) -> Result[Buf[Slice], BuildError]
-    val listed = listed_pages(section, pages, sort_by(at, p, warnings)?)
     val size = page_size(at, p, warnings)?
     val base = squiggly.text_of(p.record.get("url").expect("a page's address"))
-    val total = if size == 0 || listed.is_empty() then 1 else (listed.len() + size - 1) / size
+    val total = if size == 0 || section.pages.is_empty() then 1 else (section.pages.len() + size - 1) / size
     val out: Buf[Slice] = buf()
 
     for i in 0..<total
         val on = squiggly.new_list()
         val from = i * size
 
-        for n in from..<listed.len()
+        for n in from..<section.pages.len()
             if size > 0 && n >= from + size then break
 
-            on.push(listed[n].record)
+            on.push(pages[section.pages[n].number].record)
 
         out.push(Slice(slice_path(i + 1), with_paginator(section.data, on, i + 1, total, n -> base + slice_path(n))))
 
@@ -1088,39 +1091,6 @@ private with_paginator(section: squiggly.Value, on: squiggly.Value, current: usi
     out
 end with_paginator
 
-private enum SortBy
-    /** As `.section.pages` is: by weight, then by name on disk. */
-    ByWeight
-
-    /** The newest first. */
-    ByDate
-    ByTitle
-
-private sort_named(name: string) -> Option[SortBy] = name match
-    "weight" -> Some(ByWeight)
-    "date" -> Some(ByDate)
-    "title" -> Some(ByTitle)
-    _ -> None
-
-private const SORTS = "'weight', 'date' or 'title'"
-
-private sort_by(at: Local, p: Described, warnings: Buf[string]) -> Result[SortBy, BuildError]
-    val usual = sort_named(at.text("sortBy", "weight")?) match
-        Some(s) -> s
-        None -> return Err(at.wrong("sortBy", s"'sortBy' must be $SORTS"))
-
-    p.parsed.front.get("sortBy").unwrap_or(squiggly.Null) match
-        squiggly.Null -> Ok(usual)
-        v ->
-            val named = v match
-                squiggly.Str(s) -> sort_named(s)
-                _ -> None
-
-            if named.is_none() then warn(p, "sortBy", s"'sortBy' must be $SORTS; the site's is used", warnings)
-
-            Ok(named.unwrap_or(usual))
-end sort_by
-
 private page_size(at: Local, p: Described, warnings: Buf[string]) -> Result[usize, BuildError]
     val usual = at.count("paginate", 10)?
 
@@ -1131,24 +1101,3 @@ private page_size(at: Local, p: Described, warnings: Buf[string]) -> Result[usiz
             warn(p, "paginate", "'paginate' must be a whole number that is not less than 0; the site's is used", warnings)
             Ok(usize(usual))
 end page_size
-
-/** A section's pages as its list has them: whatever the order asked for, those with a weight are first
- * and by weight.
- */
-private listed_pages(section: Section, pages: Buf[&Described], by: SortBy) -> Buf[&Described]
-    val out: Buf[&Described] = buf()
-    val rest: Buf[&Described] = buf()
-
-    for p in section.pages do if p.weight.is_some() then out.push(pages[p.number]) else rest.push(pages[p.number])
-
-    by match
-        ByWeight -> ()
-        ByDate -> rest.sort_stable_by((a, b) -> comes_before(*a.parsed, *b.parsed, true))
-        ByTitle -> rest.sort_stable_by((a, b) -> sort_title(*a) < sort_title(*b))
-
-    out.extend(rest.view())
-    out
-end listed_pages
-
-// Without regard to capitals, since a reader looks for a title by its letters.
-private sort_title(p: Described) -> string = to_lower(title_of(p.parsed.front).unwrap_or(p.parsed.page.name))

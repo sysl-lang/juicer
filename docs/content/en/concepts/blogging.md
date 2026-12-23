@@ -123,6 +123,8 @@ Without a `paginate`, the size is 10; `paginate = 0` puts every page in one slic
 
 ### `sortBy`
 
+The order of a section's pages, in its paginated list and in every other: `.section.pages`, `.page.pages` and the section's part of `.site.pages`.
+
 | Value     | Order                                                        |
 |-----------|--------------------------------------------------------------|
 | `"date"`  | `.page.date` descending (newest first), pages without a date last |
@@ -130,6 +132,8 @@ Without a `paginate`, the size is 10; `paginate = 0` puts every page in one slic
 | `"weight"`| `weight` frontmatter ascending, then by file name; the default |
 
 Pages with `weight` frontmatter come first, by weight, whichever sort the section uses, so you can pin a "Welcome" post above date-sorted listings.
+
+With `"date"`, the links under a post go by date too: `.page.prev` is the older post and `.page.next` the newer one, a pinned post having its place in time among them. They stay in the section, so the oldest post has no `prev` and the newest no `next`. With the other two, they go through the whole site in reading order. [Page ordering](/reference/template-data/#page-ordering) has the details.
 
 ### Per-section overrides
 

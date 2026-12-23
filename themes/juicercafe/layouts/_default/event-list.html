@@ -2,6 +2,8 @@
      based on `.site.now.date` (build-time YYYY-MM-DD). Recurring events
      always sit in Upcoming. Pages without a parsed `date` (probably
      misconfigured) fall through to Past so the editor notices.
+     Both are in the section's order, save that where it is by date, the
+     newest first, what is upcoming has the soonest first.
 
      Section's _index.md picks this layout via `layout: event-list`. -->
 {{ define content }}
@@ -12,7 +14,7 @@
   </article>
   {{ end }}
 
-  {{ upcoming := .section.pages | filter `.recurring or .dateShort and .dateShort >= $.site.now.date` }}
+  {{ upcoming := .section.pages | filter `.recurring or .dateShort and .dateShort >= $.site.now.date` }}{{ if .section.sortBy = 'date' }}{{ upcoming := upcoming | sortBy `.dateISO or ''` }}{{ end }}
   {{ past     := .section.pages | filter `not .recurring and (not .dateShort or .dateShort < $.site.now.date)` }}
 
   <section class="juicercafe-event-group juicercafe-event-group--upcoming">

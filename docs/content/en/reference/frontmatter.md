@@ -92,7 +92,7 @@ non-alphanumerics → `-`. So `"Functional Programming"` becomes
 | Key            | Type     | What |
 |----------------|----------|------|
 | `weight`       | `Int`    | Explicit sort position within a section. Lower weights sort first. Pages without a weight come after weighted pages. |
-| `sortBy`       | `String` | (on section `_index.md`) Override the site-wide `sortBy`. One of `"date"`, `"title"`, `"weight"`. |
+| `sortBy`       | `String` | (on section `_index.md`) Override the site-wide [`sortBy`](/reference/template-data/#page-ordering), the order of the section's pages. One of `"date"`, `"title"`, `"weight"`. It is for this section and not for those in it, unless it is in `cascade`. |
 | `paginate`     | `Int`    | (on section `_index.md`) Override the site-wide `paginate` slice size. |
 
 ### Authors
@@ -227,7 +227,7 @@ page has under the same name:
 | `readingTime`        | `ceil(wordCount / 200)` minutes, floor 1 for non-empty pages. |
 | `isSection`          | `true` for `_index.md` pages. |
 | `parent`, `ancestors`| Section's `_index` record, then root → parent chain. |
-| `next`, `prev`       | The pages before and after in reading order: a section's index, its pages, then its subsections, and on into the next section. |
+| `next`, `prev`       | The pages before and after in reading order: a section's index, its pages, then its subsections, and on into the next section. In a section with `sortBy: date`, the newer and the older post. |
 | `pages`, `subsections`| (`_index.md` only) Children of the section. |
 | `series` (block)     | `{name, pages, prev, next, index, total}` — populated when the page declares a `series:`. |
 
