@@ -194,6 +194,18 @@ version. They are for the sources to fix, and they fail S7's link check until th
 | juicer | 9, between a theme's `demo` and `configuration` pages | `../configuration/` in `themes/juicerblog/demo.md` gives `/en/themes/configuration` |
 | sysl | 3, in `reference/declarations` and `reference/modules` | `../patterns/` in `reference/declarations.md` gives `/patterns` |
 
+Checking every link of the juicer and sysl docs, built with plain layouts, found 13 more that lead to
+no page, which that comparison did not cover:
+
+| Docs | Links | Which |
+|---|---|---|
+| juicer | 7 relative, on pages with shortcodes | `../template-data/` (5) and `../template-syntax/` in `reference/config.md`, `../config/` in `reference/template-data.md` |
+| juicer | 5 from the top of the site | `/reference/image-variants/` (3), `/reference/search/`, `/juicerdocs/` |
+| sysl | 1 from the top of the site | `/reference/functions/` in `library/args.md` |
+
+It also found links to anchors that are not there, 12 in juicer and 223 in sysl. Those looked at are
+written for the Scala juicer's slugs, and move with decision 6.
+
 ### Pages with shortcodes
 
 Of the 34 juicer pages that contain `[=`, three only show the syntax, escaped as `\[=`. They were
