@@ -8,13 +8,13 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 ## Build / install
 
-### `not a readable directory: <src>`
+### `<src>: there is no site directory here` {#not-a-readable-directory-src}
 
-**Cause.** The `-s <src>` path doesn't exist, isn't a directory, or you don't have read permission. Often a typo or running from the wrong cwd.
+**Cause.** The `-s <src>` path doesn't exist or isn't a directory. Often a typo or running from the wrong cwd.
 
 **Fix.** Use an absolute path or `pwd && ls <src>` to confirm the directory exists from where you're running juicer. Most juicer commands run relative to the cwd, so `juicer build -s docs/demos/juicerblog` only works from the repo root.
 
-### `unknown base configuration: <name>`
+### `unknown base configuration '<name>'` {#unknown-base-configuration-name}
 
 **Cause.** The `--config` flag references a baseline that doesn't exist. Valid values are `simple`, `standard` (default), and `norme`.
 
@@ -32,7 +32,7 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 **Cause.** Frontmatter `layout: foo` is being honored when you didn't mean to set it, or vice versa.
 
-**Fix.** Inspect the page's frontmatter — `layout:` is the override; remove it to fall back to the theme default. See [Content files](/concepts/content-files/) for the layout-selection rules.
+**Fix.** Inspect the page's frontmatter — `layout:` is the override; remove it to fall back to the theme default. See [Templates](/concepts/templates/) for the layout-selection rules.
 
 ### A `_index.md` renders as a single post instead of a section
 
@@ -48,7 +48,7 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 **Fix.** First check that the theme's `static/<theme>.css` was copied — `ls <dst>/<theme>.css`. If it's not there, your `themeDir` / `theme` keys in `site.toml` aren't pointing at the right directory. Run with `-v` and look for the `themes: …` line; it names the themes juicer is actually using.
 
-### `theme add <git-url>` fails with "could not derive theme name"
+### `theme add <git-url>` fails with "no theme name could be taken from" {#theme-add-git-url-fails-with-could-not-derive-theme-name}
 
 **Cause.** The git URL doesn't end in something useful (`.git`, `repo-name`). Common with custom git hosts or odd URL forms.
 
@@ -58,7 +58,7 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 **Cause.** You forgot to update `site.toml` — `theme add` only clones the directory; it doesn't change the active theme.
 
-**Fix.** Add `theme = "<name>"` to `site.toml`. Verify with `juicer config -s <src>` — the active `theme` value prints near the top.
+**Fix.** Add `theme = "<name>"` to `site.toml`. Verify with `juicer config -s <src>` — it prints the settings in alphabetical order, the active `theme` among them.
 
 ### Site assets (logo, favicon) override theme assets but they don't appear
 
@@ -78,11 +78,11 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 **Cause.** The grammar loaded successfully but your theme has no CSS for the `.hl-*` classes the highlighter emits.
 
-**Fix.** Themes that ship a palette (juicerblog, juicerdocs) handle this automatically. For a hand-rolled theme, copy the `.hl-keyword` / `.hl-string` / `.hl-comment` / etc. block from `themes/juicerblog/static/juicerblog.css` and adapt the colors.
+**Fix.** Themes that ship a palette (juicerblog, juicerdocs, juicerapi, juicerstudy) handle this automatically. For a hand-rolled theme, copy the `.hl-keyword` / `.hl-string` / `.hl-comment` / etc. block from `themes/juicerblog/static/juicerblog.css` and adapt the colors.
 
 ### Date archives `/2024/` etc. aren't being emitted
 
-**Cause.** Either `dateArchives = true` isn't set in `site.toml`, OR the theme doesn't ship `_default/date-year.html` and `date-month.html` (missing layout = silent skip), OR no posts have parseable explicit `date:` frontmatter.
+**Cause.** Either `dateArchives = true` isn't set in `site.toml`, OR the theme doesn't ship `_default/date-year.html` and `date-month.html` (the archives of a missing layout are skipped silently), OR no posts have parseable explicit `date:` frontmatter.
 
 **Fix.** Confirm all three:
 
@@ -98,9 +98,9 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 ### Author archive page is empty even though the author has posts
 
-**Cause.** The frontmatter `author:` (or `authors:`) value doesn't match any `id` in the `[[authors]]` registry. juicer falls back to a stub `{id: <typo>}` so templates can still name them, but the archive is empty.
+**Cause.** The frontmatter `author:` (or `authors:`) value doesn't match any `id` in the `[[authors]]` registry. juicer warns about it and falls back to a stub `{id: <typo>}` so templates can still name them, but the post is in no author's archive. An author with no posts at all has no archive page.
 
-**Fix.** Compare `grep "^author:" content/*.md` output against the `id =` values in your `site.toml` `[[authors]]` blocks — typos are the usual culprit.
+**Fix.** Look in the build's output for `no author in the configuration's 'authors' has the id '<typo>'`: it names the file and line. Correct the page, or the `id =` in your `site.toml` `[[authors]]` block.
 
 ### Permalinks `[permalinks]` aren't applying
 
@@ -110,9 +110,9 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 ### Aliases redirect to the wrong place
 
-**Cause.** The `aliases:` frontmatter list contains the wrong shape — usually missing the leading `/` or trailing `/`.
+**Cause.** The `aliases:` list is on the wrong page. An alias is an **old** address, and it leads to the page whose frontmatter lists it.
 
-**Fix.** Each alias is a URL path with both leading and trailing slash: `aliases: [/old-name/, /even-older/]`. Check the rendered alias HTML at `<dst>/<alias>/index.html` to see what redirect URL got baked in.
+**Fix.** Put the old addresses in the frontmatter of the page they should lead to, each counted from the top of the site: `aliases: [/old-name/, /blog/even-older/]`. Check the rendered alias HTML at `<dst>/<alias>/index.html` to see what redirect URL got baked in.
 
 ## Serve / live reload
 
@@ -136,17 +136,17 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 ## Templates
 
-### `unknown variable: X` at build time
+### "there is no variable X" at build time {#unknown-variable-x-at-build-time}
 
-**Cause.** A `{{ X }}` reference points at a variable that isn't in scope at that point in rendering.
+**Cause.** A `{{ X }}` reference points at a variable that isn't in scope at that point in rendering — often a field written without its leading dot. A field that isn't there, such as `{{ .page.subtitle }}` on a page without one, is no error: it comes out empty.
 
 **Fix.** Most variables come from one of three sources: `.page.<...>` (per-page frontmatter + computed fields), `.site.<...>` (site config + global indexes), or local `:=` assignments. Check [Template data](/reference/template-data/) for the available shapes. A common gotcha inside `for` loops: `.foo` resolves against the current iterated element, not the outer scope — use `$.foo` to escape back to the root data.
 
 ### Markdown body content doesn't render its `{{ for ... }}` loops
 
-**Cause.** **Intentional**, not a bug. Squiggly templates inside a markdown body are HTML-escaped before rendering — they get treated as literal text. Only files in `layouts/` and `partials/` execute templates.
+**Cause.** **Intentional**, not a bug. Squiggly templates inside a markdown body are treated as literal text. Only files in `layouts/`, `partials/` and `shortcodes/` execute templates.
 
-**Fix.** Move the loop into a layout or partial, and have the markdown call it via shortcode or by being short enough to live inside the layout directly.
+**Fix.** Move the loop into the page's layout, or into a [shortcode](/concepts/shortcodes/) that the markdown calls.
 
 ## When all else fails
 

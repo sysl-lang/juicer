@@ -5,8 +5,10 @@ weight: 40
 ---
 
 Juicer bundles twelve themes in the `themes/` directory of the
-repository. They're all hand-rolled CSS, zero-framework, light/dark
-aware, and tuned for a specific shape of site. They are
+repository. They're all hand-rolled CSS, zero-framework, with a light
+and a dark palette, and tuned for a specific shape of site. (juicerblog,
+juicercafe and juicerchurch have no switch between the two: they are
+light [until the site changes that](/reference/theming/).) They are
 installed with juicer, in `share/juicer/themes`; to use one on your own
 site, [copy it](/getting-started/installation/#adding-a-theme) or fetch
 it with `juicer theme add` (each theme's section shows the commands).
@@ -14,8 +16,8 @@ Both ways take `juicercommon` too, which all of them share.
 
 The shared theming model — palette tokens, `customCSS`, the
 file-replacement override pattern — lives in
-[Reference → Theming](/reference/theming/) and applies identically to
-every bundled theme.
+[Reference → Theming](/reference/theming/) and applies to every bundled
+theme; that page says which tokens each one uses.
 
 ## Which one do I want?
 

@@ -1,12 +1,14 @@
 ---
 title: Thèmes
-summary: Les onze thèmes fournis dans la boîte — à quoi sert chacun et lequel choisir.
+summary: Les douze thèmes fournis dans la boîte — à quoi sert chacun et lequel choisir.
 weight: 40
 ---
 
-Juicer fournit onze thèmes dans le répertoire `themes/` du dépôt. Ils sont tous
-en CSS fait main, sans framework, conscients du clair/sombre, et ajustés pour une
-forme de site spécifique. Ils sont installés avec juicer, dans
+Juicer fournit douze thèmes dans le répertoire `themes/` du dépôt. Ils sont tous
+en CSS fait main, sans framework, avec une palette claire et une sombre, et ajustés
+pour une forme de site spécifique. (juicerblog, juicercafe et juicerchurch n'ont pas
+de bascule entre les deux : ils sont clairs
+[tant que le site n'y change rien](/fr/reference/theming/).) Ils sont installés avec juicer, dans
 `share/juicer/themes` ; pour en utiliser un sur votre propre site,
 [copiez-le](/fr/getting-started/installation/#ajouter-un-thème) ou prenez-le avec
 `juicer theme add` (la section de chaque thème montre les commandes). Dans les deux
@@ -14,8 +16,8 @@ cas, il faut aussi `juicercommon`, que tous partagent.
 
 Le modèle de thématisation partagé — jetons de palette, `customCSS`, le motif de
 surcharge par remplacement de fichier — réside dans
-[Référence → Thématisation](/fr/reference/theming/) et s'applique à l'identique à
-chaque thème fourni.
+[Référence → Thématisation](/fr/reference/theming/) et s'applique à chaque thème
+fourni ; cette page dit quels jetons chacun utilise.
 
 ## Lequel me faut-il ?
 
@@ -32,6 +34,7 @@ chaque thème fourni.
 | Un balado — lecteur audio, pièces jointes RSS, bande d'abonnement | [juicerpodcast](/themes/juicerpodcast/)           |
 | Un site de café, restaurant ou petite entreprise         | [juicercafe](/themes/juicercafe/)                 |
 | Un site d'église / ministère / communauté de foi         | [juicerchurch](/themes/juicerchurch/)             |
+| Une référence d'API générée depuis les commentaires de documentation du code | [juicerapi](/themes/juicerapi/)                   |
 
 ## Ce que couvre chaque section
 
@@ -48,8 +51,8 @@ Chaque section de thème de ce groupe documente les trois mêmes couches :
   pointe en retour vers `/`.
 
 [= note =]
-Les sections des dix autres thèmes (juicerblog, juicerstudy, juicerlanding, …) ne
-sont pour l'instant disponibles qu'en anglais ; les liens ci-dessus pointent vers
+Les sections des onze autres thèmes (juicerblog, juicerstudy, juicerlanding, …) ne
+sont disponibles qu'en anglais ; les liens ci-dessus pointent vers
 leurs pages anglaises. Seul juicerdocs — le thème qui propulse ce site — est traduit
 en français.
 [= /note =]

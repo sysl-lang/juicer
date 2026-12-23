@@ -7,7 +7,7 @@ weight: 30
 A juicer theme is a directory under `themes/<name>/` with the same shape as a site:
 
 [= filetree =]
-themes/juicerdocs/
+themes/my-theme/
 ├── layouts/
 │   └── _default/
 │       ├── baseof.html
@@ -53,6 +53,9 @@ Theme directories live under `themes/` because that's the `themeDir` config key'
 | `partials/`  | Reusable template fragments — called via `{{ partial 'name' . }}` |
 | `shortcodes/`| Markdown-callable templates — invoked via `\[= name =]…\[= /name =]` |
 | `static/`    | Files copied verbatim into the output tree |
+| `data/`      | Data files, which templates read as `.site.data` |
+| `i18n/`      | The theme's own words in each language — see [Internationalization](/concepts/i18n/) |
+| `grammars/`  | TextMate grammars for highlighting more languages |
 
 Themes do **not** ship content (no `content/` directory inside a theme is ever read), nor do they get top-level "other templates" rendered (HTML templates outside of those directories are always relative to the user's site).
 
@@ -96,11 +99,11 @@ site. Pick the closest match and override individual files from your own
 | Theme              | Where it lives                  | What it's for |
 |--------------------|---------------------------------|----------------|
 | `juicerdocs`       | `themes/juicerdocs/`       | Documentation sites — sidebar nav, "On this page" rail, callout shortcodes. Powers this site. |
-| `juicerblog`       | `themes/juicerblog/`       | Blogs — post lists with pagination, tag/category/year archives, series nav, author bylines, server-side syntax highlighting. |
+| `juicerblog`       | `themes/juicerblog/`       | Blogs — post lists with pagination, tag/author/date archives, series nav, author bylines, server-side syntax highlighting. |
 | `juicerstudy`      | `themes/juicerstudy/`      | Long-form prose — essays, study notes, reading journals, lecture notes. Serif reading column, optional KaTeX math, undated by default. |
 | `juicerlanding`    | `themes/juicerlanding/`    | Product / SaaS landing pages — single-page section stack (hero, features, pricing, testimonials, FAQ) driven entirely from `site.toml`. |
 | `juicerportfolio`  | `themes/juicerportfolio/`  | Designer / studio portfolios — image-first project grid, per-project hero + meta sidebar + gallery. |
-| `juicergallery`    | `themes/juicergallery/`    | Photo galleries — masonry/grid albums, lightbox-ready photo cards, EXIF-light captions. |
+| `juicergallery`    | `themes/juicergallery/`    | Photo galleries — masonry/grid albums, photo cards that open the full picture, captions. |
 | `juicercafe`       | `themes/juicercafe/`       | Cafés, small businesses, restaurants — hours widget, menu sections, photo albums, events list. |
 | `juicercook`       | `themes/juicercook/`       | Recipe sites — Recipe JSON-LD, recipe cards, ingredient/step layout, print-friendly stylesheet. |
 | `juicerchurch`     | `themes/juicerchurch/`     | Churches, ministries — sermon archive, recurring-event calendar grid, ministries section, photo albums. |
@@ -109,12 +112,16 @@ site. Pick the closest match and override individual files from your own
 | `juicerapi`        | `themes/juicerapi/`        | Generated API reference — module headers, symbol indexes, signature blocks, parameter tables. Layered on `juicerdocs` rather than standing alone. |
 
 These twelve all inherit a thirteenth, hidden theme: **`juicercommon`**, the
-shared base that holds the partials, shortcodes, and scripts every theme
-has in common (the `seo` block, the dark-mode init/toggle scripts, and the
+shared base that holds the partials, shortcodes, and scripts the themes
+have in common (the `seo` block, the dark-mode init/toggle scripts, and the
 note/tip/warning/tabs/github/… shortcodes). You never select `juicercommon`
-directly — each theme's `theme.toml` lists it under `inherits`. See
-[Theme inheritance](/concepts/theme-inheritance/) for how that resolution
-works.
+directly — each theme's `theme.toml` lists it, or a theme that lists it,
+under `inherits`. See [Theme inheritance](/concepts/theme-inheritance/) for
+how that resolution works.
+
+The shortcodes work in all twelve, and `juicerdocs`, `juicerstudy` and
+`juicerapi` have the styles for them. In the others they are plain HTML: give
+their `.juicer-…` classes a look in [a stylesheet of your own](/reference/theming/).
 
 **`juicerapi` is the one that inherits at two levels**, and it is worth knowing
 because it is a pattern to copy rather than an oddity. Its `theme.toml` names
@@ -130,7 +137,8 @@ sidebar) with a "what's in the box" overview and a configuration page
 that catalogues every `[juicerXxx]` token, top-level chrome key, and
 per-page frontmatter convention.
 
-A working demo site lives under `docs/demos/` for every bundled theme
+A working demo site lives under `docs/demos/` for every bundled theme but
+`juicerdocs`, whose demo is this documentation, in `docs/`
 — for instance, `docs/demos/juicerblog/` mirrors `juicerblog`'s feature
 matrix, and `docs/demos/juicerlanding/` exercises every section block in
 `juicerlanding`. The deploy pipeline builds each demo into
@@ -145,10 +153,10 @@ juicer serve -s docs/demos/juicerportfolio
 ## Building your own
 
 Reading through any bundled theme end-to-end is a quick tour of the
-conventions. `juicerdocs` is the most complete demo of every theme
-primitive (layouts, partials, shortcodes, static); `juicerblog` is the
-smallest theme that touches the blog-specific engine features;
-`juicerlanding` is the cleanest demo of a frontmatter-driven page that
+conventions. `juicerdocs` shows the most kinds of file a theme can ship
+(layouts, partials, words in `i18n/`, Sass, static files), and its
+shortcodes are in `juicercommon`; `juicerblog` uses the blog-specific
+engine features; `juicerlanding` is the cleanest demo of a page that
 assembles itself from `site.toml` blocks.
 
 [= github "sysl-lang/juicer" /=]

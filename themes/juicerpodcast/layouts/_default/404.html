@@ -19,19 +19,7 @@
   </script>
 
   <link rel="stylesheet" href="{{ relURL '/juicerpodcast.css' }}">
-
-  {{ if .site.juicerpodcast }}
-  <style>
-    :root {
-      {{ if .site.juicerpodcast.brand }}--brand: {{ .site.juicerpodcast.brand }};{{ end }}
-      {{ if .site.juicerpodcast.accent }}--accent: {{ .site.juicerpodcast.accent }};{{ end }}
-    }
-    [data-theme="dark"] {
-      {{ if .site.juicerpodcast.brandDark }}--brand: {{ .site.juicerpodcast.brandDark }};{{ end }}
-      {{ if .site.juicerpodcast.accentDark }}--accent: {{ .site.juicerpodcast.accentDark }};{{ end }}
-    }
-  </style>
-  {{ end }}
+  {{ partial 'site-style' {site: .site, own: .site.juicerpodcast} }}
 </head>
 <body>
   <div class="juicerpodcast-page">

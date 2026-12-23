@@ -20,7 +20,8 @@
     })();
   </script>
 
-  {{ partial 'styles' . }}
+  <link rel="stylesheet" href="{{ relURL '/juicerwiki.css' }}">
+  {{ partial 'site-style' {site: .site, own: .site.juicerwiki} }}
 </head>
 <body>
   <div class="juicerwiki-page">

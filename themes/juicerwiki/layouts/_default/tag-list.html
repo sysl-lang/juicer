@@ -7,7 +7,7 @@
   {{ if .site.favicon }}<link rel="icon" href="{{ relURL .site.favicon }}">{{ end }}
 
   <!-- tag-list / tag-page / 404 bypass baseof, so the pre-paint theme
-       script is inlined here. -->
+       script + site palette overrides are inlined here. -->
   <script>
     (function() {
       try {
@@ -20,7 +20,8 @@
     })();
   </script>
 
-  {{ partial 'styles' . }}
+  <link rel="stylesheet" href="{{ relURL '/juicerwiki.css' }}">
+  {{ partial 'site-style' {site: .site, own: .site.juicerwiki} }}
 </head>
 <body>
   <div class="juicerwiki-page">

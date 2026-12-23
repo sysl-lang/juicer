@@ -115,7 +115,7 @@ juicer serve -s docs -F
 `--future` et `--drafts` sont des drapeaux indépendants. Un article avec `draft: true` *et* une `date` future nécessite les deux drapeaux pour être rendu.
 
 [= note =]
-La règle d'exclusion des dates futures ne s'applique qu'aux pages ayant un `date:` dans leur frontmatter. Une page qui n'en a pas n'est jamais exclue pour cause de date future, quelle que soit la date de modification de son fichier.
+La règle d'exclusion des dates futures ne s'applique qu'aux pages ayant un `date:` dans leur frontmatter. Une page qui n'en a pas n'est jamais exclue pour cause de date future, quelle que soit la date de modification de son fichier. Les pages de la section des événements (`eventsSection`, `events` par défaut) ne le sont pas non plus : leur date dit quand l'événement a lieu.
 [= /note =]
 
 ## Résumés

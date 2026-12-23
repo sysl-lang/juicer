@@ -4,17 +4,16 @@ summary: Per-site overrides for theme colours, fonts, sizing, and layout — wit
 weight: 50
 ---
 
-The bundled themes (`juicerdocs`, `juicerblog`, `juicerchurch`,
-`juicercafe`, `juicerlanding`, `juicerportfolio`) are designed so a
-site can rebrand and retune them without touching theme source. There
-are three layers of override — use whichever fits the change you
-want to make.
+The [bundled themes](/themes/) are designed so a site can rebrand and
+retune them without touching theme source. There are three layers of
+override — use whichever fits the change you want to make.
 
 ## Layer 1 — palette and token overrides via `[juicerXxx]`
 
 Each theme reads a `[juicerXxx]` table from `site.toml` (where `Xxx`
 is the theme's name) and emits an inline `<style>` block in
-`<head>`. CSS custom properties get overridden on `:root` (light) or
+`<head>`. (juicerapi, which is built on juicerdocs, reads
+`[juicerdocs]`.) CSS custom properties get overridden on `:root` (light) or
 `[data-theme="dark"]` (dark). The bundled CSS file is unchanged
 across every site that uses the theme — only the small inline block
 differs.
@@ -22,7 +21,7 @@ differs.
 This is the cheapest, fastest theming layer — use it for colour
 adjustments, font swaps, prose-column widening.
 
-### Palette tokens (all four themes)
+### Palette tokens (all themes) {#palette-tokens-all-four-themes}
 
 | Key            | CSS variable     | What |
 |----------------|------------------|------|
@@ -32,17 +31,27 @@ adjustments, font swaps, prose-column widening.
 | `accent`       | `--accent`       | Secondary accent colour (often warm) for CTAs and highlights. |
 | `leaf`         | `--leaf`         | Tertiary "alive / fresh" colour — recurring-event chips, success states. |
 
+Every theme takes all five, but some have no use for one: juicergallery
+shows only `accent`, and juicerwiki `accent` and `brandStrong`;
+juicerlanding and juicerportfolio don't use `accent`, juicercook and
+juicerpodcast don't use `brandSoft`, and none of these but juicerlanding
+uses `leaf`.
+
 For each light token there is a dark variant: `brandDark`,
-`brandStrongDark`, `brandSoftDark`, `accentDark`, `leafDark`. Set them
-to override the theme's hardcoded dark palette without leaking into
-light mode.
+`brandStrongDark`, `brandSoftDark`, `accentDark`, `leafDark`. Set them to
+override the theme's hardcoded dark palette without leaking into
+light mode. A light token holds in dark mode too when its dark variant
+isn't set, so set the two together. The dark palette is used while `<html>` has
+`data-theme="dark"`. juicerblog, juicercafe and juicerchurch have the
+palette but nothing that turns it on: they are light until the site
+sets the attribute itself.
 
 ### Typography tokens
 
 | Key         | CSS variable    | What |
 |-------------|-----------------|------|
 | `fontSans`  | `--font-sans`   | Body / UI sans stack |
-| `fontSerif` | `--font-serif`  | Serif stack (cafe / church / blog / portfolio — juicerdocs and juicerlanding are sans-only) |
+| `fontSerif` | `--font-serif`  | Serif stack (every theme but juicerdocs, juicerapi, juicerlanding and juicerpodcast, which are sans-only) |
 | `fontMono`  | `--font-mono`   | Code / monospace stack |
 
 Pass a full CSS font stack including fallbacks — e.g.
@@ -53,20 +62,20 @@ Pass a full CSS font stack including fallbacks — e.g.
 The chrome-sizing surface differs by theme — each exposes the tokens
 it actually uses.
 
-For `juicercafe`, `juicerchurch`, `juicerblog`, `juicerlanding`,
-`juicerportfolio`:
+For every theme but `juicerdocs`, `juicerapi` and `juicerstudy`
+(`juicerwiki` uses `gutter` alone):
 
 | Key        | CSS variable    | What |
 |------------|-----------------|------|
-| `measure`  | `--measure`     | Prose column max-width (default `38rem`; juicerlanding `65ch`; juicerportfolio `62ch`) |
+| `measure`  | `--measure`     | Prose column max-width (default `38rem` in juicerblog, juicercafe and juicerchurch; `62ch` in juicerportfolio, juicergallery, juicercook and juicerpodcast; as wide as the page's column in juicerlanding) |
 | `gutter`   | `--gutter`      | Outer padding around content blocks |
 | `radiusLg` | `--radius-lg`   | Large border-radius (cards, hero panels) |
 
-For `juicerdocs`:
+For `juicerdocs` and `juicerstudy`:
 
 | Key          | CSS variable     | What |
 |--------------|------------------|------|
-| `contentMax` | `--content-max`  | Prose column max-width (default `48rem`) |
+| `contentMax` | `--content-max`  | Prose column max-width (default `48rem`; juicerstudy `38rem`) |
 | `sidebarW`   | `--sidebar-w`    | Left sidebar width (default `16rem`) |
 | `railW`      | `--rail-w`       | Right TOC rail width (default `18rem`) |
 | `radiusLg`   | `--radius-lg`    | Large border-radius |
@@ -99,8 +108,9 @@ customCSS = ["site.css"]
 
 The theme's `<head>` partial emits each entry as a `<link
 rel="stylesheet">` **after** the bundled theme CSS, so anything in
-your file overrides anything in the theme. Multiple entries load in
-the order listed:
+your file overrides anything in the theme's. The `<style>` block of
+Layer 1 comes later still, so a token set in both places has the value
+from `[juicerXxx]`. Multiple entries load in the order listed:
 
 ```toml
 customCSS = ["fonts.css", "branding.css", "site.css"]
@@ -131,12 +141,12 @@ for Layer 3 only when you need to fork.
 ## Site-wide chrome keys
 
 Top-level `site.toml` keys, distinct from the per-theme `[juicerXxx]`
-tables. Every theme reads them.
+tables. Every theme reads them, except where the table says otherwise.
 
 | Key                     | Type      | Default | What |
 |-------------------------|-----------|---------|------|
 | `favicon`               | `String`  | unset   | Path used in `<link rel="icon">`. Browser infers MIME from extension. |
-| `hideJuicerCredit`      | `Boolean` | `false` | Set `true` to omit the "Built with juicer" footer line. |
-| `repoURL`               | `String`  | unset   | Git host URL. juicerdocs surfaces a topbar GitHub icon and a homepage "Star on GitHub" button when set; other themes ignore. |
+| `hideJuicerCredit`      | `Boolean` | `false` | Set `true` to omit the "Built with juicer" footer line. juicerblog has no such line. |
+| `repoURL`               | `String`  | unset   | Git host URL. juicerdocs surfaces a topbar GitHub icon and a homepage "Star on GitHub" button when set; juicerlanding shows the topbar icon, and juicerstudy a homepage button if `repoCTA` in `[juicerstudy]` is `true`; other themes ignore it. |
 | `customCSS`             | `[String]`| unset   | List of stylesheet paths to load after the bundled theme CSS — see Layer 2 above. |
-| `authorsPath`           | `String`  | `/authors/` | URL prefix for the team listing + per-author archives. See [Template data → authorsPath](/reference/template-data/#renaming-the-url-prefix--authorspath). |
+| `authorsPath`           | `String`  | `/authors/` | URL prefix for the team listing + per-author archives, which juicerblog, juicercafe and juicerchurch have. See [Template data → authorsPath](/reference/template-data/#renaming-the-url-prefix--authorspath). |

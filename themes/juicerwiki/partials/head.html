@@ -7,4 +7,5 @@
 
 {{ partial 'dark-mode-init' . }}
 
-{{ partial 'styles' . }}
+<link rel="stylesheet" href="{{ relURL '/juicerwiki.css' }}">
+{{ partial 'site-style' {site: .site, own: .site.juicerwiki} }}

@@ -14,9 +14,11 @@ optional body content
 
 The body content is captured raw and exposed to the template as `.content`; positional args become `.args` (a list); named args become `.<name>`.
 
+A shortcode without a body closes itself: `\[= kbd "Ctrl+K" /=]`. A value is in double or single quotes, on one line; a backslash before a quotation mark keeps it part of the value. The quotes may be left out when the value has only letters, digits, `_`, `-`, `:` and `/`, and doesn't begin with `/`. Giving the same named argument twice is an error.
+
 ## What juicerdocs ships
 
-This very theme provides a useful set out of the box. Some examples:
+juicerdocs styles a useful set that every bundled theme has (the templates are in `juicercommon`). Some examples:
 
 [= note =]
 **Note callouts** like this one are written with `\[= note =] ... \[= /note =]`. We have `tip`, `warning`, and `danger` variants for different colors and icons.
@@ -27,31 +29,28 @@ This very theme provides a useful set out of the box. Some examples:
 [= /tip =]
 
 [= warning =]
-**Watch out:** shortcodes are processed *before* markdown is parsed, so you can't put a shortcode inside an indented code block.
+**Watch out:** shortcodes are read *before* markdown is parsed, so one written inside a code block or a code span is expanded there too. To show the syntax itself, put a backslash before the bracket: `\\[=` or `\\[~`.
 [= /warning =]
 
 [= danger =]
-**Don't do this:** never expose a shortcode that takes user input straight into HTML. Run it through `markdownify` or escape it explicitly.
+**Don't do this:** never expose a shortcode that takes user input straight into HTML. Run it through `htmlEscape`; `markdownify` is no protection, since HTML passes through it.
 [= /danger =]
 
 ## Tabs
 
-The `tabs` / `tab` pair gives tabbed content. Useful for showing the same operation across platforms:
+The `tabs` / `tab` pair gives tabbed content. Useful for showing several ways to do the same thing:
 
 [= tabs =]
-[= tab "JVM" =]
+[= tab "Homebrew" =]
 ```bash
-juicer build -s docs
+brew install sysl-lang/tap/juicer
 ```
 [= /tab =]
-[= tab "Native" =]
+[= tab "From source" =]
 ```bash
-juicer build -s docs
-```
-[= /tab =]
-[= tab "Node" =]
-```bash
-node ./juicer-cli.js build -s docs
+git clone https://github.com/sysl-lang/juicer.git
+cd juicer
+sysl build .
 ```
 [= /tab =]
 [= /tabs =]
@@ -63,7 +62,7 @@ Use `\[= steps =]` and write `## Step name` headings inside; they're auto-number
 [= steps =]
 ## Install Juicer
 
-Clone the repo and verify with `juicer --help`.
+Run `brew install sysl-lang/tap/juicer` and verify with `juicer --help`.
 
 ## Make a site directory
 
@@ -76,7 +75,7 @@ Run `juicer serve -s .` and open <http://localhost:8080>.
 
 ## File trees
 
-`\[= filetree =]` is just monospace + indent guides — paste a tree-style listing inside:
+`\[= filetree =]` is just a monospace box — paste a tree-style listing inside:
 
 [= filetree =]
 my-site/
@@ -157,7 +156,7 @@ Juicer runs shortcodes in **two passes**:
 2. **Deferred** — the `\[~ name ~]` delimiter. Runs *after* the
    pipeline finishes, on the already-rendered HTML body. The
    shortcode template can reach `.page.title`, `.page.pages`,
-   `.page.subsections`, `.section.*`, and the full `.site.*`.
+   `.page.subsections`, and the full `.site.*`.
    Trade-off: the shortcode emits HTML directly (the markdown parser
    has already run), so pipe markdown through `markdownify` explicitly
    if you need it.

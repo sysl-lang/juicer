@@ -869,3 +869,36 @@ template_figure()
 
     assert(!plain.contains("<picture>") && plain.contains("<img src=\"/logo.svg\""), plain)
 end template_figure
+
+@test("the picture shortcodes of the themes are HTML in a page, whichever of their arguments are left out")
+picture_shortcodes_in_pages()
+    val f = fixture(ON + "widths = [8]\n")
+
+    defer f.remove()
+
+    place(f, "static/p.png", png_of(16, 8))
+    f.write("static/logo.svg", "<svg/>")
+    f.write("layouts/_default/folder.html", "{{ .content }}")
+    f.write("layouts/_default/file.html", "{{ .content }}")
+
+    for (name, theme) in [("figure", "juicercommon"), ("image", "juicerblog")]
+        f.write(s"shortcodes/$name.html", read_source(repository(s"themes/$theme/shortcodes/$name.html")).unwrap())
+
+    val calls = ["figure \"/logo.svg\"", "figure src=\"/logo.svg\" caption=\"C\"", "figure \"/p.png\" alt=\"A\"",
+                 "figure \"/p.png\" caption=\"C\"", "image src=\"/logo.svg\"", "image src=\"/logo.svg\" class=\"k\"",
+                 "image src=\"/p.png\" alt=\"A\"", "image src=\"/p.png\" class=\"k\""]
+
+    for call in calls
+        f.write("content/a.md", s"---\ntitle: A\n---\n\nBefore.\n\n[= $call /=]\n\nAfter.\n")
+        assert_eq(f.build(), "built")
+
+        val out = f.out("a/index.html")
+
+        assert(!out.contains("&lt;") && !out.contains("<pre>"), s"$call: $out")
+        assert(out.contains("loading=\"lazy\" decoding=\"async\" />"), s"$call: $out")
+        assert(out.contains("<p>After.</p>"), s"$call: $out")
+        assert_eq(out.contains("<picture>"), call.contains("p.png"))
+        assert_eq(out.contains("<picture><source srcset=\"/juicer-images/p-8w."), call.contains("p.png"))
+        assert_eq(out.contains("<figcaption>C</figcaption>"), call.contains("caption"))
+    end for
+end picture_shortcodes_in_pages

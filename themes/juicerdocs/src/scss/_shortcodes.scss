@@ -184,6 +184,39 @@
 }
 [data-theme="dark"] .juicer-steps > ol > li::before { color: #0a0a0a; }
 
+/* Steps that are begun by headings: each one of the first heading's level is a
+   step, and those below it are part of one. Which level that is depends on the
+   page's headingShift. The number stands in the heading's first line. */
+.juicer-steps:has(> h1:first-child) > h1,
+.juicer-steps:has(> h2:first-child) > h2,
+.juicer-steps:has(> h3:first-child) > h3,
+.juicer-steps:has(> h4:first-child) > h4,
+.juicer-steps:has(> h5:first-child) > h5,
+.juicer-steps:has(> h6:first-child) > h6 {
+  padding-left: 2.5rem;
+  counter-increment: jd-step;
+
+  &::before {
+    content: counter(jd-step);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 1.75rem;
+    height: 1.75rem;
+    margin-left: -2.5rem;
+    margin-right: 0.75rem;
+    vertical-align: middle;
+    border-radius: 50%;
+    background: var(--brand);
+    color: #ffffff;
+    font-weight: 600;
+    font-size: 0.875rem;
+    letter-spacing: 0;
+  }
+}
+.juicer-steps > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
+[data-theme="dark"] .juicer-steps:has(> :first-child) > :is(h1, h2, h3, h4, h5, h6)::before { color: #0a0a0a; }
+
 
 /* ----- Tabs ----- */
 

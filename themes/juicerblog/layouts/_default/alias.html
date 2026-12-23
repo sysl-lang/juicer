@@ -6,6 +6,7 @@
   <link rel="canonical" href="{{ .absTarget }}">
   <title>Redirecting — {{ .site.title }}</title>
   <link rel="stylesheet" href="{{ relURL '/juicerblog.css' }}">
+  {{ partial 'site-style' {site: .site, own: .site.juicerblog} }}
   <!-- Aliased / moved-content redirect. The browser follows the meta-refresh
        almost instantly; the visible markup below is a fallback for clients
        that ignore meta-refresh (rare, but cheap insurance). -->

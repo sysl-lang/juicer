@@ -405,6 +405,121 @@ api_tables()
     assert_eq(css.split("td:nth-child(2)").len, 3)
     assert_eq(css.split("td:nth-child(2):not(:last-child)").len, 3)
 
+// ## What a site sets of a theme's look
+
+/** The table of settings that a theme reads. */
+private table_of(theme: string) -> string = if theme == "juicerapi" then "juicerdocs" else theme
+
+@test("the site's icon, style sheets and colours are on every page of a theme, the 404 page and the archives too")
+site_style_everywhere()
+    for theme in THEMES
+        val own = table_of(theme)
+        val light = if own == "juicerdocs" || own == "juicerstudy" then ":root" else ":root:not([data-theme=\"dark\"])"
+        val f = themed(theme, "favicon = \"/i.svg\"\ncustomCSS = [\"one.css\", \"https://h.org/two.css\"]\n" +
+                              "dateArchives = true\n[[authors]]\nid = \"ann\"\nname = \"Ann\"\n" +
+                              s"[$own]\nbrand = \"#123456\"\nbrandDark = \"#abcdef\"")
+
+        defer f.remove()
+
+        write_page(f, "posts/_index.md", "Posts")
+        write_page(f, "posts/a.md", "A", "date: 2026-01-02\ntags: [t]\nauthor: ann\n")
+        built(f)
+
+        for file in ["index.html", "404.html", "posts/index.html", "posts/a/index.html", "tags/index.html", "tags/t/index.html",
+                     "authors/index.html", "authors/ann/index.html", "2026/index.html", "2026/01/index.html"]
+            if !f.has(file) then continue
+
+            val html = on_one_line(f.out(file))
+
+            has(html, "<link rel=\"icon\" href=\"/sub/i.svg\"")
+            has(html, "[data-theme=\"dark\"] { --brand: #abcdef;")
+
+            // In the order in which each overrides the one before it.
+            var last: usize = 0
+
+            for part in [s"/sub/$own.css\"", "/sub/one.css\"", "\"https://h.org/two.css\"", light + " { --brand: #123456;"]
+                val at = html.index_of(part) match
+                    Some(i) -> i
+                    None -> panic(s"$theme, $file: '$part' is not in: $html")
+
+                assert(at > last, s"$theme, $file: '$part' is too early in: $html")
+                last = at
+            end for
+        end for
+    end for
+end site_style_everywhere
+
+@test("a page has no style of the site's where the site sets none")
+no_site_style()
+    for theme in THEMES
+        val f = themed(theme)
+
+        defer f.remove()
+
+        built(f)
+
+        for file in ["index.html", "404.html"] do lacks(f.out(file), ":root {")
+
+@test("the themes that share their settings read every one of them")
+shared_settings()
+    val keys = [("brand", "--brand"), ("brandStrong", "--brand-strong"), ("brandSoft", "--brand-soft"), ("accent", "--accent"),
+                ("leaf", "--leaf"), ("fontSans", "--font-sans"), ("fontSerif", "--font-serif"), ("fontMono", "--font-mono"),
+                ("measure", "--measure"), ("gutter", "--gutter"), ("radiusLg", "--radius-lg"),
+                ("brandDark", "--brand"), ("brandStrongDark", "--brand-strong"), ("brandSoftDark", "--brand-soft"),
+                ("accentDark", "--accent"), ("leafDark", "--leaf")]
+
+    for theme in THEMES
+        if theme == "juicerapi" || theme == "juicerdocs" || theme == "juicerstudy" then continue
+
+        var settings = sysl.text.str_builder()
+
+        for (key, _) in keys do settings.push(s"$key = \"x-$key\"\n")
+
+        val f = themed(theme, s"[$theme]\n${settings.finish()}")
+
+        defer f.remove()
+
+        built(f)
+
+        for (key, variable) in keys do has(f.out("index.html"), s"$variable: x-$key;")
+    end for
+end shared_settings
+
+@test("the headings in a steps shortcode are numbered, whatever level the page shifts them to")
+numbered_steps()
+    for theme in ["juicerdocs", "juicerstudy"]
+        val css = read_text(repository(s"themes/$theme/static/$theme.css")).expect("the style sheet")
+
+        // As written, or as Sass writes it when it makes it small.
+        val tight = css.replace_all(" ", "")
+
+        for n in 1..6 do has(tight, s".juicer-steps:has(>h$n:first-child)>h$n::before")
+
+        // It names the first child as those do, or it would weigh less than they do and change nothing.
+        has(tight.replace_all("\"", ""), "[data-theme=dark].juicer-steps:has(>:first-child)>:is(h1,h2,h3,h4,h5,h6)::before{color:#0a0a0a")
+
+        val f = themed(theme)
+
+        defer f.remove()
+
+        f.write("content/a.md", "---\ntitle: A\n---\n\n[= steps =]\n## One\n\nWords.\n\n### Part\n\n## Two\n[= /steps =]\n")
+        built(f)
+
+        // The first heading is the first thing in the block, which is what the style sheet goes by.
+        has(on_one_line(f.out("a/index.html")), "<div class=\"juicer-steps\"> <h")
+    end for
+end numbered_steps
+
+@test("a key or a badge in a sentence has no space after it that the author did not write")
+inline_shortcodes()
+    val f = themed("juicerdocs")
+
+    defer f.remove()
+
+    f.write("content/a.md", "---\ntitle: A\n---\n\nPress [= kbd \"K\" /=], or see [= badge \"B\" /=].\n")
+    built(f)
+    has(f.out("a/index.html"), "<p>Press <kbd class=\"juicer-kbd\">K</kbd>, or see <span class=\"juicer-badge\">B</span>.</p>")
+
 // ## The demos
 
 private demo(name: string) -> Config = load_config(repository(s"docs/demos/$name"), "standard") match

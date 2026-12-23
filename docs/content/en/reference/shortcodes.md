@@ -1,35 +1,37 @@
 ---
 title: Shortcodes
-summary: Every shortcode bundled with the juicerdocs theme, with copy-pasteable examples.
+summary: Every shortcode that the bundled themes share, with copy-pasteable examples.
 weight: 60
 ---
 
 [Shortcodes](/concepts/shortcodes/) are templates invoked from
-inside markdown using `\[= name =]` syntax. The juicerdocs theme
-ships 16 of them, covering callouts, structured docs blocks,
+inside markdown using `\[= name =]` syntax. The bundled themes
+share 16 of them, covering callouts, structured docs blocks,
 embeds, and inline atoms. This page is the catalogue — one entry
 per shortcode with the exact syntax, the rendered look, and any
 arguments it accepts.
 
 [= note =]
-**These are juicerdocs shortcodes.** They live under
-`themes/juicerdocs/shortcodes/`. If you're using a different
-theme, you won't get this set — bring your own, copy individual
-ones into `<src>/shortcodes/`, or include `juicerdocs` in your
-theme chain. See [Concepts → Shortcodes](/concepts/shortcodes/)
-for the calling conventions and how to author your own.
+**They look as they do here in three themes.** The templates live
+under `themes/juicercommon/shortcodes/`, so every bundled theme has
+them, but only juicerdocs, juicerapi and juicerstudy style them. In
+another theme they come out as plain HTML with `juicer-…` classes,
+which a [stylesheet of your own](/reference/theming/) can style. A
+theme that doesn't inherit `juicercommon` has none of them. See
+[Concepts → Shortcodes](/concepts/shortcodes/) for the calling
+conventions and how to author your own.
 [= /note =]
 
 [= tip =]
 **Escaping in this page.** The code-fence examples below use
-`\[=` (backslash-prefixed) so the preprocessor leaves the literal
+`\\[=` (backslash-prefixed) so the preprocessor leaves the literal
 shortcode syntax in place rather than expanding it. When you
 write shortcodes in your own content, drop the backslash.
 [= /tip =]
 
 ## Callouts
 
-Five admonition flavours, each a paired shortcode that wraps a
+Four admonition flavours, each a paired shortcode that wraps a
 markdown body. They share styling: a tinted background, a small
 icon, generous padding.
 
@@ -92,13 +94,13 @@ operations, security caveats, irreversible flags.
 ```markdown
 \[= danger =]
 Never expose a shortcode that takes user input straight into HTML.
-Run it through `markdownify` or escape it explicitly.
+Run it through `htmlEscape`; `markdownify` lets HTML through.
 \[= /danger =]
 ```
 
 [= danger =]
 Never expose a shortcode that takes user input straight into HTML.
-Run it through `markdownify` or escape it explicitly.
+Run it through `htmlEscape`; `markdownify` lets HTML through.
 [= /danger =]
 
 ### Picking the right callout
@@ -119,7 +121,7 @@ markdown.
 \[= steps =]
 ## Install Juicer
 
-Clone the repo and verify with `juicer --help`.
+Run `brew install sysl-lang/tap/juicer` and verify with `juicer --help`.
 
 ## Make a site directory
 
@@ -134,7 +136,7 @@ Run `juicer serve -s .` and open <http://localhost:8080>.
 [= steps =]
 ## Install Juicer
 
-Clone the repo and verify with `juicer --help`.
+Run `brew install sysl-lang/tap/juicer` and verify with `juicer --help`.
 
 ## Make a site directory
 
@@ -152,30 +154,21 @@ takes a label as a positional arg and a markdown body.
 
 ```markdown
 \[= tabs =]
-\[= tab "JVM" =]
-juicer build -s docs
+\[= tab "Homebrew" =]
+`brew install sysl-lang/tap/juicer`
 \[= /tab =]
-\[= tab "Native" =]
-juicer build -s docs
+\[= tab "From source" =]
+`sysl build .` in a clone of the repository
 \[= /tab =]
 \[= /tabs =]
 ```
 
 [= tabs =]
-[= tab "JVM" =]
-```bash
-juicer build -s docs
-```
+[= tab "Homebrew" =]
+`brew install sysl-lang/tap/juicer`
 [= /tab =]
-[= tab "Native" =]
-```bash
-juicer build -s docs
-```
-[= /tab =]
-[= tab "Node" =]
-```bash
-node ./juicer-cli.js build -s docs
-```
+[= tab "From source" =]
+`sysl build .` in a clone of the repository
 [= /tab =]
 [= /tabs =]
 
@@ -259,7 +252,8 @@ Tag your alpha pages with [= badge "alpha" /=] so readers know.
 
 A styled link that looks like a button. The first positional
 argument is the label; `href` is the URL; setting `primary="true"`
-swaps to the filled primary variant. Wrap one or more in
+swaps to the filled primary variant, and `icon` puts a character
+or two, such as an emoji, before the label. Wrap one or more in
 `\[= buttons =]` for an inline group.
 
 ```markdown
@@ -279,8 +273,12 @@ swaps to the filled primary variant. Wrap one or more in
 ### `\[= figure "/img/foo.png" alt="..." caption="..." /=]`
 
 A `<figure>` with an image and optional caption. First positional
-argument is the image URL. Named arguments: `alt` (accessibility
-text), `caption` (visible caption beneath the image).
+argument is the image URL, which may be given as `src` instead. Named
+arguments: `alt` (accessibility text; the caption when left out),
+`caption` (visible caption beneath the image). On a site with
+`[images]` enabled, the figure offers the browser the image's smaller
+copies, and `sizes` says how wide it is shown (default
+`(min-width: 56rem) 56rem, 100vw`).
 
 ```markdown
 \[= figure "/img/diagram.svg" alt="Build pipeline diagram" caption="The juicer build pipeline" /=]
@@ -327,7 +325,7 @@ For quick lookup:
 | `badge`        | self-close  | `args[0]` = label text                     | Pill / tag |
 | `button`       | self-close  | `args[0]` = label, `href`, `primary`, `icon` | Styled link |
 | `buttons`      | pair        | one or more `button` children              | Button group |
-| `figure`       | self-close  | `args[0]` = src, `alt`, `caption`          | Image with caption |
+| `figure`       | self-close  | `args[0]` or `src`, `alt`, `caption`, `sizes` | Image with caption |
 | `github`       | self-close  | `args[0]` = `owner/repo`                   | GitHub repo card |
 | `youtube`      | self-close  | `args[0]` = video ID                       | Privacy-friendly embed |
 
@@ -369,7 +367,7 @@ producing `<aside>…</aside>` flows through the markdown parser
 correctly because the parser sees plain HTML in the input.
 
 What that phase **can't** do is reach `.page.pages`, `.page.subsections`,
-`.section.*`, or any field of `.site.*` — those records don't exist
+or any field of `.site.*` — those records don't exist
 yet during the markdown pass. Trying to render a shortcode template
 that says `{{ for p <- .page.pages }}` from `\[= … =]` silently produces
 an empty list.
@@ -399,7 +397,7 @@ a `\[~` shortcode the template sees:
 [= warning =]
 **Deferred shortcodes emit HTML, not markdown.** They run on the
 already-rendered HTML body. If your template wants to render markdown
-output, pipe it through `\{\{ markdownify ... \}\}` explicitly.
+output, pipe it through `{{ markdownify … }}` explicitly.
 [= /warning =]
 
 [= note =]
