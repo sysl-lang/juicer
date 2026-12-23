@@ -1,11 +1,13 @@
 <!-- Section landing — e.g. /breads/, /desserts/ — with the section's
-     own intro then a grid of its recipes. Recipes are sorted by the
-     site-wide `sortBy` (date or weight). -->
+     own intro then a grid of its recipes, the lowest `weight` first.
+     Those without one come after, by file name. The site's `sortBy`
+     has no part in it: that is for a paginated list, and this one is
+     whole. -->
 {{ define content }}
   <article class="juicercook-section">
     <header class="juicercook-section-head">
       {{ if .page.title }}<h1 class="juicercook-section-title">{{ .page.title }}</h1>{{ end }}
-      {{ if .page.summary }}<p class="juicercook-section-summary">{{ inlinify .page.summary }}</p>{{ end }}
+      {{ if .page.summaryGiven }}<p class="juicercook-section-summary">{{ inlinify .page.summary }}</p>{{ end }}
       {{ if .content }}<div class="juicercook-section-blurb">{{ .content }}</div>{{ end }}
     </header>
 

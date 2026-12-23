@@ -81,7 +81,6 @@ Optional intro shown in the hero.
 | `hideJuicerCredit` | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" footer line. |
 | `topnav`           | `[[topnav]]` | unset  | Topbar nav entries, `{label, url}`. |
 | `links`            | `[[links]]` | unset   | Footer link entries, `{label, url}`. |
-| `sortBy`           | `String`    | `"weight"` | Order of the episodes on a season's page. Set it to `"date"` for the newest first. The home page, the tag pages and the feed are by date whatever it says. |
 | `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. |
 | `feeds`            | `Boolean`   | `true`  | Set `false` to disable the Atom feeds entirely, and with them the topbar's RSS icon, unless there is a podcast feed for it to lead to. |
 
@@ -91,19 +90,20 @@ Optional intro shown in the hero.
 |----------------|----------|------|
 | `title`        | `String` | Required. |
 | `date`         | `String` | Needed for the episode to be on the home page, which is ordered by it. Also needed to be in the podcast feed, as the time it came out. |
-| `audio`        | `String` | Required for the audio player, the feeds and the JSON-LD. Absolute URL or site-relative path. |
+| `weight`       | `Int`    | Place on a season's page, the lowest first. Episodes without one come after, by file name. `sortBy` does not change it. |
+| `audio`        | `String` | What makes a page an episode: required for the home page, the audio player, the podcast feed and the JSON-LD. Absolute URL or site-relative path. |
 | `audioType`    | `String` | MIME type — `audio/mpeg` (mp3), `audio/x-m4a` (m4a). With `[podcast]` it is known by the file's extension. |
 | `audioLength`  | `Int`    | The recording's size in bytes, shown beside the download link. With `[podcast]` it is read from a file that is in the site. |
-| `duration`     | `String` | ISO 8601 — `PT42M30S`. Displayed as you write it in the meta line + JSON-LD. |
+| `duration`     | `String` | `PT42M30S`, `42:30`, or seconds. Readers see "42 min", or "1 h 5 min"; the JSON-LD has it in ISO 8601. Anything else is shown as you write it, and is not in the JSON-LD. |
 | `guest`        | `String` | Shown in the meta line of the episode's page as "with" and the name. |
 | `image`        | `String` | Episode artwork. Without it the card shows a ▶ sign, and the episode's page no picture. |
 | `imageAlt`     | `String` | Alt text for the artwork on the episode's page. Falls back to the title. |
-| `summary`      | `String` | Card summary, line under the title, `<meta name="description">`, JSON-LD description. Without it, it is taken from the start of the show notes, which then show twice on the page. |
+| `summary`      | `String` | Card summary, line under the title, `<meta name="description">`, JSON-LD description. Without it there is no line under the title, and the others are taken from the start of the show notes. |
 | `links`        | `List`   | `{label, url}` entries shown as "Mentioned". |
 | `transcript`   | `String` | Markdown string — rendered inside a `<details>` collapsible below the show notes and links. |
 | `tags`         | `List`   | Drives `/tags/<slug>/` archives. |
 
-Every page that is not a section's `_index.md` has this layout, an about page too. Only the text of one with `audio:` is under a "Show notes" heading, and only such a page is in the podcast feed; the Atom feed has them all. "Previous" and "Next" at the bottom go through all the pages of a section.
+Every page that is not a section's `_index.md` has this layout, an about page too. Only the text of one with `audio:` is under a "Show notes" heading, and only such a page is on the home page and in the podcast feed; the Atom feed has them all. "Previous" and "Next" at the bottom go through all the pages of a section.
 
 ## The feeds
 

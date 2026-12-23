@@ -76,7 +76,7 @@ Optional intro paragraph shown above the tag cloud.
 | `title`   | `String` | Required — the note's display name. |
 | `date`    | `String` | Puts the note in the home page's list, the newest first; a note without a date is not in it. Also drives the Article JSON-LD `datePublished`. |
 | `tags`    | `List`   | Single string or list. Each tag generates a `/tags/<slug>/` archive page. |
-| `summary` | `String` | Shown under the note's title, on the home list, in `<meta name="description">`, and in *other* notes' backlinks panels. Without it juicer takes the beginning of the note. |
+| `summary` | `String` | Shown under the note's title, on the home list, in `<meta name="description">`, and in *other* notes' backlinks panels. Without it there is nothing under the title, and the others have the beginning of the note. |
 
 ## `[juicerwiki]` palette + typography overrides
 

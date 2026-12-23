@@ -26,8 +26,8 @@ covering the blog features:
 - **A curated home page** with the five latest posts and the tags; every
   post is in the archive, by year.
 - **`[permalinks]` with `posts = ":year/:month/:slug/"`** — every
-  post lives at `/<year>/<month>/<slug>/` regardless of its source
-  filename.
+  page in `content/posts/` lives at `/<year>/<month>/<slug>/`.
+- **Pagination** — the list at `/posts/`, four posts to a page.
 - **Year + month archives** via `dateArchives = true`.
 - **Aliases** on one post (its old URLs redirect to it).
 - **Server-side syntax highlighting** of Scala and CSS.

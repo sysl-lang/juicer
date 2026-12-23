@@ -17,9 +17,9 @@ Recipe-site theme for [juicer](https://github.com/sysl-lang/juicer). Each recipe
 title: Sourdough loaf
 date: 2024-03-12
 servings: 1 loaf
-prepTime: PT30M           # ISO 8601 duration — 30 min
+prepTime: PT30M           # ISO 8601 duration, shown as "30 min"
 cookTime: PT45M
-totalTime: PT5H           # optional; shown and published as written
+totalTime: PT5H           # optional
 image: /img/sourdough.jpg
 imageAlt: Crusty loaf with open crumb
 summary: A reliable everyday loaf — 25 % whole wheat, 70 % hydration.

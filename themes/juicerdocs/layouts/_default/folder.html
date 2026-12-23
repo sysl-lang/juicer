@@ -7,7 +7,7 @@
        // <div> because markdownify emits its own <p>, and <p>-inside-<p>
        // is invalid HTML. CSS rule `.juicerdocs-lead p { margin: 0 }`
        // keeps the visual rhythm identical to the old plain-text version. }}
-    {{ if .page.summary }}<div class="juicerdocs-lead">{{ markdownify .page.summary }}</div>{{ end }}
+    {{ if .page.summaryGiven }}<div class="juicerdocs-lead">{{ markdownify .page.summary }}</div>{{ end }}
     {{ .content }}
   </article>
 
@@ -58,7 +58,7 @@
         {{ .page.title }}
       {{ end }}
     </h1>
-    {{ if .page.summary }}
+    {{ if .page.summaryGiven }}
       {{ // The summary is run through markdownify so authors can drop
          // inline links / emphasis / code spans into the hero subhead.
          // Wrapped in a <div> rather than a <p> because markdownify

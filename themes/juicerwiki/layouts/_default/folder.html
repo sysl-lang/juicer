@@ -6,7 +6,7 @@
   <article class="juicerwiki-note">
     <header class="juicerwiki-note-head">
       <h1 class="juicerwiki-note-title">{{ if .page.title }}{{ .page.title }}{{ else }}Notes{{ end }}</h1>
-      {{ if .page.summary }}<p class="juicerwiki-note-summary">{{ inlinify .page.summary }}</p>{{ end }}
+      {{ if .page.summaryGiven }}<p class="juicerwiki-note-summary">{{ inlinify .page.summary }}</p>{{ end }}
     </header>
 
     {{ if .content }}<div class="juicerwiki-note-body">{{ .content }}</div>{{ end }}

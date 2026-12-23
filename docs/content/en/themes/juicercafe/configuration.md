@@ -182,8 +182,8 @@ menu-section page lists its items inline.
 |-----------|-----------|------|
 | `layout`  | `String`  | `menu` for the menu landing; `menu-section` for each section. |
 | `title`   | `String`  | Section heading on the menu page. |
-| `weight`  | `Int`     | Sort order of the section within the full menu. Lower first. |
-| `summary` | `String`  | Line under the section's heading, and on its card on the home page. |
+| `weight`  | `Int`     | Sort order of the section within the full menu and on the home page. Lower first. |
+| `summary` | `String`  | Line under the section's heading, and on its card on the home page. Without it, the menu and the card have the beginning of the page's text, and the section's own page has that text alone. |
 | `items`   | `[Object]`| Items in this section. Each `{name, price, description?, tags?}` — `tags` is a list of short labels, such as `[vegan, "gluten-free"]`. |
 
 The home page shows the first three menu sections as cards.

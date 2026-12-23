@@ -568,6 +568,7 @@ private not_found_data(at: Address, site: squiggly.Value) -> squiggly.Value
     page.put("relPermalink", url)
     page.put("permalink", squiggly.Str(""))
     page.put("summary", squiggly.Str(""))
+    page.put("summaryGiven", squiggly.Bool(false))
     page.put("author", squiggly.Null)
     page.put("authors", squiggly.new_list())
     page.put("ancestors", squiggly.new_list())

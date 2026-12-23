@@ -100,7 +100,7 @@ Standard juicer keys plus a few gallery-specific ones.
 | `summary`   | `String` | Short description shown on the cover card and as `<meta name="description">`. Without it, it is taken from the start of the page's text. |
 | `photos`    | `List`   | List of photos. Each entry is either a string (path) or a `{src, alt, caption}` map. Without `alt`, the caption is the alt text. |
 
-On a prose page (`file.html`) the `summary` is the line under the title. Write one there: a summary taken from the page's text shows that text twice.
+On a prose page (`file.html`) the `summary` is the line under the title. Without one there is no such line.
 
 ## `[juicergallery]` palette + typography overrides
 

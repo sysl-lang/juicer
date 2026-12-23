@@ -235,6 +235,50 @@ site_pages()
               "</contact/ /contact/ Contact: A blurb. 1 <p>Write.</p> >")
 end site_pages
 
+@test("the site's pages are in reading order, as next goes through them")
+site_pages_in_order()
+    val f = site_with("{{ for p <- .site.pages }}{{ p.title }};{{ end }}", "{{ if .page.next }}{{ .page.next.title }}{{ end }}")
+
+    defer f.remove()
+
+    page(f, "a.md", "A")
+    page(f, "b.md", "B", "", "weight: 1\n")
+    page(f, "one/_index.md", "One", "", "weight: 2\n")
+    page(f, "one/x.md", "X")
+    page(f, "one/w.md", "W", "", "weight: 9\n")
+    page(f, "two/_index.md", "Two", "", "weight: 1\n")
+    page(f, "two/y.md", "Y")
+    assert_eq(f.build(), "built")
+
+    // The home page of the fixture has the title `home`.
+    assert_eq(f.out("index.html"), "home;B;A;Two;Y;One;W;X;")
+    assert_eq(f.out("b/index.html"), "A")
+    assert_eq(f.out("a/index.html"), "Two")
+    assert_eq(f.out("one/w/index.html"), "X")
+end site_pages_in_order
+
+@test("a page knows whether its summary was written for it, or taken from its text")
+summary_is_given()
+    val f = site_with("{{ for p <- .site.pages }}{{ p.title }}={{ p.summaryGiven }}:{{ p.summary }};{{ end }}",
+                      "{{ .page.summaryGiven }}")
+
+    defer f.remove()
+
+    page(f, "a.md", "own", "Text.", "summary: Mine.\n")
+    page(f, "b.md", "none", "Text.")
+    page(f, "c.md", "empty", "Text.", "summary: \"\"\n")
+    page(f, "d.md", "blank", "Text.", "summary: \"  \"\n")
+    page(f, "e.md", "number", "Text.", "summary: 3\n")
+    page(f, "f.md", "more", "Text.\n\n<!--more-->\n\nRest.")
+    page(f, "s/_index.md", "section", "Text.", "cascade: {summary: Passed on.}\n")
+    page(f, "s/g.md", "heir", "Text.")
+    assert_eq(f.build(), "built")
+    has(f.out("index.html"), "own=true:Mine.;none=false:Text.;empty=false:;blank=false:  ;number=false:Text.;more=false:<p>Text.</p>;")
+    has(f.out("index.html"), "section=false:Text.;heir=true:Passed on.;")
+    assert_eq(f.out("a/index.html"), "true")
+    assert_eq(f.out("b/index.html"), "false")
+end summary_is_given
+
 @test("a page is found by its address, under the base URL's path")
 pages_by_path()
     val f = site_with("{{ for k, p <- .site.pagesByPath }}{{ k }}={{ p.title }};{{ end }}")

@@ -7,7 +7,8 @@
        description       ← .page.summary
        image             ← .page.image
        datePublished     ← .page.dateISO
-       prepTime/cookTime/totalTime ← frontmatter (already ISO 8601)
+       prepTime/cookTime/totalTime ← frontmatter, in ISO 8601; left out
+                          where it is no length of time
        recipeYield       ← .page.servings
        recipeIngredient  ← .page.ingredients
        recipeInstructions ← .page.instructions (as HowToStep)
@@ -35,10 +36,10 @@
   "description": "{{ jsonStr (plainify .page.summary) }}"{{ end }}{{ if .page.image }},
   "image": "{{ jsonStr (absURL .page.image) }}"{{ end }}{{ if .page.dateISO }},
   "datePublished": "{{ jsonStr .page.dateISO }}"{{ end }}{{ if .page.author }}{{ if .page.author.name }},
-  "author": { "@type": "Person", "name": "{{ jsonStr .page.author.name }}" }{{ end }}{{ end }}{{ if .page.prepTime }},
-  "prepTime": "{{ jsonStr .page.prepTime }}"{{ end }}{{ if .page.cookTime }},
-  "cookTime": "{{ jsonStr .page.cookTime }}"{{ end }}{{ if .page.totalTime }},
-  "totalTime": "{{ jsonStr .page.totalTime }}"{{ end }}{{ if .page.servings }},
+  "author": { "@type": "Person", "name": "{{ jsonStr .page.author.name }}" }{{ end }}{{ end }}{{ if .page.prepTime and (durationISO .page.prepTime) }},
+  "prepTime": "{{ durationISO .page.prepTime }}"{{ end }}{{ if .page.cookTime and (durationISO .page.cookTime) }},
+  "cookTime": "{{ durationISO .page.cookTime }}"{{ end }}{{ if .page.totalTime and (durationISO .page.totalTime) }},
+  "totalTime": "{{ durationISO .page.totalTime }}"{{ end }}{{ if .page.servings }},
   "recipeYield": "{{ jsonStr .page.servings }}"{{ end }}{{ if .page.category }},
   "recipeCategory": "{{ jsonStr .page.category }}"{{ end }}{{ if .page.cuisine }},
   "recipeCuisine": "{{ jsonStr .page.cuisine }}"{{ end }},
@@ -54,17 +55,6 @@
 </script>
 {{ end }}{{ end }}
 
-{{ if .page.ancestors }}
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {{ for a, i <- .page.ancestors }}{ "@type": "ListItem", "position": {{ i + 1 }}, "name": "{{ jsonStr a.title }}", "item": "{{ jsonStr a.permalink }}" },
-    {{ end }}{ "@type": "ListItem", "position": {{ (.page.ancestors | length) + 1 }}, "name": "{{ jsonStr .page.title }}", "item": "{{ jsonStr .page.permalink }}" }
-  ]
-}
-</script>
-{{ end }}
+{{ partial 'breadcrumbs-jsonld' . }}
 
 {{ end }}

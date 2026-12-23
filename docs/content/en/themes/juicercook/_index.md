@@ -34,7 +34,7 @@ A recipe is a single markdown file with structured frontmatter. The frontmatter 
 title: Sourdough loaf
 date: 2024-03-12
 servings: 1 loaf
-prepTime: PT30M           # ISO 8601 duration — 30 min; shown as written
+prepTime: PT30M           # ISO 8601 duration, shown as "30 min"
 cookTime: PT45M
 totalTime: PT18H          # optional
 image: /img/sourdough.jpg

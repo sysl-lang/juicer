@@ -20,7 +20,7 @@
 
     <h1>{{ .page.title }}</h1>
 
-    {{ if .page.summary }}
+    {{ if .page.summaryGiven }}
     <div class="juicerapi-lead">{{ markdownify .page.summary }}</div>
     {{ end }}
 

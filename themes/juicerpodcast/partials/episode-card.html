@@ -13,7 +13,7 @@
     {{ if .summary }}<p class="juicerpodcast-card-summary">{{ inlinify .summary }}</p>{{ end }}
     <p class="juicerpodcast-card-meta">
       {{ if .dateLong }}<time datetime="{{ .dateISO }}">{{ .dateLong }}</time>{{ end }}
-      {{ if .duration }}{{ if .dateLong }} · {{ end }}<span class="juicerpodcast-card-duration">{{ .duration }}</span>{{ end }}
+      {{ if .duration }}{{ if .dateLong }} · {{ end }}<span class="juicerpodcast-card-duration">{{ durationLong .duration }}</span>{{ end }}
     </p>
     {{ if .audio }}<audio class="juicerpodcast-card-audio" controls preload="none" src="{{ relURL .audio }}"></audio>{{ end }}
   </div>

@@ -126,11 +126,11 @@ Projects opt into the project layout by setting `layout: project`. The home grid
 |----------------|----------|------|
 | `layout`       | `String` | `project` to opt in. Required for the home grid + project layout. |
 | `title`        | `String` | The project name. Required. |
-| `weight`       | `Int`    | Place among the projects of its folder, the lowest first, in the archive and the prev/next order. Projects without one come after, by file name. The home grid has all projects by the path of their files, whatever their weight. |
+| `weight`       | `Int`    | Place among the projects of its folder, the lowest first, in the home grid, the archive and the prev/next order. Projects without one come after, by file name. Where projects are in several folders, the grid has them folder by folder, and a folder's place is the `weight` of its `_index.md`. |
 | `date`         | `Date`   | Used as `dateCreated` in the structured data, and shown in the archive when there is no `year`. It does not order the projects. |
 | `year`         | `String` | Display-only year (e.g. `"2024"` or `"2023–2024"`). Appears on the home card byline, in the meta sidebar, and in the archive. |
 | `tagline`      | `String` | One-line subtitle on the home card under the title. |
-| `summary`      | `String` | Italic subtitle directly under the title on the project page; also `<meta name="description">`, and its line in the archive. Without one, juicer takes the first paragraph of the page. Set `summary: ""` to have none. |
+| `summary`      | `String` | Italic subtitle directly under the title on the project page; also `<meta name="description">`, and its line in the archive. Without one there is no subtitle, and the others have the first paragraph of the page. Set `summary: ""` to have none there either. |
 | `category`     | `String` | Matches a `value` in one of the `[[workCategories]]` rows. Drives the home-page filter chips. |
 | `role`         | `String` | What you did on the project. Renders as a meta-sidebar row. Optional. |
 | `client`       | `String` | Who the project was for. Omit for self-initiated work. |
@@ -150,7 +150,7 @@ indexes (`/work/_index.md`, `/press/_index.md`).
 | Key       | Type     | What |
 |-----------|----------|------|
 | `title`   | `String` | Page heading + `<title>`. |
-| `summary` | `String` | Italic subtitle under the title of a prose page; also `<meta name="description">`. Without one, juicer takes the first paragraph of the page. Set `summary: ""` to have none. |
+| `summary` | `String` | Italic subtitle under the title of a prose page; also `<meta name="description">`, and its line in a list. Without one there is no subtitle, and the others have the first paragraph of the page. Set `summary: ""` to have none there either. |
 | `date`    | `Date`   | Shown under the title in `folder.html` listings. Optional on prose pages. |
 | `weight`  | `Int`    | Place in `folder.html` listings, the lowest first. Pages without one come after, by file name. |
 

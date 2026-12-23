@@ -39,17 +39,6 @@
 </script>
 {{ end }}
 
-{{ if .page.ancestors }}
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {{ for a, i <- .page.ancestors }}{ "@type": "ListItem", "position": {{ i + 1 }}, "name": "{{ jsonStr a.title }}", "item": "{{ jsonStr a.permalink }}" },
-    {{ end }}{ "@type": "ListItem", "position": {{ (.page.ancestors | length) + 1 }}, "name": "{{ jsonStr .page.title }}", "item": "{{ jsonStr .page.permalink }}" }
-  ]
-}
-</script>
-{{ end }}
+{{ partial 'breadcrumbs-jsonld' . }}
 
 {{ end }}

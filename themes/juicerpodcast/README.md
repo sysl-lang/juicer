@@ -18,7 +18,7 @@ title: Talking to Claude
 episode: 12
 date: 2024-04-01
 audio: /audio/ep12.mp3
-duration: PT42M30S           # ISO 8601 — shown on the episode card
+duration: PT42M30S           # or 42:30 — "42 min" on the episode card
 guest: Alice Author
 image: /img/ep12-art.jpg
 summary: A conversation with Alice Author about writing with an AI partner.

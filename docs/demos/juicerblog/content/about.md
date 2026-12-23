@@ -10,16 +10,17 @@ This site exists for one reason: to be a realistic-looking blog so we can iterat
 ## What it exercises
 
 - **Tagging** — most posts carry one or two tags, with `meta` deliberately overloaded (used by three posts) and `life` used exactly once, so the tag cloud has visible weight differences.
-- **Series** — the *Reading on screens* posts are a three-part series by Alice. The series sidebar lists all three; the prev/next buttons step through chronological order across all posts, regardless of series.
+- **Series** — the *Reading on screens* posts are a three-part series by Alice. The series sidebar lists all three.
 - **Multiple authors** — Ed, Alice, and Ben each have author records under `[[authors]]` in `site.toml`. One post (*Why static sites still win*) has co-authors.
 - **Date archives** — `dateArchives = true` in `site.toml`, so `/2024/`, `/2024/07/`, `/2024/08/`, etc., land as their own pages.
 - **Aliases** — *Why static sites still win* declares two old URLs that resolve via meta-refresh.
-- **Permalinks** — `[permalinks] posts = ":year/:month/:slug/"` — every post lives under its date, so the URL survives a re-tagging.
-- **Atom feeds** — `/feed.xml` aggregates everything; per-section feeds drop in too.
+- **Permalinks** — `[permalinks] posts = ":year/:month/:slug/"` in `site.toml` — every page in `content/posts/` is at the year and month of its date, such as `/2024/08/coffee-rituals/`. The name `posts` is the folder's.
+- **Pagination** — `paginate = 4`, so [the list of posts](/posts/) takes three pages.
+- **Atom feeds** — `/feed.xml` has every post, and each tag has a feed of its own.
 
 ## Why a third demo blog
 
-Two reasons. First, a theme is only as good as the content you can iterate on, and stock-Lorem-ipsum hides exactly the design problems that show up in real text — tag cloud imbalance, series sidebars with awkward title lengths, multi-author bylines that need to wrap, posts with figures vs. without. Second, every Phase-2 engine feature ships with a layout in juicerblog, and a layout that has no demo content is a layout that breaks at the next refactor without anybody noticing.
+Two reasons. First, a theme is only as good as the content you can iterate on, and stock-Lorem-ipsum hides exactly the design problems that show up in real text — tag cloud imbalance, series sidebars with awkward title lengths, multi-author bylines that need to wrap, posts with figures vs. without. Second, every blog feature of the engine ships with a layout in juicerblog, and a layout that has no demo content is a layout that breaks at the next refactor without anybody noticing.
 
 ## How a "page" is different from a "post"
 

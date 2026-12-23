@@ -6,7 +6,7 @@
      // is the sidebar's job. }}
   <article class="juicerstudy-landing">
     <h1>{{ .page.title }}</h1>
-    {{ if .page.summary }}<p class="juicerstudy-lead">{{ inlinify .page.summary }}</p>{{ end }}
+    {{ if .page.summaryGiven }}<p class="juicerstudy-lead">{{ inlinify .page.summary }}</p>{{ end }}
     {{ .content }}
   </article>
 
@@ -61,7 +61,7 @@
         {{ .page.title }}
       {{ end }}
     </h1>
-    {{ if .page.summary }}
+    {{ if .page.summaryGiven }}
       <p class="juicerstudy-hero-summary">{{ inlinify .page.summary }}</p>
     {{ end }}
 

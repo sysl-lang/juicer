@@ -136,13 +136,13 @@ counts()
 
         defer f.remove()
 
-        write_page(f, "a.md", "A", "tags: [x]\n")
+        write_page(f, "a.md", "A", "tags: [x]\naudio: /a.mp3\n")
         built(f)
         has(on_one_line(f.out("tags/x/index.html")), one)
         if theme != "juicerwiki" then
             has(on_one_line(f.out("tags/index.html")), if theme == "juicerblog" then "1 tag across" else "1 tag<")
 
-        write_page(f, "b.md", "B", "tags: [x, y]\n")
+        write_page(f, "b.md", "B", "tags: [x, y]\naudio: /b.mp3\n")
         built(f)
         has(on_one_line(f.out("tags/x/index.html")), more)
 
@@ -276,6 +276,126 @@ portfolio_filter()
     lacks(css, "data-category")
 end portfolio_filter
 
+/** Assert that these stand in `html` one after another. */
+private in_order(html: string, parts: []string)
+    var from = 0usize
+
+    for p in parts
+        val at = html[from..<html.len].index_of(p)
+
+        assert(at.is_some(), s"'$p' is not after those before it in: $html")
+        from += at.unwrap_or(0) + p.len
+
+@test("the grid of juicerportfolio and the menu on juicercafe's home page go by weight, then by file name")
+grids_by_weight()
+    for (theme, layout) in [("juicerportfolio", "project"), ("juicercafe", "menu-section")]
+        val f = themed(theme)
+
+        defer f.remove()
+
+        for (name, more) in [("a", ""), ("b", "weight: 2\n"), ("c", "weight: 1\n")]
+            write_page(f, s"work/$name.md", s"Work $name", s"layout: $layout\n$more")
+
+        built(f)
+        in_order(f.out("index.html"), ["href=\"/sub/work/c/\"", "href=\"/sub/work/b/\"", "href=\"/sub/work/a/\""])
+    end for
+
+    // Folder by folder, by the weight of each.
+    val f = themed("juicerportfolio")
+
+    defer f.remove()
+
+    write_page(f, "old/_index.md", "Old", "weight: 2\n")
+    write_page(f, "old/a.md", "A", "layout: project\nweight: 1\n")
+    write_page(f, "recent/_index.md", "Recent", "weight: 1\n")
+    write_page(f, "recent/b.md", "B", "layout: project\nweight: 5\n")
+    built(f)
+    in_order(f.out("index.html"), ["href=\"/sub/recent/b/\"", "href=\"/sub/old/a/\""])
+end grids_by_weight
+
+@test("only a page with a recording is an episode of juicerpodcast")
+podcast_episodes()
+    val f = themed("juicerpodcast")
+
+    defer f.remove()
+
+    write_page(f, "s/_index.md", "Season")
+    write_page(f, "s/a.md", "An episode", "date: 2026-01-02\naudio: /a.mp3\ntags: [x, y]\n")
+    write_page(f, "s/b.md", "Some news", "date: 2026-01-03\ntags: [x]\n")
+    built(f)
+
+    val home = f.out("index.html")
+
+    has(home, "Recent episodes")
+    has(home, ">An episode</a>")
+    lacks(home, "Some news")
+    has(f.out("s/index.html"), "aria-label=\"Pages in Season\"")
+    has(f.out("s/index.html"), ">Some news</a>")
+    has(on_one_line(f.out("tags/x/index.html")), "2 pages<")
+    has(on_one_line(f.out("tags/y/index.html")), "1 episode<")
+
+    f.write("content/s/b.md", "---\ntitle: Some news\naudio: /b.mp3\ndate: 2026-01-03\n---\n")
+    built(f)
+    in_order(f.out("index.html"), [">Some news</a>", ">An episode</a>"])
+    has(f.out("s/index.html"), "aria-label=\"Episodes in Season\"")
+end podcast_episodes
+
+@test("a podcast without an episode has no list of them on its home page")
+podcast_without_episodes()
+    val f = themed("juicerpodcast")
+
+    defer f.remove()
+
+    write_page(f, "news.md", "News", "date: 2026-01-03\n")
+    built(f)
+    lacks(f.out("index.html"), "Recent episodes")
+
+@test("a page of juicerpodcast has a line for its date, length and guest if it has any of them")
+podcast_meta_line()
+    val f = themed("juicerpodcast")
+
+    defer f.remove()
+
+    for (name, more) in [("none", ""), ("date", "date: 2026-01-03\n"), ("length", "duration: 60\n"), ("guest", "guest: Ann\n")]
+        write_page(f, s"$name.md", name, more)
+
+    built(f)
+
+    for name in ["none", "date", "length", "guest"]
+        assert_eq(f.out(s"$name/index.html").contains("juicerpodcast-episode-meta"), name != "none", name)
+end podcast_meta_line
+
+@test("a length of time is told to readers in hours and minutes, and to search engines in ISO 8601")
+durations_in_themes()
+    for (written, shown, iso) in [("PT42M30S", "42 min", "PT42M30S"), ("1:05:30", "1 h 5 min", "PT1H5M30S"),
+                                  ("2550", "42 min", "PT42M30S"), ("half an hour", "half an hour", "")]
+        val pod = themed("juicerpodcast")
+        val cook = themed("juicercook")
+
+        defer pod.remove()
+        defer cook.remove()
+
+        write_page(pod, "a.md", "A", s"date: 2026-01-02\naudio: /a.mp3\nduration: $written\ntags: [x]\n")
+        built(pod)
+
+        for file in ["index.html", "a/index.html", "tags/x/index.html"] do has(pod.out(file), s">$shown</span>")
+
+        write_page(cook, "a.md", "A", s"date: 2026-01-02\nprepTime: $written\ncookTime: $written\ntotalTime: $written\ningredients: [x]\n")
+        write_page(cook, "b.md", "B", s"date: 2026-01-02\ncookTime: $written\n")
+        built(cook)
+        assert_eq(count_of(cook.out("a/index.html"), s"<dd>$shown</dd>"), 3)
+        assert_eq(count_of(cook.out("index.html"), s"⏲ $shown</span>"), 2)
+
+        for key in ["duration", "prepTime", "cookTime", "totalTime"]
+            val html = (if key == "duration" then pod else cook).out("a/index.html")
+
+            if iso == "" then lacks(html, s"\"$key\":") else has(html, s"\"$key\": \"$iso\"")
+    end for
+end durations_in_themes
+
+/** How many times a part stands in a text. */
+private count_of(text: string, part: string) -> int = int(text.split(part).len) - 1
+
 @test("the section-list of juicerstudy lists the pages and the sections of its own section")
 study_section_list()
     val f = themed("juicerstudy")
@@ -295,20 +415,36 @@ study_section_list()
     has(html, "<span class=\"juicerstudy-section-list-title\">In</span>")
 end study_section_list
 
-@test("a home page without a title goes by the site's name in the breadcrumbs that search engines get")
-untitled_home()
-    for theme in ["juicerlanding", "juicerportfolio", "juicerstudy"]
+@test("a page without a title goes by its slug in the breadcrumbs, and the home page by the site's name")
+untitled_ancestors()
+    for theme in THEMES
         val f = themed(theme)
 
         defer f.remove()
 
         f.write("content/_index.md", "Words.\n")
-        write_page(f, "a.md", "A")
+        f.write("content/some-notes/_index.md", "Words.\n")
+        f.write("content/some-notes/b.md", "Words.\n")
+        write_page(f, "some-notes/a.md", "A \"b\"")
         built(f)
-        has(f.out("a/index.html"), "\"position\": 1, \"name\": \"S\", \"item\": \"http://x.org/sub/\"")
-        has(f.out("a/index.html"), "\"position\": 2, \"name\": \"A\"")
+
+        val html = f.out("some-notes/a/index.html")
+
+        for part in ["\"position\": 1, \"name\": \"S\", \"item\": \"http://x.org/sub/\"",
+                     "\"position\": 2, \"name\": \"some-notes\", \"item\": \"http://x.org/sub/some-notes/\"",
+                     "\"position\": 3, \"name\": \"A \\\"b\\\"\", \"item\": \"http://x.org/sub/some-notes/a/\""]
+            assert(html.contains(part), s"$theme: '$part' is not in: $html")
+
+        has(f.out("some-notes/b/index.html"), "\"position\": 3, \"name\": \"b\"")
+
+        // The breadcrumbs that a reader sees.
+        if theme == "juicerdocs" || theme == "juicerapi" || theme == "juicerstudy" then
+            has(html, "breadcrumbs-link\">S</a>")
+            has(html, "breadcrumbs-link\">some-notes</a>")
+
+        lacks(f.out("index.html"), "\"@type\": \"BreadcrumbList\"")
     end for
-end untitled_home
+end untitled_ancestors
 
 @test("the measure of juicerlanding is that of the prose, which without it is as wide as the page's column")
 landing_measure()
@@ -375,6 +511,77 @@ summaries_in_templates()
 
     assert(n > 50, s"$n")
 end summaries_in_templates
+
+@test("a page has its summary above its text where its author wrote one, and has the start of the text once")
+leads()
+    // The layouts of each theme that show the summary of their own page.
+    val shows = [("juicerapi", "file api-module api-index"), ("juicercafe", "menu-section"), ("juicerchurch", "ministry"),
+                 ("juicercook", "file"), ("juicerdocs", "file"), ("juicergallery", "file"), ("juicerlanding", "file"),
+                 ("juicerpodcast", "file"), ("juicerportfolio", "file project"), ("juicerstudy", "file"), ("juicerwiki", "file")]
+
+    // What the reader sees, without what is for search engines.
+    val body = (f: &Fixture, file: string) ->
+        val html = f.out(file)
+
+        html[html.index_of("<body").expect("a body")..<html.len]
+
+    for theme in THEMES
+        val f = themed(theme)
+
+        defer f.remove()
+
+        f.write("content/_index.md", "---\ntitle: Home\n---\n\nHome words.\n")
+        f.write("content/s/_index.md", "---\ntitle: Section\n---\n\nSection words.\n")
+        f.write("content/s/t/_index.md", "---\ntitle: Inner\nsummary: Inner lead.\n---\n\nInner words.\n")
+        f.write("content/s/more.md", "---\ntitle: More\n---\n\nFirst words.\n\n<!--more-->\n\nThe rest.\n")
+
+        var layouts = "file"
+
+        for (name, own) in shows do if name == theme then layouts = own
+
+        for layout in layouts.split(" ")
+            val front = if layout == "file" then "" else s"layout: $layout\n"
+
+            f.write(s"content/s/$layout-none.md", s"---\ntitle: T\n$front---\n\nPage words.\n")
+            f.write(s"content/s/$layout-empty.md", s"---\ntitle: T\nsummary: \"\"\n$front---\n\nPage words.\n")
+            f.write(s"content/s/$layout-own.md", s"---\ntitle: T\nsummary: A *lead*.\n$front---\n\nPage words.\n")
+
+        built(f)
+
+        val once = (file: string, words: string) -> assert_eq(count_of(body(f, file), words), 1, s"$theme, $file")
+
+        once("index.html", "Home words.")
+        once("s/index.html", "Section words.")
+        once("s/t/index.html", "Inner words.")
+        once("s/more/index.html", "First words.")
+        has(f.out("s/more/index.html"), "<meta name=\"description\" content=\"First words.\">")
+
+        for layout in layouts.split(" ")
+            once(s"s/$layout-none/index.html", "Page words.")
+            once(s"s/$layout-empty/index.html", "Page words.")
+            once(s"s/$layout-own/index.html", "Page words.")
+
+            for (name, own) in shows
+                if name == theme then in_order(body(f, s"s/$layout-own/index.html"), ["A <em>lead</em>.", "Page words."])
+    end for
+end leads
+
+@test("a section says its summary above its text, and a list has the start of a page's text where it has no summary")
+section_leads()
+    for theme in ["juicercook", "juicerdocs", "juicerpodcast", "juicerstudy", "juicerwiki"]
+        val f = themed(theme)
+
+        defer f.remove()
+
+        f.write("content/s/_index.md", "---\ntitle: S\nsummary: A lead.\n---\n\nSection words.\n")
+        f.write("content/s/a.md", "---\ntitle: A\n---\n\nPage words.\n")
+        built(f)
+
+        val html = f.out("s/index.html")
+
+        in_order(html[html.index_of("<body").expect("a body")..<html.len], ["A lead.", "Section words.", "Page words."])
+    end for
+end section_leads
 
 @test("a list shows the Markdown of a summary, a card shows it without its links, and search engines get its words")
 summaries_in_lists()
@@ -546,6 +753,28 @@ demo_avatars()
         assert(n > 2, name)
     end for
 end demo_avatars
+
+@test("a section that a demo gives an address to in permalinks is a folder with pages in it")
+demo_permalinks()
+    var n = 0
+
+    for name in sysl.fs.entries(repository("docs/demos")).expect("the demos")
+        if !sysl.fs.is_file(repository(s"docs/demos/$name/site.toml")) then continue
+
+        val config = demo(name)
+
+        config.settings.node("permalinks") match
+            None -> ()
+            Some(table) ->
+                for section in table.fields
+                    val dir = join(join(config.source, "content"), section.key)
+
+                    assert(sysl.fs.is_dir(dir) && files_in(dir, ".md").len() > 1, s"$name has no pages in $dir")
+                    n += 1
+    end for
+
+    assert(n > 1, s"$n")
+end demo_permalinks
 
 @test("the juicerlanding demo says what stands above its logos")
 demo_trust_label() =

@@ -97,6 +97,13 @@ struct Markup
     end summary
 end Markup
 
+/** Whether a page's summary is one that its author wrote, or that it inherits, and not the beginning of its
+ * text. An empty one is none.
+ */
+summary_given(front: squiggly.Value) -> bool = front.get("summary") match
+    Some(squiggly.Str(s)) -> s.trim() != ""
+    _ -> false
+
 /** The Markdown settings of a site, with the grammars its code is highlighted by. */
 site_markup(config: Config, grammars: Grammars) -> Markup = Markup(config.heading_shift, grammars)
 

@@ -782,6 +782,38 @@ private[juicer] seconds_in(written: string) -> Option[long]
     if any && from == written.len then Some(total) else None
 end seconds_in
 
+/** A length of time as a reader is told it: `42 min`, `1 h 5 min`, or `30 s` where it is under a minute. Seconds over
+ * whole minutes are left out. What `seconds_in` does not read stays as it is.
+ */
+private[juicer] long_duration(written: string) -> string
+    val s = seconds_in(written.trim()) match
+        Some(n) -> n
+        None -> return written
+    val hours = s / 3600
+    val minutes = s % 3600 / 60
+
+    if hours > 0 && minutes > 0 then s"$hours h $minutes min"
+    elif hours > 0 then s"$hours h"
+    elif minutes > 0 then s"$minutes min"
+    else s"$s s"
+end long_duration
+
+/** A length of time in ISO 8601, as search engines take it, and "" for what `seconds_in` does not read. One that is
+ * written so already stays as it is.
+ */
+private[juicer] iso_duration(written: string) -> string
+    val text = written.trim()
+    val s = seconds_in(text) match
+        Some(n) -> n
+        None -> return ""
+
+    if text.starts_with("P") then return text
+
+    val part = (n: long, unit: string) -> if n > 0 then s"$n$unit" else ""
+
+    if s == 0 then "PT0S" else s"PT${part(s / 3600, "H")}${part(s % 3600 / 60, "M")}${part(s % 60, "S")}"
+end iso_duration
+
 /** Digits alone, and not so many that a sum of them could be too large. */
 private count(s: string) -> Option[long]
     if s == "" || s.len > 9 || !s.bytes.iter().all(b -> b.is_digit()) then return None

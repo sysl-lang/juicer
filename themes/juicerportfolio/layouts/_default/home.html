@@ -1,8 +1,8 @@
 <!-- Portfolio home: optional intro paragraph from _index.md content,
-     then a project grid sourced from .site.pages filtered to
-     `layout: project`. Same pattern juicercafe uses for its menu
-     strip — projects opt in by setting `layout: project` in their
-     frontmatter, and the grid silently sorts/limits across them.
+     then a grid of every page with `layout: project`, wherever it is
+     in the site. They are in reading order, as in the archive and the
+     prev/next links: folder by folder, and in each the lowest `weight`
+     first, then those without one by file name.
 
      Optional [[workCategories]] in site.toml render as filter chips
      above the grid; clicking a chip toggles a tiny JS that filters

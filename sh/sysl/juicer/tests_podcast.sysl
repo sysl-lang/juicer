@@ -488,6 +488,21 @@ podcast_seconds()
                   "-5", "P1H", "PTT1S", "9999999999"]
         assert_eq(seconds_in(wrong), None)
 
+@test("a length of time is read in any form, and written for readers and in ISO 8601")
+podcast_durations()
+    for (written, long, iso) in [("PT42M30S", "42 min", "PT42M30S"), ("PT1H5M", "1 h 5 min", "PT1H5M"), ("PT1H", "1 h", "PT1H"),
+                                 ("42:30", "42 min", "PT42M30S"), ("1:05:59", "1 h 5 min", "PT1H5M59S"),
+                                 (" 3600 ", "1 h", "PT1H"), ("PT59M59S", "59 min", "PT59M59S"), ("45", "45 s", "PT45S"),
+                                 ("0", "0 s", "PT0S"), ("P1D", "24 h", "P1D"), ("pt1m", "1 min", "PT1M"),
+                                 ("PT65M", "1 h 5 min", "PT65M"), ("1:00:07", "1 h", "PT1H7S")]
+        assert_eq(long_duration(written), long)
+        assert_eq(iso_duration(written), iso)
+
+    for other in ["42 min", "an hour", "", "P1M"]
+        assert_eq(long_duration(other), other)
+        assert_eq(iso_duration(other), "")
+end podcast_durations
+
 @test("a time in a feed is RFC 2822's")
 podcast_dates()
     assert_eq(mail_date(Instant(0), Offset(0)), "Thu, 01 Jan 1970 00:00:00 +0000")
