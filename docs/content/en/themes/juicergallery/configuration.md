@@ -121,20 +121,20 @@ accentDark   = "#f59e0b"
 | `accentDark`      | `#f59e0b`              | `accent` in dark mode. |
 | `fontSans`        | system stack           | Body + UI font. |
 | `fontSerif`       | `'Iowan Old Style', 'Cormorant Garamond', Georgia, …` | Headings, brand, quotations. |
+| `fontMono`        | the browser's monospace font | Code. |
 | `gutter`          | `1rem`                 | Space between photos, across and down, and at the sides of the page. Drop to `0.5rem` for a denser feel. |
 | `radiusLg`        | `0.375rem`             | Corners of covers and photos. |
 | `logo`            | unset                  | Path of a picture shown before the site's name in the topbar. |
 
-An `accent` that you set is for light mode alone. In dark mode the theme has its own until you set `accentDark`.
+Where you set `accent` and not `accentDark`, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours).
 
-These keys set a CSS variable that no rule of the theme uses. They are there for a stylesheet of your own:
+The theme is quiet round the photos: `accent` is its one colour, and nothing in it has the colour of `brand`, `brandStrong` or `brandSoft`. These keys set a CSS variable for a stylesheet of your own:
 
 | Token             | Variable         | Default                | Default in dark mode |
 |-------------------|------------------|------------------------|----------------------|
 | `brand`, `brandDark`             | `--brand`        | `#1f2937` | `#f3f1ec` |
 | `brandStrong`, `brandStrongDark` | `--brand-strong` | `#0b1220` | `#ffffff` |
 | `brandSoft`, `brandSoftDark`     | `--brand-soft`   | `#e5e7eb` | `rgba(243, 241, 236, 0.16)` |
-| `fontMono`                       | `--font-mono`    | system monospace stack | the same |
 
 The text itself is in `--ink`, which has no key: set the variable in a stylesheet listed under `customCSS`.
 

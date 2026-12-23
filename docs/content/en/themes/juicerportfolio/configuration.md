@@ -103,11 +103,9 @@ All optional. Anything you don't set keeps the warm-paper / rust defaults. The f
 | `brand`            | `--brand`        | `#c4633b` (warm rust)  | The single accent — link hover, active filter chip, project meta link, blockquote rule. |
 | `brandStrong`      | `--brand-strong` | `#8a3f22`              | Links in the prose and in the meta sidebar, under the pointer. |
 | `brandSoft`        | `--brand-soft`   | `#f4e6dc`              | The line under links in the prose and in the meta sidebar. |
-| `accent`           | `--accent`       | `#2b2620` (near-black) | The theme's style sheet uses it nowhere. It is there for your own `customCSS`. |
 | `brandDark`        | `--brand` *(dark)* | `#d6845f`            | Lifted rust for dark backgrounds. |
 | `brandStrongDark`  | `--brand-strong` *(dark)* | `#f0a982`     | |
 | `brandSoftDark`    | `--brand-soft` *(dark)* | `rgba(214,132,95,0.16)` | |
-| `accentDark`       | `--accent` *(dark)* | `#ede7d9`           | |
 | `fontSans`         | `--font-sans`    | system-ui stack | Body / UI / nav face. |
 | `fontSerif`        | `--font-serif`  | Iowan Old Style stack | Headings, brand, quotations, gallery captions. |
 | `fontMono`         | `--font-mono`    | system mono stack | Code in writeups. |
@@ -116,7 +114,9 @@ All optional. Anything you don't set keeps the warm-paper / rust defaults. The f
 | `radiusLg`         | `--radius-lg`    | `0.375rem` | Border-radius of the pictures in the home grid and the gallery. |
 | `logo`             | (none)           | unset | Path to a small image; rendered next to the brand name in the topbar. |
 
-A `*Dark` key is not derived from its light one. Where you set only the light one, dark mode has the theme's own colour.
+Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue.
+
+Nothing in the theme has the colour of `accent`, or of `leaf`. `accent` sets `--accent` (`#2b2620`; dark `#ede7d9`) for your own `customCSS`.
 
 ## Per-project frontmatter
 

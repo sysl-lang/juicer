@@ -21,9 +21,9 @@
 <!-- Site-supplied stylesheets, loaded AFTER the bundled theme CSS so
      they can override anything. Drop your file in static/site.css and
      set `customCSS = ["site.css"]` in site.toml; the list takes any
-     number of paths in the order to load them. -->
-{{ if .site.customCSS }}{{ for css <- .site.customCSS }}<link rel="stylesheet" href="{{ relURL css }}" />
-{{ end }}{{ end }}
+     number of paths in the order to load them. The colours, fonts and
+     sizes of the site's [juicerstudy] table come after them. -->
+{{ partial 'site-style' {site: .site, own: .site.juicerstudy} }}
 
 {{ if .site.juicerstudy.math }}
 <!--
@@ -56,36 +56,4 @@
           ],
           throwOnError: false
         });"></script>
-{{ end }}
-
-{{ if .site.juicerstudy }}
-<!--
-  Site-supplied palette overrides — set under [juicerstudy] in site.toml:
-    brand, brandStrong, brandSoft, accent, leaf  (light defaults)
-    brandDark, brandStrongDark, brandSoftDark, accentDark, leafDark  (dark overrides)
-  Anything left unset falls through to the theme defaults in juicerstudy.css.
--->
-<style>
-  :root {
-    {{ if .site.juicerstudy.brand        }}--brand: {{ .site.juicerstudy.brand }};{{ end }}
-    {{ if .site.juicerstudy.brandStrong  }}--brand-strong: {{ .site.juicerstudy.brandStrong }};{{ end }}
-    {{ if .site.juicerstudy.brandSoft    }}--brand-soft: {{ .site.juicerstudy.brandSoft }};{{ end }}
-    {{ if .site.juicerstudy.accent       }}--accent: {{ .site.juicerstudy.accent }};{{ end }}
-    {{ if .site.juicerstudy.leaf         }}--leaf: {{ .site.juicerstudy.leaf }};{{ end }}
-    {{ if .site.juicerstudy.fontSans     }}--font-sans: {{ .site.juicerstudy.fontSans }};{{ end }}
-    {{ if .site.juicerstudy.fontSerif    }}--font-serif: {{ .site.juicerstudy.fontSerif }};{{ end }}
-    {{ if .site.juicerstudy.fontMono     }}--font-mono: {{ .site.juicerstudy.fontMono }};{{ end }}
-    {{ if .site.juicerstudy.contentMax   }}--content-max: {{ .site.juicerstudy.contentMax }};{{ end }}
-    {{ if .site.juicerstudy.sidebarW     }}--sidebar-w: {{ .site.juicerstudy.sidebarW }};{{ end }}
-    {{ if .site.juicerstudy.railW        }}--rail-w: {{ .site.juicerstudy.railW }};{{ end }}
-    {{ if .site.juicerstudy.radiusLg     }}--radius-lg: {{ .site.juicerstudy.radiusLg }};{{ end }}
-  }
-  [data-theme="dark"] {
-    {{ if .site.juicerstudy.brandDark        }}--brand: {{ .site.juicerstudy.brandDark }};{{ end }}
-    {{ if .site.juicerstudy.brandStrongDark  }}--brand-strong: {{ .site.juicerstudy.brandStrongDark }};{{ end }}
-    {{ if .site.juicerstudy.brandSoftDark    }}--brand-soft: {{ .site.juicerstudy.brandSoftDark }};{{ end }}
-    {{ if .site.juicerstudy.accentDark       }}--accent: {{ .site.juicerstudy.accentDark }};{{ end }}
-    {{ if .site.juicerstudy.leafDark         }}--leaf: {{ .site.juicerstudy.leafDark }};{{ end }}
-  }
-</style>
 {{ end }}

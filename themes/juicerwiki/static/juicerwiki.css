@@ -41,8 +41,10 @@
 }
 
 [data-theme="dark"] {
-  --brand-strong: #ffffff;
-  --accent:       #d99a52;
+  --brand:        var(--derived-brand, var(--ink));
+  --brand-strong: var(--derived-brand-strong, #ffffff);
+  --brand-soft:   var(--derived-brand-soft, var(--surface-soft));
+  --accent:       var(--derived-accent, #d99a52);
   --accent-soft:  rgba(217, 154, 82, 0.16);
 
   --bg:           #1a140d;

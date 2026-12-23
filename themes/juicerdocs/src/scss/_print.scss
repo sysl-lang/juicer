@@ -2,14 +2,14 @@
  * 16. Print
  *
  * A page on paper is its article: no navigation, no controls, black on white
- * whichever mode the screen is in. Last in the cascade, and `html` in the
- * token rule outranks both the dark palette and a site's own.
+ * whichever mode the screen is in. Last in the cascade, and the repeated
+ * `:root` of the token rule outranks both the dark palette and a site's own.
  * ============================================================ */
 
 @media print {
   @page { margin: 16mm 15mm; }
 
-  html:root {
+  html:root:root:root {
     --bg: #ffffff;
     --bg-soft: #ffffff;
     --surface: #f2f2f2;

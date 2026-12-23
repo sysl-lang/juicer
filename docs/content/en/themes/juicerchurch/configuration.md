@@ -152,6 +152,8 @@ All optional. Anything you don't set keeps the sage-green defaults.
 
 The site is light for everyone unless you set `darkMode = true`. Every page then follows the reader's system, and the topbar has a button that switches between light and dark. The reader's choice is remembered in the browser. Printed pages are always light.
 
+Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue.
+
 ## Per-page frontmatter
 
 ### Sermon pages

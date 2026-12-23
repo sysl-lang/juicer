@@ -29,6 +29,7 @@
   --ink-faint: #64748b;             /* meta text */
   --rule:      #e2dfd5;             /* hairlines */
   --rule-soft: #f1eee4;             /* subtler hairlines */
+  --border:    var(--rule);         /* the lines of the calendar, and around cards */
 
   /* Code (rare on a church site, but keep for the occasional embed) */
   --code-bg:     #f1eee4;
@@ -58,11 +59,11 @@
   :root[data-theme="dark"] {
     color-scheme: dark;
 
-    --brand:        #8eb085;          /* lighter sage for dark bg */
-    --brand-strong: #b3cba9;
-    --brand-soft:   rgba(142, 176, 133, 0.18);
-    --accent:       #d28968;          /* warm terracotta, lifted */
-    --leaf:         #84cc16;
+    --brand:        var(--derived-brand, #8eb085);  /* lighter sage for dark bg */
+    --brand-strong: var(--derived-brand-strong, #b3cba9);
+    --brand-soft:   var(--derived-brand-soft, rgba(142, 176, 133, 0.18));
+    --accent:       var(--derived-accent, #d28968);  /* warm terracotta, lifted */
+    --leaf:         var(--derived-leaf, #84cc16);
 
     --bg:        #1c2620;             /* deep forest */
     --surface:   #283531;

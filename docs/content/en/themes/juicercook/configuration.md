@@ -147,7 +147,6 @@ url   = "/breads/"
 |---------------|--------------------------|------|
 | `brand`       | `#7a2e10`                | Headings and the site's name. |
 | `brandStrong` | `#4a1908`; dark `#ffd2b0` | Links under the pointer. |
-| `brandSoft`   | `#f4d9c4`; dark `rgba(255, 176, 133, 0.16)` | Sets `--brand-soft`. No rule of the theme uses it; it is there for a stylesheet of your own. |
 | `accent`      | `#c0571d`                | Links, step numbers, borders under the pointer. |
 | `brandDark`   | `#ffb085`                | `brand` in dark mode. |
 | `accentDark`  | `#f5915a`                | `accent` in dark mode. |
@@ -157,4 +156,6 @@ url   = "/breads/"
 | `logo`        | unset                    | Path of a picture shown before the site's name in the topbar. |
 | `categories`  | unset                    | `{label, url}` entries, the chips above the home page's recipes. |
 
-A colour that you set is for light mode alone. In dark mode the theme has its own until you set the key that ends in `Dark`: `brandDark`, `brandStrongDark`, `brandSoftDark`, `accentDark`.
+Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours). The key for `brandStrong` is `brandStrongDark`.
+
+Nothing in the theme has the colour of `brandSoft`, or of `leaf`. `brandSoft` sets `--brand-soft` (`#f4d9c4`; dark `rgba(255, 176, 133, 0.16)`) for a stylesheet of your own.

@@ -43,10 +43,10 @@
 }
 
 [data-theme="dark"] {
-  --brand:        #ffb085;
-  --brand-strong: #ffd2b0;
-  --brand-soft:   rgba(255, 176, 133, 0.16);
-  --accent:       #f5915a;
+  --brand:        var(--derived-brand, #ffb085);
+  --brand-strong: var(--derived-brand-strong, #ffd2b0);
+  --brand-soft:   var(--derived-brand-soft, rgba(255, 176, 133, 0.16));
+  --accent:       var(--derived-accent, #f5915a);
   --accent-soft:  rgba(245, 145, 90, 0.18);
 
   --bg:           #1a1208;

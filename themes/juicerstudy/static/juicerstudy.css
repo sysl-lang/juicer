@@ -134,11 +134,11 @@ hr {
   --fg-soft:      #d1cab5;
   --muted:        #9a9275;
 
-  --brand:        #93c5fd;
-  --brand-strong: #bfdbfe;
-  --brand-soft:   rgba(147, 197, 253, 0.14);
-  --accent:       #fdba74;
-  --leaf:         #86efac;
+  --brand:        var(--derived-brand, #93c5fd);
+  --brand-strong: var(--derived-brand-strong, #bfdbfe);
+  --brand-soft:   var(--derived-brand-soft, rgba(147, 197, 253, 0.14));
+  --accent:       var(--derived-accent, #fdba74);
+  --leaf:         var(--derived-leaf, #86efac);
 
   --code-bg:      #1d1b15;
   --code-fg:      #ede7d5;
@@ -999,7 +999,7 @@ hr {
 .juicerstudy-hero-figure figcaption {
   padding: 0.6rem 1rem 0.8rem;
   font-size: 0.875rem;
-  color: var(--fg-muted);
+  color: inherit;
   font-style: italic;
   background: var(--surface);
 }

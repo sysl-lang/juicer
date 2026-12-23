@@ -8,10 +8,11 @@
    // every layout that writes a <head> of its own: the 404 page, and the pages
    // of tags, authors and dates.
    //
-   // A colour's plain name is for the light palette alone, since a heading in it
-   // might not be seen in the dark, and its `Dark` one for the dark palette, which
-   // is for screens: paper is light. What the site leaves out keeps the value it
-   // has in the theme's style sheet.
+   // A colour's plain name is for the light palette, since a heading in it might
+   // not be seen in the dark, and its `Dark` one for the dark palette, which is for
+   // screens: paper is light. Without its `Dark` one the dark palette has a shade
+   // made from the light one, by `derived-colours`. A colour with neither keeps the
+   // value it has in the theme's style sheet.
    //
    // With `darkMode = true` a page follows the reader's system, or what the
    // reader chose last with the button in the topbar. Most themes always do. }}
@@ -27,10 +28,14 @@
     {{ if .own.measure }}--measure: {{ .own.measure }};{{ end }}
     {{ if .own.gutter }}--gutter: {{ .own.gutter }};{{ end }}
     {{ if .own.radiusLg }}--radius-lg: {{ .own.radiusLg }};{{ end }}
+    {{ if .own.contentMax }}--content-max: {{ .own.contentMax }};{{ end }}
+    {{ if .own.sidebarW }}--sidebar-w: {{ .own.sidebarW }};{{ end }}
+    {{ if .own.railW }}--rail-w: {{ .own.railW }};{{ end }}
   }
   :root:not([data-theme="dark"]) {
     {{ partial 'light-colours' .own }}
   }
+  {{ partial 'derived-colours' .own }}
   @media print {
     :root[data-theme="dark"] {
       {{ partial 'light-colours' .own }}

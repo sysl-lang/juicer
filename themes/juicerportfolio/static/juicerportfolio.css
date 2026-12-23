@@ -60,10 +60,10 @@
 }
 
 [data-theme="dark"] {
-  --brand:        #d6845f;          /* lifted rust for dark bg */
-  --brand-strong: #f0a982;
-  --brand-soft:   rgba(214, 132, 95, 0.16);
-  --accent:       #ede7d9;
+  --brand:        var(--derived-brand, #d6845f);  /* lifted rust for dark bg */
+  --brand-strong: var(--derived-brand-strong, #f0a982);
+  --brand-soft:   var(--derived-brand-soft, rgba(214, 132, 95, 0.16));
+  --accent:       var(--derived-accent, #ede7d9);
 
   --bg:           #161311;          /* deep warm-charcoal */
   --bg-soft:      #1d1916;
