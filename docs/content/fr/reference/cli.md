@@ -5,10 +5,7 @@ weight: 10
 ---
 
 La CLI de juicer a quatre sous-commandes : `build`, `serve`, `config` et
-`theme` (avec les sous-sous-commandes `add` / `upgrade`). Chaque commande
-s'exécute sur JVM, Scala.js (Node) et Scala Native — `serve` et son
-observateur de rechargement à chaud utilisent [microserve](https://github.com/edadma/microserve)
-pour le HTTP et la surveillance de fichiers multiplateformes.
+`theme` (avec les sous-sous-commandes `add` / `upgrade`).
 
 ## Options globales
 
@@ -24,9 +21,9 @@ sous-commande sur la ligne de commande :
 | `--version`             | Affiche la version et quitte. |
 
 ```bash
-sbt 'juicerJVM/run --baseurl https://staging.example.com/ build -s docs'
-sbt 'juicerJVM/run --config simple build -s notes'
-sbt 'juicerJVM/run -v build -s docs'
+juicer --baseurl https://staging.example.com/ build -s docs
+juicer --config simple build -s notes
+juicer -v build -s docs
 ```
 
 ## `build`
@@ -35,9 +32,9 @@ Rend le site sur le disque. La sortie va dans `<src>/<publicDir>` (par défaut
 `<src>/public/`) à moins que `-d` ne la supplante.
 
 ```bash
-sbt 'juicerJVM/run build -s docs'
-sbt 'juicerJVM/run build -s docs -d _site -b https://juicer.build/'
-sbt 'juicerJVM/run build -s blog -D -F'
+juicer build -s docs
+juicer build -s docs -d _site -b https://juicer.build/
+juicer build -s blog -D -F
 ```
 
 | Option                | Défaut               | Quoi |
@@ -51,39 +48,37 @@ sbt 'juicerJVM/run build -s blog -D -F'
 La construction CI classique, p. ex. pour un workflow GitHub Pages :
 
 ```bash
-sbt 'juicerJVM/run build -s docs -d _site -b https://example.github.io/repo/'
+juicer build -s docs -d _site -b https://example.github.io/repo/
 ```
 [= /tip =]
 
 ## `serve`
 
-Construit le site une fois, puis le sert sur `localhost`. Surveille
-éventuellement la source et reconstruit à chaque changement.
+Construit le site, le sert, et le reconstruit à chaque changement.
 
 ```bash
-sbt 'juicerJVM/run serve -s docs'
-sbt 'juicerJVM/run serve -s docs -L'
-sbt 'juicerJVM/run serve -s docs --host 0.0.0.0 -p 4000'
+juicer serve -s docs
+juicer serve -s docs --host 0.0.0.0 -p 4000
 ```
 
 | Option                | Défaut               | Quoi |
 |-----------------------|----------------------|------|
 | `-s`, `--source <p>`  | `.`                  | Répertoire source du site. |
 | `-d`, `--dest <p>`    | `<src>/<publicDir>`  | Répertoire de sortie. Exclu de la boucle de surveillance du rechargement à chaud pour que les constructions ne se déclenchent pas elles-mêmes. |
-| `--host <h>`          | `localhost`          | Hôte de liaison. Utilisez `0.0.0.0` pour exposer le serveur de dev sur le réseau local. |
-| `-p`, `--port <p>`    | `8080`               | Port d'écoute. Si le port est déjà occupé, juicer balaie jusqu'à 20 ports vers le haut (`:8081`, `:8082`, …) et affiche le port réel sur lequel il a atterri. |
+| `--host <h>`          | `127.0.0.1`          | Adresse ou nom d'écoute. Utilisez `0.0.0.0` pour exposer le serveur de dev sur le réseau local. |
+| `-p`, `--port <p>`    | `8080`               | Port d'écoute. Si un autre programme l'occupe, `serve` le dit et s'arrête ; donnez-lui un autre port avec `-p`. |
 | `-D`, `--drafts`      | désactivé            | Inclut les brouillons (mêmes sémantiques que `build -D`). |
 | `-F`, `--future`      | désactivé            | Inclut les pages datées dans le futur (mêmes sémantiques que `build -F`). |
-| `-L`, `--live-reload` | désactivé            | Surveille la source récursivement, reconstruit au changement et recharge à chaud les onglets de navigateur connectés. |
+| `-L`, `--live-reload` |                      | Accepté pour les anciens scripts ; `serve` reconstruit et recharge toujours. |
 
 ### Rechargement à chaud — comment ça marche
 
-Quand `-L` est activé, chaque réponse HTML reçoit un minuscule script client de
-sondage long injecté avant `</body>`. Le script appelle
-`GET /__juicer/wait?since=<version>` ; le serveur maintient chaque sondage ouvert
-jusqu'à la prochaine reconstruction (ou 30 s, selon ce qui vient en premier) et
-répond avec `{reload, version}`. Le client appelle `location.reload()` sur
-`reload: true`.
+`serve` surveille le site et ses thèmes, reconstruit quand un fichier change, et
+place un petit script avant `</body>` dans chaque page HTML qu'il envoie. Le script
+interroge `/__juicer/wait`, à quoi le serveur répond quand il y a une nouvelle
+construction ou, après un moment, qu'il n'y en a pas. La page se recharge alors ; si
+une construction échoue, les pages ouvertes montrent l'erreur et le dernier site
+valide reste en place.
 
 Le sondage long — pas le SSE — a été choisi parce que le SSE fuit une connexion
 lors du déchargement de page selon les navigateurs, et le regroupement par limite
@@ -91,8 +86,8 @@ de connexions HTTP/1.1 fait que le mode de défaillance ressemble à « le
 rechargement à chaud a silencieusement cessé de fonctionner ». Un `fetch` neuf par
 cycle n'a ni l'un ni l'autre problème.
 
-L'observateur est anti-rebond à 150 ms, donc enregistrer cinq fichiers en succession
-rapide donne une seule reconstruction et un seul rechargement. Les enregistrements
+Une construction attend que rien n'ait changé depuis 100 ms, et une seconde au plus :
+enregistrer cinq fichiers à la fois donne une seule construction. Les enregistrements
 vers le répertoire de sortie (`-d`) sont ignorés pour éviter les boucles de
 construction-qui-se-déclenche-elle-même.
 
@@ -103,8 +98,8 @@ Affiche la configuration résolue après fusion de la base choisie, de la superp
 ça ? » — la réponse est juste là dans la configuration affichée.
 
 ```bash
-sbt 'juicerJVM/run config -s .'
-sbt 'juicerJVM/run --config simple config -s notes'
+juicer config -s .
+juicer --config simple config -s notes
 ```
 
 | Option                | Défaut  | Quoi |
@@ -117,9 +112,9 @@ Installe un thème depuis un dépôt git dans `<src>/<themeDir>/`. Après l'avoi
 exécuté, définissez `theme = "<name>"` dans votre `site.toml` pour l'activer.
 
 ```bash
-sbt 'juicerJVM/run theme add https://github.com/edadma/juicer.git -n juicerdocs'
-sbt 'juicerJVM/run theme add https://github.com/me/my-theme.git -r v1.2.0'
-sbt 'juicerJVM/run theme add https://github.com/edadma/juicer.git -n juicerblog --subdir docs/themes/juicerblog'
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerdocs
+juicer theme add https://github.com/me/my-theme.git -r v1.2.0
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerblog
 ```
 
 | Option                        | Défaut                  | Quoi |
@@ -128,7 +123,7 @@ sbt 'juicerJVM/run theme add https://github.com/edadma/juicer.git -n juicerblog 
 | `-s`, `--source <p>`          | `.`                     | Répertoire source du site. Le thème est installé sous `<src>/<themeDir>/`. |
 | `-n`, `--name <name>`         | déduit de l'URL/sous-rép | Nom de répertoire sous lequel installer. Requis quand juicer ne peut pas déduire un nom sensé depuis l'URL. |
 | `-r`, `--ref <ref>`           | HEAD du dépôt           | Branche, étiquette ou SHA de commit à extraire. Verrouillez sur une étiquette pour des constructions reproductibles. |
-| `--subdir <path>`             | racine du dépôt         | N'installe que ce sous-répertoire du dépôt cloné. Utile quand un dépôt livre plusieurs thèmes (p. ex. juicer livre les six sous `docs/themes/`). |
+| `--subdir <path>`             | racine du dépôt         | N'installe que ce sous-répertoire du dépôt cloné. Utile quand un dépôt livre plusieurs thèmes (p. ex. juicer livre les six sous `themes/`). |
 | `--force`                     | désactivé               | Écrase un répertoire de thème existant. Sans cela, un `<themeDir>/<name>/` existant avorte l'installation. |
 
 Les métadonnées pour un `upgrade` ultérieur (URL, ref, sous-rép) sont enregistrées
@@ -150,9 +145,9 @@ Re-récupère un ou chaque thème installé depuis l'URL+ref enregistrée dans s
 que vous voulez l'intégrer.
 
 ```bash
-sbt 'juicerJVM/run theme upgrade'
-sbt 'juicerJVM/run theme upgrade juicerblog'
-sbt 'juicerJVM/run theme upgrade juicerblog -r v1.3.0'
+juicer theme upgrade
+juicer theme upgrade juicerblog
+juicer theme upgrade juicerblog -r v1.3.0
 ```
 
 | Option                        | Défaut         | Quoi |

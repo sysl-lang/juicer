@@ -41,7 +41,7 @@ The `tabs` / `tab` pair gives tabbed content. Useful for showing the same operat
 [= tabs =]
 [= tab "JVM" =]
 ```bash
-sbt 'juicerJVM/run build -s docs'
+juicer build -s docs
 ```
 [= /tab =]
 [= tab "Native" =]
@@ -63,7 +63,7 @@ Use `\[= steps =]` and write `## Step name` headings inside; they're auto-number
 [= steps =]
 ## Install Juicer
 
-Clone the repo and verify with `sbt 'juicerJVM/run --help'`.
+Clone the repo and verify with `juicer --help`.
 
 ## Make a site directory
 
@@ -71,7 +71,7 @@ Create `site.toml`, a `content/` folder, and `layouts/_default/`.
 
 ## Build & serve
 
-Run `sbt 'juicerJVM/run serve -s .'` and open <http://localhost:8080>.
+Run `juicer serve -s .` and open <http://localhost:8080>.
 [= /steps =]
 
 ## File trees
@@ -112,14 +112,14 @@ For landing pages and CTAs:
 
 [= buttons =]
 [= button "Get started" href="/getting-started/" primary="true" /=]
-[= button "Browse on GitHub" href="https://github.com/edadma/juicer" /=]
+[= button "Browse on GitHub" href="https://github.com/sysl-lang/juicer" /=]
 [= /buttons =]
 
 ## GitHub repo cards
 
 `\[= github "owner/repo" /=]` renders a clickable card:
 
-[= github "edadma/juicer" /=]
+[= github "sysl-lang/juicer" /=]
 
 ## YouTube embeds
 

@@ -13,7 +13,7 @@ arguments it accepts.
 
 [= note =]
 **These are juicerdocs shortcodes.** They live under
-`docs/themes/juicerdocs/shortcodes/`. If you're using a different
+`themes/juicerdocs/shortcodes/`. If you're using a different
 theme, you won't get this set — bring your own, copy individual
 ones into `<src>/shortcodes/`, or include `juicerdocs` in your
 theme chain. See [Concepts → Shortcodes](/concepts/shortcodes/)
@@ -119,7 +119,7 @@ markdown.
 \[= steps =]
 ## Install Juicer
 
-Clone the repo and verify with `sbt 'juicerJVM/run --help'`.
+Clone the repo and verify with `juicer --help`.
 
 ## Make a site directory
 
@@ -127,14 +127,14 @@ Create `site.toml`, a `content/` folder, and `layouts/_default/`.
 
 ## Build & serve
 
-Run `sbt 'juicerJVM/run serve -s .'` and open <http://localhost:8080>.
+Run `juicer serve -s .` and open <http://localhost:8080>.
 \[= /steps =]
 ```
 
 [= steps =]
 ## Install Juicer
 
-Clone the repo and verify with `sbt 'juicerJVM/run --help'`.
+Clone the repo and verify with `juicer --help`.
 
 ## Make a site directory
 
@@ -142,7 +142,7 @@ Create `site.toml`, a `content/` folder, and `layouts/_default/`.
 
 ## Build & serve
 
-Run `sbt 'juicerJVM/run serve -s .'` and open <http://localhost:8080>.
+Run `juicer serve -s .` and open <http://localhost:8080>.
 [= /steps =]
 
 ### `\[= tabs =]` / `\[= tab "Label" =]`
@@ -153,7 +153,7 @@ takes a label as a positional arg and a markdown body.
 ```markdown
 \[= tabs =]
 \[= tab "JVM" =]
-sbt 'juicerJVM/run build -s docs'
+juicer build -s docs
 \[= /tab =]
 \[= tab "Native" =]
 juicer build -s docs
@@ -164,7 +164,7 @@ juicer build -s docs
 [= tabs =]
 [= tab "JVM" =]
 ```bash
-sbt 'juicerJVM/run build -s docs'
+juicer build -s docs
 ```
 [= /tab =]
 [= tab "Native" =]
@@ -265,13 +265,13 @@ swaps to the filled primary variant. Wrap one or more in
 ```markdown
 \[= buttons =]
 \[= button "Get started" href="/getting-started/" primary="true" /=]
-\[= button "Browse on GitHub" href="https://github.com/edadma/juicer" /=]
+\[= button "Browse on GitHub" href="https://github.com/sysl-lang/juicer" /=]
 \[= /buttons =]
 ```
 
 [= buttons =]
 [= button "Get started" href="/getting-started/" primary="true" /=]
-[= button "Browse on GitHub" href="https://github.com/edadma/juicer" /=]
+[= button "Browse on GitHub" href="https://github.com/sysl-lang/juicer" /=]
 [= /buttons =]
 
 ## Media
@@ -293,10 +293,10 @@ A clickable GitHub-repo card. One positional argument: the
 and the subtitle "GitHub repository", linked to the repo.
 
 ```markdown
-\[= github "edadma/juicer" /=]
+\[= github "sysl-lang/juicer" /=]
 ```
 
-[= github "edadma/juicer" /=]
+[= github "sysl-lang/juicer" /=]
 
 ### `\[= youtube "<video-id>" /=]`
 

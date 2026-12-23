@@ -258,6 +258,9 @@ sh/sysl/juicer/
     serve.sysl            server, watcher, live reload
     themes.sysl           theme add and upgrade
 themes/                   the official themes, decision 5
+docs/                     juicer's own site, and the themes' demos in `demos/`
+tools/compare.py          builds a site with both versions and compares them, for the change-over
+tools/markup-site/        a site with every kind of markup that a theme styles
 ```
 
 | Type | Holds |
@@ -327,6 +330,8 @@ same sources, and compare the two output trees:
 2. HTML compared after the normalization in section 3, **with link destinations included**.
 3. `sitemap.xml`, `robots.txt`, `search.json` and feeds compared as data, ignoring build times.
 4. Every internal link and anchor in the new tree resolves.
+
+`tools/compare.py` does all of this for one site, and compares screenshots too; its head says how.
 
 Every difference is either fixed or listed with its reason; "it looks the same" is not a reason. The
 sysl docs also exercise Sass and a three-deep theme chain, so the Scala side is run on the JVM there.
@@ -490,3 +495,14 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | S14 | Ctrl-C is not handled, so the system ends the program at once, during a build too | A build that is stopped leaves nothing that the next one cannot deal with, bar its work directory, as with `build` | A graceful stop, which would wait for a build |
 | S15 | An address of a directory without its last slash leads to the one with it | Links in the page count from there, and servers of static files do the same | The Scala juicer's answer with the page, whose relative links are then wrong |
 | S16 | A file is served if, with all links followed, it is in the destination; `.git` and juicer's own files there are not | – | – |
+
+<!-- themes -->
+| T1 | The themes are in `themes/` and the documentation and demos in `docs/`, which reach them with `themeDir`. The tests read the themes themselves, so `testdata/themes` is gone | One copy, checked as it is shipped | `docs/themes`, as in the Scala repository; a second copy for the tests |
+| T2 | No grammar is copied: the highlighter carries all that the documentation and demos use, and Java's and HashiCorp's are used nowhere | Decision 19 | – |
+| T3 | A `noindex` that is not true or false is an error at its line, in a page and in a `cascade`, as a `draft` is. This replaces the second half of O2 | Text such as `"false"` hid a page whose author wanted it found | The warning of O2 |
+| T4 | A page of `.site.toc` has its `title`, and `juicerdocs` makes the sidebar of a site with `nav` from `.site.toc` | The program has already found each page in the reader's language, and where a permalink moved it. The theme worked addresses out again, and got both wrong | Mending the template's own search |
+| T5 | `.site.feedURL` is the feed that a page's `<link>` names: that of its language if there is one, else the site's; absent with `feeds = false` | Only the program knows which languages have a feed | `relLangURL '/feed.xml'`, which leads nowhere for a language that has only a home page |
+| T6 | `juicerdocs` styles GitHub's five alerts alone. The Scala juicer's own classes, and its `[!INFO]` and `[!DANGER]`, are gone | Markdown no longer makes them | Keeping both sets of names |
+| T7 | A `button` whose address begins with `/` is given the site's base path | It led out of a site that is not at the top of its host | – |
+| T8 | A theme links to tags with `relLangURL` and `slugify`, in `juicerblog`, `juicercook`, `juicerpodcast` and `juicerwiki` | Each language has its own tags (C13) | – |
+| T9 | The search of `juicerdocs` shows the pages of the reader's language and those in none | – | Pages of every language, the reader's first |

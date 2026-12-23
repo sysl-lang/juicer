@@ -8,7 +8,7 @@ This page is the placeholder for the live juicerchurch demo. When the
 docs site is built and deployed, this URL serves the actual demo
 rendered with the juicerchurch theme — a separate juicer build from
 `docs/demos/juicerchurch/` is dropped on top of the docs render at the
-same path. See [`bin/build-demos.sh`](https://github.com/edadma/juicer/blob/dev/bin/build-demos.sh)
+same path. See [`bin/build-demos.sh`](https://github.com/sysl-lang/juicer/blob/dev/bin/build-demos.sh)
 for the orchestration.
 
 ## What the demo exercises
@@ -36,10 +36,10 @@ populating every juicerchurch layout:
 ## Preview locally
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerchurch -L'
+juicer serve -s docs/demos/juicerchurch
 ```
 
-The `-L` flag enables live reload — touch any markdown file under
+Live reload is on — touch any markdown file under
 `docs/demos/juicerchurch/content/` and the open browser tabs reload automatically.
 
 ## Use it as a template
@@ -47,6 +47,6 @@ The `-L` flag enables live reload — touch any markdown file under
 Copy `docs/demos/juicerchurch/` into your own project as a starting
 point. Replace the service times, the sermon content, the ministries —
 the layouts handle the rest. The companion
-[Configuration](../configuration/) reference catalogues every
+[Configuration](configuration.md) reference catalogues every
 site.toml key, palette token, and per-page frontmatter knob the theme
 reads.

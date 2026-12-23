@@ -18,10 +18,10 @@ This page is the placeholder for the live juicerwiki demo. When the docs site is
 ## Preview locally
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerwiki -L'
+juicer serve -s docs/demos/juicerwiki
 ```
 
-The `-L` flag enables live reload — touch any markdown file under `docs/demos/juicerwiki/content/` and the open browser tabs reload automatically.
+Live reload is on — touch any markdown file under `docs/demos/juicerwiki/content/` and the open browser tabs reload automatically.
 
 ## Use it as a template
 

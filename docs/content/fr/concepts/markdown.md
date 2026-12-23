@@ -113,13 +113,13 @@ Les encadrés de style GFM — `> [!NOTE]` / `> [!TIP]` / `> [!WARNING]` / `> [!
 
 ```markdown
 > [!NOTE]
-> This is the parser's built-in callout. It produces a styled `<div>` with
-> the type baked into a class name.
+> C'est le balisage de GitHub pour un encadré : un `<div>` de classe
+> `markdown-alert-note`.
 ```
 
 > [!NOTE]
-> This is the parser's built-in callout. It produces a styled `<div>` with
-> the type baked into a class name.
+> C'est le balisage de GitHub pour un encadré : un `<div>` de classe
+> `markdown-alert-note`.
 
 > [!WARNING]
 > Les encadrés par shortcode (`\[= note =]…\[= /note =]`) et les encadrés natifs
@@ -182,7 +182,7 @@ case class TemplateRenderer(
 
 ```bash
 # A code block tagged `bash` gets a "BASH" badge and copy button.
-sbt 'juicerJVM/run serve -s docs -L'
+juicer serve -s docs
 ```
 
 Le thème juicerdocs ajoute un bouton copier-dans-le-presse-papiers sur chaque `<pre>` — survolez pour le voir.

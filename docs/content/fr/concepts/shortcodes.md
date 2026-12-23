@@ -41,7 +41,7 @@ La paire `tabs` / `tab` donne du contenu à onglets. Utile pour montrer la même
 [= tabs =]
 [= tab "JVM" =]
 ```bash
-sbt 'juicerJVM/run build -s docs'
+juicer build -s docs
 ```
 [= /tab =]
 [= tab "Native" =]
@@ -63,7 +63,7 @@ Utilisez `\[= steps =]` et écrivez des titres `## Nom de l'étape` à l'intéri
 [= steps =]
 ## Installer Juicer
 
-Clonez le dépôt et vérifiez avec `sbt 'juicerJVM/run --help'`.
+Clonez le dépôt et vérifiez avec `juicer --help`.
 
 ## Créer un répertoire de site
 
@@ -71,7 +71,7 @@ Créez `site.toml`, un dossier `content/` et `layouts/_default/`.
 
 ## Construire et servir
 
-Lancez `sbt 'juicerJVM/run serve -s .'` et ouvrez <http://localhost:8080>.
+Lancez `juicer serve -s .` et ouvrez <http://localhost:8080>.
 [= /steps =]
 
 ## Arborescences de fichiers
@@ -112,14 +112,14 @@ Pour les pages d'atterrissage et les appels à l'action :
 
 [= buttons =]
 [= button "Commencer" href="/fr/getting-started/" primary="true" /=]
-[= button "Parcourir sur GitHub" href="https://github.com/edadma/juicer" /=]
+[= button "Parcourir sur GitHub" href="https://github.com/sysl-lang/juicer" /=]
 [= /buttons =]
 
 ## Cartes de dépôt GitHub
 
 `\[= github "owner/repo" /=]` rend une carte cliquable :
 
-[= github "edadma/juicer" /=]
+[= github "sysl-lang/juicer" /=]
 
 ## Intégrations YouTube
 

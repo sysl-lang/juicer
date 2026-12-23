@@ -56,14 +56,9 @@ The frontmatter format is YAML. JSON and TOML frontmatter are **not** supported 
 
 Both flavors of content render to `index.html` so that URLs don't carry file extensions. `about.md` becomes `/about/`, not `/about.html`. The `_index.md` for a section becomes `/docs/`, not `/docs.html`.
 
-## The `htmlDir` quirk
+## Where pages are written
 
-By default (the `standard` baseline config) juicer writes nested sections to `dst/html/<section>/...` rather than `dst/<section>/...`. That `html/` segment is **filesystem-only** — every URL juicer emits has it stripped. The convention exists so that:
-
-- The site root `index.html` lives at the top of `dst/`, alongside `static/` files (`favicon.ico`, `robots.txt`, etc.).
-- Nested content stays under a single subtree, so a webserver root pointing at `dst/` doesn't conflate static assets with rendered pages.
-
-If this surprises you, set `htmlDir = ""` in your `site.toml` to disable. Most users don't need to touch it.
+A page's file is where its URL says: `/docs/intro/` is `docs/intro/index.html` in the output directory. A site that sets `htmlDir = "html"` has the pages of its sections written under `html/`, with URLs that leave it out, for a server that adds it back.
 
 ## Page bundles
 
@@ -85,7 +80,7 @@ Full reference (record shape, resolution rules, when NOT to use a bundle) in [Te
 A page with `draft: true` is **skipped entirely** during a normal build — invisible to the TOC, sitemap, search index, and section listings. To preview drafts locally, pass `--drafts` (or `-D`):
 
 ```bash
-sbt 'juicerJVM/run serve -s docs -D'
+juicer serve -s docs -D
 ```
 
 ## Scheduling future posts
@@ -114,7 +109,7 @@ The post starts appearing in section listings, taxonomy archives, feeds, and the
 To preview future-dated posts locally, pass `--future` (or `-F`):
 
 ```bash
-sbt 'juicerJVM/run serve -s docs -F'
+juicer serve -s docs -F
 ```
 
 `--future` and `--drafts` are independent flags. A post with `draft: true` *and* a future `date` requires both flags to render.

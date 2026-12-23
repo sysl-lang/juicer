@@ -19,7 +19,7 @@ This page is the placeholder for the live juicercook demo. When the docs site is
 ## Preview locally
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicercook -L'
+juicer serve -s docs/demos/juicercook
 ```
 
 ## Use it as a template

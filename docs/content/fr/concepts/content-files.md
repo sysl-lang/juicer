@@ -56,14 +56,9 @@ Le format du frontmatter est YAML. Les frontmatter JSON et TOML ne sont **pas** 
 
 Les deux variétés de contenu sont rendues en `index.html` afin que les URL ne portent pas d'extension de fichier. `about.md` devient `/about/`, pas `/about.html`. Le `_index.md` d'une section devient `/docs/`, pas `/docs.html`.
 
-## La particularité de `htmlDir`
+## Où les pages sont écrites
 
-Par défaut (la configuration de base `standard`), juicer écrit les sections imbriquées dans `dst/html/<section>/...` plutôt que `dst/<section>/...`. Ce segment `html/` est **uniquement sur le système de fichiers** — chaque URL que juicer émet le retire. La convention existe pour que :
-
-- Le `index.html` racine du site réside au sommet de `dst/`, à côté des fichiers `static/` (`favicon.ico`, `robots.txt`, etc.).
-- Le contenu imbriqué reste sous un seul sous-arbre, de sorte qu'une racine de serveur web pointant vers `dst/` ne confonde pas les ressources statiques avec les pages rendues.
-
-Si cela vous surprend, mettez `htmlDir = ""` dans votre `site.toml` pour le désactiver. La plupart des utilisateurs n'ont pas besoin d'y toucher.
+Le fichier d'une page est là où le dit son URL : `/docs/intro/` est `docs/intro/index.html` dans le répertoire de sortie. Un site qui définit `htmlDir = "html"` a les pages de ses sections sous `html/`, avec des URL qui l'omettent, pour un serveur qui l'ajoute.
 
 ## Lots de page (page bundles)
 
@@ -85,7 +80,7 @@ Référence complète (forme de l'enregistrement, règles de résolution, quand 
 Une page avec `draft: true` est **entièrement ignorée** lors d'une construction normale — invisible pour la table des matières, le sitemap, l'index de recherche et les listes de section. Pour prévisualiser les brouillons localement, passez `--drafts` (ou `-D`) :
 
 ```bash
-sbt 'juicerJVM/run serve -s docs -D'
+juicer serve -s docs -D
 ```
 
 ## Programmer des articles à venir
@@ -114,7 +109,7 @@ L'article commence à apparaître dans les listes de section, les archives de ta
 Pour prévisualiser localement les articles datés dans le futur, passez `--future` (ou `-F`) :
 
 ```bash
-sbt 'juicerJVM/run serve -s docs -F'
+juicer serve -s docs -F
 ```
 
 `--future` et `--drafts` sont des drapeaux indépendants. Un article avec `draft: true` *et* une `date` future nécessite les deux drapeaux pour être rendu.

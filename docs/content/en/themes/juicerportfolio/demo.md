@@ -8,7 +8,7 @@ This page is the placeholder for the live juicerportfolio demo. When
 the docs site is built and deployed, this URL serves the actual demo
 rendered with the juicerportfolio theme — a separate juicer build from
 `docs/demos/juicerportfolio/` is dropped on top of the docs render at
-the same path. See [`bin/build-demos.sh`](https://github.com/edadma/juicer/blob/dev/bin/build-demos.sh)
+the same path. See [`bin/build-demos.sh`](https://github.com/sysl-lang/juicer/blob/dev/bin/build-demos.sh)
 for the orchestration.
 
 ## What the demo exercises
@@ -38,10 +38,10 @@ layout:
 ## Preview locally
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerportfolio -L'
+juicer serve -s docs/demos/juicerportfolio
 ```
 
-The `-L` flag enables live reload — touch any markdown file under
+Live reload is on — touch any markdown file under
 `docs/demos/juicerportfolio/content/` and the open browser tabs reload automatically.
 
 ## Use it as a template
@@ -50,6 +50,6 @@ Copy `docs/demos/juicerportfolio/` into your own project as a starting
 point. Drop your hero images into `static/img/`, write project pages
 in `content/work/`, retune `[[workCategories]]` and the palette under
 `[juicerportfolio]`. The companion
-[Configuration](../configuration/) reference catalogues every
+[Configuration](configuration.md) reference catalogues every
 site.toml key, palette token, and per-project frontmatter knob the
 theme reads.

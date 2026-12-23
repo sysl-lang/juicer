@@ -40,13 +40,13 @@ La base `norme` est ici parce que la Charte de la langue française du Québec e
 | Clé             | Défaut `standard`  | Quoi |
 |-----------------|--------------------|------|
 | `contentDir`    | `"content"`        | Racine source du markdown |
-| `htmlDir`       | `"html"`           | Préfixe réservé au système de fichiers pour les sections imbriquées ; retiré des URL |
+| `htmlDir`       | `""`               | Un répertoire de la sortie sous lequel sont écrites les pages des sections ; il est absent des URL. Laissez-le vide, sauf si votre serveur l'ajoute |
 | `publicDir`     | `"public"`         | Répertoire de sortie par défaut |
 | `staticDir`     | `"static"`         | Ressources copiées telles quelles |
 | `layoutDir`     | `"layouts"`        | Racine des gabarits |
 | `partialDir`    | `"partials"`       | Racine des partials |
 | `shortcodeDir`  | `"shortcodes"`     | Racine des shortcodes |
-| `dataDir`       | `"data"`           | Racine des données structurées — les fichiers `*.toml` / `*.yaml` / `*.yml` ici sont exposés aux gabarits comme `.site.data` (voir [Données de gabarit → `.site.data`](/fr/reference/template-data/#site-data)). Les thèmes peuvent aussi livrer un répertoire `data/` ; les clés du site l'emportent à la granularité du fichier feuille. |
+| `dataDir`       | `"data"`           | Racine des données structurées — les fichiers `*.toml` / `*.yaml` / `*.yml` ici sont exposés aux gabarits comme `.site.data` (voir [Données de gabarit → `.site.data`](/fr/reference/template-data/#sitedata)). Les thèmes peuvent aussi livrer un répertoire `data/` ; les clés du site l'emportent à la granularité du fichier feuille. |
 | `excludeDirs`   | non défini         | Répertoires supplémentaires à sauter pendant le parcours du site. Chaîne ou tableau de chaînes ; chaque entrée est un chemin relatif à la racine source (`"node_modules"`, `"assets/raw"`). La correspondance est par répertoire exact seulement — pas un motif glob. |
 
 Le parcours saute déjà les sous-dossiers du `themeDir` actif, le parent du `themeDir` (pour que les thèmes inactifs rangés à côté ne se rendent pas), le `publicDir` configuré et le `dst` de sortie de la construction. Utilisez `excludeDirs` pour tout le reste sous la racine source qui ne fait pas partie du site — outillage rangé, dossiers de brouillon, ressources générées que vous produisez hors bande, brouillons gardés hors de `content/` :
@@ -71,7 +71,7 @@ excludeDirs = ["node_modules", "scratch", "assets/raw"]
 |----------------|---------|------|
 | `stripPrefix`  | `true`  | Retire les préfixes numériques de tête des noms de fichiers dans les URL (`01-foo.md` → `foo`) |
 | `headingShift` | `2`     | Ajoute ceci à chaque niveau de titre markdown. Le défaut `2` existe parce que les layouts émettent typiquement un `<h1>{{ .page.title }}</h1>` externe et que la plupart des CSS de thème s'attendent à ce que le markdown du corps commence à `<h2>`. Mettez `0` quand un thème rend le titre de la page depuis le corps markdown lui-même. |
-| `feeds`        | `true`  | Émet les fichiers de flux Atom et RSS aux côtés du HTML rendu. Mettez `false` pour les sites qui ne veulent pas de flux (pages d'atterrissage uniques, wikis internes). |
+| `feeds`        | `true`  | Émet les fichiers de flux Atom aux côtés du HTML rendu. Mettez `false` pour les sites qui ne veulent pas de flux (pages d'atterrissage uniques, wikis internes). |
 
 ### Navigation — `nav`
 
@@ -171,8 +171,8 @@ la même clé dans le frontmatter du `_index.md` de la section. Ainsi un site qu
 Juicer fait remonter une liste d'événements organisée (`.site.events`) et une grille
 de calendrier sur 12 mois (`.site.calendar`) pour tout site ayant une section de
 pages d'événements. Voir
-[Données de gabarit → `.site.events`](/fr/reference/template-data/#site-events) et
-[`.site.calendar`](/fr/reference/template-data/#site-calendar).
+[Données de gabarit → `.site.events`](/fr/reference/template-data/#siteevents) et
+[`.site.calendar`](/fr/reference/template-data/#sitecalendar).
 
 | Clé              | Défaut      | Quoi |
 |------------------|-------------|------|
@@ -258,7 +258,7 @@ fournisseurs courants :
 Les thèmes conditionnent typiquement l'intégration sur `{{ if .site.comments }}` et
 sur une surcharge de frontmatter par page `comments: false` (pour que des articles
 individuels puissent renoncer aux commentaires sans désactiver la configuration du
-site). Voir [Données de gabarit → `.site.comments`](/fr/reference/template-data/#site-comments)
+site). Voir [Données de gabarit → `.site.comments`](/fr/reference/template-data/#sitecomments)
 pour le contrat côté gabarit.
 
 [= note =]
@@ -291,15 +291,11 @@ cacheDir = ".image-cache"          # under dst; variants land here
 | `widths`   | `[320, 640, 960, 1280]`            | Largeurs cibles en pixels. Les largeurs ≥ à la propre largeur de la source sont abandonnées (pas d'agrandissement) ; la largeur exacte de la source est toujours incluse. |
 | `formats`  | `["webp", "original"]`             | Formats de sortie par ordre de priorité. Connus : `webp`, `avif`, `jpeg`, `png`, `original`. Les noms inconnus sont abandonnés. |
 | `quality`  | `80`                               | Qualité d'encodage (1–100). Utilisée pour les formats avec perte ; `png` l'ignore. |
-| `cacheDir` | `".image-cache"`                   | Répertoire sous `dst` où résident les variantes générées. Les noms de fichiers hachés sur le contenu font que les ré-exécutions sur des sources inchangées sautent l'appel à l'encodeur. |
+| `cacheDir` | `".image-cache"`                   | Répertoire sous `dst` où résident les variantes générées. Les noms de fichiers hachés sur le contenu font que les ré-exécutions sur des sources inchangées ne refont rien. |
 
-**Encodeur.** Juicer appelle ImageMagick (`magick`) — installez avec
-`brew install imagemagick` / `apt install imagemagick` /
-`dnf install ImageMagick`. Quand `magick` n'est pas dans le PATH, la construction
-réussit quand même, mais `imageVariants` renvoie un ensemble de transmission
-seulement (une seule ligne d'avis s'affiche sur stderr). Les cibles Scala Native et
-Scala.js livrent un backend de remplacement ; la génération complète de variantes
-est aujourd'hui réservée à la JVM.
+**Encodeur.** Juicer redimensionne et encode lui-même les images ; il n'y a rien à
+installer. Les images GIF et SVG sont utilisées telles quelles, comme l'est, avec un
+avertissement, une image dont les couleurs ne sont pas sRGB.
 
 Côté gabarit : voir
 [Syntaxe de gabarit → `imageVariants` et `srcset`](/fr/reference/template-syntax/#imagevariants-et-srcset)
@@ -360,9 +356,7 @@ utilise) et `esbuild`. Installez avec `brew install dart-sass esbuild` /
 `npm install -g sass esbuild` / l'équivalent de votre plateforme. Quand un outil
 n'est pas dans le PATH, la construction réussit quand même : cette entrée se
 dégrade en une copie telle quelle de sa source, l'URL se résout toujours pour que
-les gabarits ne cassent pas, et une seule ligne d'avis va sur stderr. Les cibles
-Native et JS livrent des backends de remplacement ; l'exécution complète du pipeline
-est aujourd'hui réservée à la JVM.
+les gabarits ne cassent pas, et un avertissement le dit.
 
 Côté gabarit : voir [Données de gabarit → builtin `asset`](/fr/reference/template-data/#builtin-asset).
 
@@ -396,7 +390,7 @@ url   = "https://github.com/edadma"
 
 Les pages référencent un auteur via `author: <id>` ou `authors: [<id>, ...]` dans
 leur frontmatter. Voir
-[Concepts → Fonctionnalités de blogue → Registre d'auteurs](/fr/concepts/blogging/#registre-d-auteurs)
+[Concepts → Fonctionnalités de blogue → Registre d'auteurs](/fr/concepts/blogging/#registre-dauteurs)
 pour la narration complète.
 
 ## Clés personnalisées

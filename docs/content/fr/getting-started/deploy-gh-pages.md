@@ -14,7 +14,7 @@ de déploiement distincte, pas de gestion manuelle d'une branche
 
 [= note =]
 Cette page suppose que vous avez déjà un site juicer fonctionnel qui se
-construit localement — que `sbt 'juicerJVM/run build -s docs'` produit une
+construit localement — que `juicer build -s docs` produit une
 arborescence de HTML qui vous satisfait. Si vous n'en êtes pas encore là,
 parcourez d'abord le [Démarrage rapide](/fr/getting-started/quickstart/).
 [= /note =]
@@ -40,7 +40,7 @@ téléchargeable plutôt que publié.
 ## Un dépôt git sur GitHub contenant la source de votre site
 
 N'importe où sous la racine du dépôt convient — le workflow suppose
-`docs/` (donc `sbt 'juicerJVM/run build -s docs'` fonctionne). Ajustez
+`docs/` (donc `juicer build -s docs` fonctionne). Ajustez
 le chemin `-s` si votre source réside ailleurs.
 
 ## Une branche durable nommée `stable` pour les déploiements de production
@@ -116,7 +116,7 @@ jobs:
           restore-keys: ${{ runner.os }}-sbt-
 
       - name: Build docs site
-        run: sbt 'juicerJVM/run build -s docs -d _site -b https://<owner>.github.io/<repo>/'
+        run: juicer build -s docs -d _site -b https://<owner>.github.io/<repo>/
 
       - name: Upload site artifact
         uses: actions/upload-artifact@v4
@@ -302,7 +302,7 @@ Pour de véritables URL d'aperçu par PR (chaque branche a sa propre
 `<branch>.<project>.pages.dev`), remplacez GitHub Pages par
 **Cloudflare Pages** : connectez le dépôt à un projet Cloudflare Pages,
 réglez la commande de construction sur
-`sbt 'juicerJVM/run build -s docs -d _site -b $CF_PAGES_URL'`,
+`juicer build -s docs -d _site -b $CF_PAGES_URL`,
 et le répertoire de sortie sur `_site`. Cloudflare attribue des URL
 d'aperçu automatiquement ; la production pointe vers votre domaine personnalisé.
 
@@ -317,7 +317,7 @@ une minute ou deux pour que l'environnement s'enregistre.
 ### Le site se construit mais chaque lien renvoie une 404
 
 `baseURL` est erroné. Lancez
-`sbt 'juicerJVM/run config -s docs -b <votre-url>'` localement et
+`juicer config -s docs -b <votre-url>` localement et
 inspectez la valeur `baseURL` — elle doit correspondre à ce que les visiteurs tapent
 dans le navigateur. Erreurs courantes : barre oblique finale manquante, mauvais
 préfixe `/<repo>/` pour les déploiements en pages d'utilisateur.
@@ -355,7 +355,7 @@ tag en même temps) attendent leur tour.
 
 ## Voir aussi
 
-- [DEPLOY.md](https://github.com/edadma/juicer/blob/main/DEPLOY.md) dans le
+- [DEPLOY.md](https://github.com/sysl-lang/juicer/blob/main/DEPLOY.md) dans le
   dépôt juicer — le fichier décrivant le déploiement de juicer.build lui-même. La forme
   est identique à cette page ; les différences sont notées dans DEPLOY.md.
 - [Documentation GitHub Pages](https://docs.github.com/en/pages) pour les détails

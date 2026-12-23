@@ -6,12 +6,12 @@ weight: 55
 
 `juicerstudy` is the slow-reading sibling to [juicerdocs](/themes/juicerdocs/)
 and [juicerblog](/themes/juicerblog/). It's bundled with the juicer
-repo at `docs/themes/juicerstudy/`, so a clone of juicer comes with
+repo at `themes/juicerstudy/`, so a clone of juicer comes with
 it out of the box. To use it on your own site, copy the directory
 or run:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicerstudy
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerstudy
 ```
 
 …and set `theme = "juicerstudy"` in your `site.toml`. See the

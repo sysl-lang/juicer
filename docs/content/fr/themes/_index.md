@@ -4,7 +4,7 @@ summary: Les onze thèmes fournis dans la boîte — à quoi sert chacun et lequ
 weight: 40
 ---
 
-Juicer fournit onze thèmes dans le répertoire `docs/themes/` du dépôt. Ils sont tous
+Juicer fournit onze thèmes dans le répertoire `themes/` du dépôt. Ils sont tous
 en CSS fait main, sans framework, conscients du clair/sombre, et ajustés pour une
 forme de site spécifique. Un clone de juicer vient avec tous ; pour en utiliser un
 sur votre propre site, copiez le répertoire ou tirez-le via `juicer theme add`

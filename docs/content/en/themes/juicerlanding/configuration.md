@@ -49,7 +49,7 @@ body  = "Two minutes to install."
 primaryCta = { label = "Start free", url = "/signup/" }
 ```
 
-Adding `[[pricing]]`, `[[testimonials]]`, `[[faqs]]`, `[showcase]`, `[code]`, and `[[trust]]` blocks fills in the rest of the page. The full demo at `docs/demos/juicerlanding/` exercises every section — see [Demo site](../demo/).
+Adding `[[pricing]]`, `[[testimonials]]`, `[[faqs]]`, `[showcase]`, `[code]`, and `[[trust]]` blocks fills in the rest of the page. The full demo at `docs/demos/juicerlanding/` exercises every section — see [Demo site](demo.md).
 
 ## Top-level keys
 
@@ -66,7 +66,7 @@ Standard juicer keys plus a few landing-specific ones. juicerlanding-specific ke
 | `repoURL`              | `String`    | unset   | When set, juicerlanding shows a GitHub icon link in the topbar. |
 | `favicon`              | `String`    | unset   | Path to a favicon; emitted as `<link rel="icon">` in `<head>`. |
 | `hideJuicerCredit`     | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" line in the footer. |
-| `customCSS`            | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. See [Theming → Layer 2](/reference/theming/#layer-2-customcss-drop-your-own-stylesheet-alongside-the-theme). |
+| `customCSS`            | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. See [Theming → Layer 2](/reference/theming/#layer-2--customcss-drop-your-own-stylesheet-alongside-the-theme). |
 | `topbarCta`            | `Object`    | unset   | `{label, url}` — adds a CTA button to the topbar. Surfaced on every page so the conversion path is one click from anywhere. |
 | `topnav`               | `Array`     | unset   | Topbar nav links: `[[topnav]]` rows of `{label, url}`. **Note:** keyed `topnav` because top-level `nav` is reserved by juicer for table-of-contents config. |
 | `footerColumns`        | `Array`     | unset   | Footer link columns: `[[footerColumns]]` rows of `{title, links: [{label, url}]}`. The brand-blurb column is auto-generated. |
@@ -271,7 +271,7 @@ disallow = ["/private/"]
 name   = "Juicer Labs"            # defaults to .site.title when omitted
 logo   = "/img/logo-square.png"
 email  = "hello@juicerlabs.io"
-sameAs = ["https://github.com/edadma/juicer", "https://twitter.com/juicerlabs"]
+sameAs = ["https://github.com/sysl-lang/juicer", "https://twitter.com/juicerlabs"]
 ```
 
 ### Per-page frontmatter

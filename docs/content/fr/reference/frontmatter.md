@@ -270,7 +270,8 @@ Toute clé de frontmatter que le moteur ou un thème lit. Candidats utiles :
 - `author` / `authors` — attribution à l'échelle de la section.
 - `layout` — force chaque page d'une section par un gabarit spécifique (p. ex. `layout: project` à travers une section de portfolio).
 - `tags` / `categories` — taxonomie à l'échelle de la section ; les pages ajoutent les leurs et supplantent la liste par défaut au besoin.
-- Clés personnalisées consommées par votre thème — `tone`, `region`, `license`, `noindex`, …
+- `noindex` — garder toute une section hors du sitemap et des moteurs de recherche. Comme `draft`, elle doit valoir `true` ou `false`, sans guillemets ; toute autre valeur est une erreur.
+- Clés personnalisées consommées par votre thème — `tone`, `region`, `license`, …
 
 Moins utile (mais légal) à mettre en cascade : `date`, `title`, `summary` — celles-ci sont intrinsèquement par page et bénéficient rarement d'un défaut. Il n'y a aucune contrainte ; la cascade est un mécanisme général et l'auteur est responsable de choisir des clés qui ont du sens à hériter.
 

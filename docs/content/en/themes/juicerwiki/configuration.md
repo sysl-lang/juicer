@@ -96,4 +96,4 @@ See [Reference → Theming](/reference/theming/) for the shared theming model.
 
 ## Client-side search
 
-juicer auto-generates `/search.json` for every site — see [Reference → Search](/reference/search/) for the field shape. juicerwiki ships a `search` partial that fetches it lazily on first modal open and runs an in-memory substring match. No backend, no API, no third-party service.
+juicer auto-generates `/search.json` for every site: a list with the `title`, `url`, `summary` and plain-text `content` of each page, and its `lang` on a site with several languages. juicerwiki ships a `search` partial that fetches it lazily on first modal open and runs an in-memory substring match. No backend, no API, no third-party service.

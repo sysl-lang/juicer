@@ -13,7 +13,7 @@ deploy step, no manual `gh-pages` branch management.
 
 [= note =]
 This page assumes you already have a working juicer site building
-locally — that `sbt 'juicerJVM/run build -s docs'` produces a tree
+locally — that `juicer build -s docs` produces a tree
 of HTML you're happy with. If you haven't gotten there yet, work
 through [Quickstart](/getting-started/quickstart/) first.
 [= /note =]
@@ -39,7 +39,7 @@ published.
 ## A git repo on GitHub with your site source in it
 
 Anywhere under the repo root is fine — the workflow assumes
-`docs/` (so `sbt 'juicerJVM/run build -s docs'` works). Adjust
+`docs/` (so `juicer build -s docs` works). Adjust
 the `-s` path if your source lives somewhere else.
 
 ## A long-lived branch named `stable` for production deploys
@@ -114,7 +114,7 @@ jobs:
           restore-keys: ${{ runner.os }}-sbt-
 
       - name: Build docs site
-        run: sbt 'juicerJVM/run build -s docs -d _site -b https://<owner>.github.io/<repo>/'
+        run: juicer build -s docs -d _site -b https://<owner>.github.io/<repo>/
 
       - name: Upload site artifact
         uses: actions/upload-artifact@v4
@@ -298,7 +298,7 @@ For true per-PR preview URLs (each branch gets its own
 `<branch>.<project>.pages.dev`), swap GitHub Pages for
 **Cloudflare Pages**: connect the repo to a Cloudflare Pages
 project, set the build command to
-`sbt 'juicerJVM/run build -s docs -d _site -b $CF_PAGES_URL'`,
+`juicer build -s docs -d _site -b $CF_PAGES_URL`,
 and the output directory to `_site`. Cloudflare assigns preview
 URLs automatically; production maps to your custom domain.
 
@@ -313,7 +313,7 @@ minute or two for the environment to register.
 ### Site builds but every link 404s
 
 `baseURL` is wrong. Run
-`sbt 'juicerJVM/run config -s docs -b <your-url>'` locally and
+`juicer config -s docs -b <your-url>` locally and
 inspect the `baseURL` value — it should match what visitors type
 in the browser. Common mistakes: missing trailing slash, wrong
 `/<repo>/` prefix for user-page deploys.
@@ -350,7 +350,7 @@ prevents stacked deploys from the same ref, but cross-ref deploys
 
 ## See also
 
-- [DEPLOY.md](https://github.com/edadma/juicer/blob/main/DEPLOY.md) in the
+- [DEPLOY.md](https://github.com/sysl-lang/juicer/blob/main/DEPLOY.md) in the
   juicer repo — the file describing juicer.build's own deploy. The shape
   is identical to this page; differences are noted in DEPLOY.md.
 - [GitHub Pages docs](https://docs.github.com/en/pages) for the platform-side

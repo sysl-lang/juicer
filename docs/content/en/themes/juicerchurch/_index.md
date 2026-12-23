@@ -5,12 +5,12 @@ weight: 65
 ---
 
 `juicerchurch` is the church / ministry sibling to the rest of the
-bundled themes. It's at `docs/themes/juicerchurch/` in the juicer
+bundled themes. It's at `themes/juicerchurch/` in the juicer
 repo, so a clone comes with it out of the box. To use it on your
 own site, copy the directory or run:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicerchurch --subdir docs/themes/juicerchurch
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerchurch
 ```
 
 …and set `theme = "juicerchurch"` in your `site.toml`. See the

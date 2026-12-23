@@ -8,7 +8,7 @@ This page is the placeholder for the live juicerblog demo. When the
 docs site is built and deployed, this URL serves the actual demo
 rendered with the juicerblog theme — a separate juicer build from
 `docs/demos/juicerblog/` is dropped on top of the docs render at the
-same path. See [`bin/build-demos.sh`](https://github.com/edadma/juicer/blob/dev/bin/build-demos.sh)
+same path. See [`bin/build-demos.sh`](https://github.com/sysl-lang/juicer/blob/dev/bin/build-demos.sh)
 for the orchestration.
 
 ## What the demo exercises
@@ -37,10 +37,10 @@ covering both Phase 1 and Phase 2 blog features:
 ## Preview locally
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerblog -L'
+juicer serve -s docs/demos/juicerblog
 ```
 
-The `-L` flag enables live reload — touch any markdown file under
+Live reload is on — touch any markdown file under
 `docs/demos/juicerblog/content/` and the open browser tabs reload automatically.
 
 ## Use it as a template
@@ -48,5 +48,5 @@ The `-L` flag enables live reload — touch any markdown file under
 Copy `docs/demos/juicerblog/` into your own project as a starting
 point. Strip the example posts, replace the `[[authors]]` table, drop
 your favicon + author avatars into `static/img/`, and you're shipping.
-The companion [Configuration](../configuration/) reference catalogues
+The companion [Configuration](configuration.md) reference catalogues
 every site.toml key and palette token the theme reads.

@@ -35,7 +35,7 @@ fonctionnalité de juicerdocs en contexte. Ou, si vous voulez une visite rapide 
 ## L'utiliser comme modèle
 
 La source de juicer.build réside à `docs/` dans le [dépôt
-juicer](https://github.com/edadma/juicer). La forme :
+juicer](https://github.com/sysl-lang/juicer). La forme :
 
 ```
 docs/

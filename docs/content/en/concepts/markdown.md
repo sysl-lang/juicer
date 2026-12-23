@@ -110,13 +110,13 @@ GFM-style callouts — `> [!NOTE]` / `> [!TIP]` / `> [!WARNING]` / `> [!IMPORTAN
 
 ```markdown
 > [!NOTE]
-> This is the parser's built-in callout. It produces a styled `<div>` with
-> the type baked into a class name.
+> This is GitHub's own markup for a callout, a `<div>` whose class is
+> `markdown-alert-note`.
 ```
 
 > [!NOTE]
-> This is the parser's built-in callout. It produces a styled `<div>` with
-> the type baked into a class name.
+> This is GitHub's own markup for a callout, a `<div>` whose class is
+> `markdown-alert-note`.
 
 > [!WARNING]
 > The shortcode-based callouts (`\[= note =]…\[= /note =]`) and the markdown-native
@@ -178,7 +178,7 @@ case class TemplateRenderer(
 
 ```bash
 # A code block tagged `bash` gets a "BASH" badge and copy button.
-sbt 'juicerJVM/run serve -s docs -L'
+juicer serve -s docs
 ```
 
 The juicerdocs theme adds a copy-to-clipboard button on every `<pre>` — hover to see it.

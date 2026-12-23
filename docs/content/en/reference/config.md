@@ -40,13 +40,13 @@ The `norme` baseline is here because Quebec's Charter of the French Language req
 | Key             | `standard` default | What |
 |-----------------|--------------------|------|
 | `contentDir`    | `"content"`        | Markdown source root |
-| `htmlDir`       | `"html"`           | Filesystem-only prefix for nested sections; stripped from URLs |
+| `htmlDir`       | `""`               | A directory of the output that the pages of sections are written under; it is left out of URLs. Leave it empty unless your server adds it back |
 | `publicDir`     | `"public"`         | Default output directory |
 | `staticDir`     | `"static"`         | Verbatim-copied assets |
 | `layoutDir`     | `"layouts"`        | Templates root |
 | `partialDir`    | `"partials"`       | Partials root |
 | `shortcodeDir`  | `"shortcodes"`     | Shortcodes root |
-| `dataDir`       | `"data"`           | Structured data root — `*.toml` / `*.yaml` / `*.yml` files here are exposed to templates as `.site.data` (see [Template data → `.site.data`](../template-data/#sitedata)). Themes can also ship a `data/` directory; site keys win at the file-leaf granularity. |
+| `dataDir`       | `"data"`           | Structured data root — `*.toml` / `*.yaml` / `*.yml` files here are exposed to templates as `.site.data` (see [Template data → `.site.data`](template-data.md#sitedata)). Themes can also ship a `data/` directory; site keys win at the file-leaf granularity. |
 | `excludeDirs`   | unset              | Extra directories to skip during the site walk. String or array of strings; each entry is a path relative to the source root (`"node_modules"`, `"assets/raw"`). Match is exact-directory only — not a glob pattern. |
 
 The walk already skips the active `themeDir` subfolders, the `themeDir` parent (so inactive themes vendored alongside don't render), the configured `publicDir`, and the build's output `dst`. Use `excludeDirs` for anything else under the source root that isn't part of the site — vendored tooling, scratch folders, generated assets you produce out-of-band, drafts kept outside `content/`:
@@ -71,8 +71,8 @@ excludeDirs = ["node_modules", "scratch", "assets/raw"]
 |----------------|---------|------|
 | `stripPrefix`  | `true`  | Strip leading numeric prefixes from filenames in URLs (`01-foo.md` → `foo`) |
 | `headingShift` | `2`     | Add this much to every markdown heading level. The default `2` exists because layouts typically emit an outer `<h1>{{ .page.title }}</h1>` and most theme CSS expects body markdown to start at `<h2>`. Set to `0` when a theme renders the page heading from the markdown body itself. **Overridable per page** — see below. |
-| `slugStyle`    | `"juicer"` | The auto heading id algorithm. `"juicer"` collapses each run of non-alphanumerics to one hyphen (`starts_with` → `#starts-with`); `"github"` keeps underscores and drops punctuation outright (`starts_with` → `#starts_with`, `Buf[T]` → `#buft`), matching what GitHub generates for the same file. **Overridable per page** — see below. |
-| `feeds`        | `true`  | Emit Atom and RSS feed files alongside the rendered HTML. Set `false` for sites that don't want feeds (single-page landings, internal wikis). |
+| `slugStyle`    | —       | Retired. Heading ids are GitHub's: `starts_with` is `#starts_with`, `Buf[T]` is `#buft`. A site that still says `"juicer"` gets a warning, and its anchors follow GitHub. |
+| `feeds`        | `true`  | Emit Atom feeds alongside the rendered HTML. Set `false` for sites that don't want feeds (single-page landings, internal wikis). |
 
 #### `headingShift` per page
 
@@ -91,60 +91,24 @@ that assumption — its `##` groups are already meant to be `<h2>`, and they hav
 to land at the same levels as when the same file is read somewhere with no
 layout at all.
 
-A cascade cannot set it, deliberately: it is a property of how one file was
-authored, not of where it sits in the tree. A value that is not a number falls
-back to the site setting rather than failing the build.
+A section can pass it down to the pages under it in its `cascade`. A value that
+is not a number is reported as a warning, and the site's is used.
 
-#### `slugStyle`, and when to change it
+#### Heading ids
 
-Leave it alone for an ordinary site. **Changing it rewrites the anchor of every
-heading containing punctuation**, so every in-page link anyone has shared stops
-resolving — which is why `"juicer"` stays the default even though `"github"` is
-the more widely compatible algorithm.
+Every heading gets the id that GitHub gives the same heading in the same file, so
+a link to a heading is right in both places. Letters are lower case, spaces
+become hyphens, underscores stay, and other punctuation is dropped:
 
-Reach for `"github"` when the same Markdown is read in two places: a site built
-by juicer *and* a repository browsed on GitHub. Generated API reference is the
-case it was added for — those headings are snake_case symbol names, and a symbol
-index linking to its own headings has to be right in both renderings, or one of
-them is a page of dead links.
+| Heading | Id |
+|---|---|
+| `starts_with` | `#starts_with` |
+| `Buf[T]` | `#buft` |
+| `sysl.text` | `#sysltext` |
+| `Reading These Pages` | `#reading-these-pages` |
 
-| Heading | `"juicer"` | `"github"` |
-|---|---|---|
-| `starts_with` | `#starts-with` | `#starts_with` |
-| `Buf[T]` | `#buf-t` | `#buft` |
-| `sysl.text` | `#sysl-text` | `#sysltext` |
-| `Reading These Pages` | `#reading-these-pages` | `#reading-these-pages` |
-
-**Repeated headings get a numeric suffix under both styles** — the first
-`## buf` keeps `#buf` and a later `## Buf` becomes `#buf-1`, which is what
-GitHub does. That part is not configurable: two elements sharing an `id` is
-invalid HTML and leaves the second unreachable, so it was a defect rather than
-a behaviour worth preserving.
-
-#### `slugStyle` per page
-
-The paragraph above is the reason this override exists. A site of any age cannot
-turn `"github"` on wholesale — the anchors it rewrites are links people have
-already shared — and yet one generated section on that site needs it. So a page
-may say so for itself:
-
-```yaml
----
-title: sysl.text
-slugStyle: github
----
-```
-
-Anchors are a per-page property: nothing outside a page's own headings is named
-by them, and a page's table of contents is built from those same headings. So
-the override is coherent in a way that a per-page `baseURL` would not be, and it
-is what lets generated reference sit beside hand-written prose without moving
-the prose.
-
-It reads the page's own frontmatter, exactly as `headingShift` does — a cascade
-cannot set it, and a value that is not a string falls back to the site setting
-rather than failing the build. An unrecognised style falls back to `"juicer"`,
-so a typo costs the anchors their style and never costs the page its ids.
+A repeated heading gets a number: the first `## buf` keeps `#buf` and a later
+`## Buf` becomes `#buf-1`.
 
 ### Navigation — `nav`
 
@@ -247,8 +211,8 @@ per page on `/posts/` but 30 short notes per page on `/notes/` puts
 Juicer surfaces a curated events list (`.site.events`) and a 12-month
 calendar grid (`.site.calendar`) for any site that has a section of
 event pages. See
-[Template data → `.site.events`](../template-data/#siteevents) and
-[`.site.calendar`](../template-data/#sitecalendar).
+[Template data → `.site.events`](template-data.md#siteevents) and
+[`.site.calendar`](template-data.md#sitecalendar).
 
 | Key              | Default     | What |
 |------------------|-------------|------|
@@ -334,7 +298,7 @@ providers:
 Themes typically gate the embed on `{{ if .site.comments }}` and on a
 per-page `comments: false` frontmatter override (so individual posts can
 opt out of comments without unsetting the site-wide config). See
-[Template data → `.site.comments`](../template-data/#sitecomments) for
+[Template data → `.site.comments`](template-data.md#sitecomments) for
 the template-side contract.
 
 [= note =]
@@ -366,17 +330,14 @@ cacheDir = ".image-cache"          # under dst; variants land here
 | `widths`   | `[320, 640, 960, 1280]`            | Target widths in pixels. Widths ≥ the source's own width are dropped (no upscaling); the source's exact width is always included. |
 | `formats`  | `["webp", "original"]`             | Output formats in priority order. Known: `webp`, `avif`, `jpeg`, `png`, `original`. Unknown names are dropped. |
 | `quality`  | `80`                               | Encoder quality (1–100). Used for lossy formats; `png` ignores it. |
-| `cacheDir` | `".image-cache"`                   | Directory under `dst` where generated variants live. Content-hashed filenames mean re-runs on unchanged sources skip the encoder shell-out. |
+| `cacheDir` | `".image-cache"`                   | Directory under `dst` where generated variants live. Content-hashed filenames mean re-runs on unchanged sources make nothing again. |
 
-**Encoder.** Juicer shells out to ImageMagick (`magick`) — install with
-`brew install imagemagick` / `apt install imagemagick` /
-`dnf install ImageMagick`. When `magick` is not on PATH the build still
-succeeds, but `imageVariants` returns a passthrough-only set (a single
-advisory line prints to stderr). The Scala Native and Scala.js targets
-ship a stub backend; full variant generation is JVM-only today.
+**Encoder.** Juicer resizes and encodes the images itself; there is nothing to
+install. GIF and SVG images are used as they are, and so, with a warning, is an
+image whose colours are not sRGB.
 
 Template side: see
-[Template syntax → `imageVariants` and `srcset`](../template-syntax/#imagevariants-and-srcset)
+[Template syntax → `imageVariants` and `srcset`](template-syntax.md#imagevariants-and-srcset)
 for the helpers themes call.
 
 ## `[assets]` — Sass / esbuild pipeline
@@ -435,10 +396,9 @@ juicer uses) and `esbuild`. Install with
 `npm install -g sass esbuild` / your platform's equivalent. When a
 tool isn't on PATH the build still succeeds: that entry degrades to a
 verbatim copy of its source, the URL still resolves so templates
-don't break, and a single advisory line goes to stderr. Native and JS
-targets ship stub backends; full pipeline execution is JVM-only today.
+don't break, and a single advisory line goes to stderr.
 
-Template side: see [Template data → `asset` builtin](../template-data/#asset-builtin).
+Template side: see [Template data → `asset` builtin](template-data.md#asset-builtin).
 
 ## `[[authors]]` — author registry
 

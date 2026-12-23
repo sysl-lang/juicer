@@ -86,7 +86,7 @@ Standard juicer keys plus a few gallery-specific ones.
 | `topnav`           | `[[topnav]]` | unset  | Array of `{label, url}` entries shown in the topbar. |
 | `contact`          | `Table`     | unset   | `{email, location}` — shown in the footer brand block. |
 | `links`            | `[[links]]` | unset   | Array of `{label, url}` entries shown in the footer. |
-| `[images]`         | `Table`     | unset   | Enables the image-variants pipeline. See the [reference](/reference/image-variants/) for the full surface — required for responsive `<picture>` markup. |
+| `[images]`         | `Table`     | unset   | Enables the image-variants pipeline. See the [reference](/reference/config/#images--image-variant-generation) for the full surface — required for responsive `<picture>` markup. |
 
 ## Per-page frontmatter (gallery sections)
 

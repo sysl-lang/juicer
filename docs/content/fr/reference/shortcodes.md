@@ -12,7 +12,7 @@ shortcode avec la syntaxe exacte, le rendu visuel et les arguments qu'il accepte
 
 [= note =]
 **Ce sont les shortcodes de juicerdocs.** Ils résident sous
-`docs/themes/juicerdocs/shortcodes/`. Si vous utilisez un autre thème, vous
+`themes/juicerdocs/shortcodes/`. Si vous utilisez un autre thème, vous
 n'obtiendrez pas cet ensemble — apportez le vôtre, copiez-en individuellement dans
 `<src>/shortcodes/`, ou incluez `juicerdocs` dans votre chaîne de thèmes. Voir
 [Concepts → Shortcodes](/fr/concepts/shortcodes/) pour les conventions d'appel et
@@ -115,7 +115,7 @@ l'étape`) sont auto-numérotés ; le corps de chaque étape est du markdown ord
 \[= steps =]
 ## Install Juicer
 
-Clone the repo and verify with `sbt 'juicerJVM/run --help'`.
+Clone the repo and verify with `juicer --help`.
 
 ## Make a site directory
 
@@ -123,14 +123,14 @@ Create `site.toml`, a `content/` folder, and `layouts/_default/`.
 
 ## Build & serve
 
-Run `sbt 'juicerJVM/run serve -s .'` and open <http://localhost:8080>.
+Run `juicer serve -s .` and open <http://localhost:8080>.
 \[= /steps =]
 ```
 
 [= steps =]
 ## Installer Juicer
 
-Clonez le dépôt et vérifiez avec `sbt 'juicerJVM/run --help'`.
+Clonez le dépôt et vérifiez avec `juicer --help`.
 
 ## Créer un répertoire de site
 
@@ -138,7 +138,7 @@ Créez `site.toml`, un dossier `content/` et `layouts/_default/`.
 
 ## Construire et servir
 
-Exécutez `sbt 'juicerJVM/run serve -s .'` et ouvrez <http://localhost:8080>.
+Exécutez `juicer serve -s .` et ouvrez <http://localhost:8080>.
 [= /steps =]
 
 ### `\[= tabs =]` / `\[= tab "Label" =]`
@@ -149,7 +149,7 @@ prend un libellé comme argument positionnel et un corps markdown.
 ```markdown
 \[= tabs =]
 \[= tab "JVM" =]
-sbt 'juicerJVM/run build -s docs'
+juicer build -s docs
 \[= /tab =]
 \[= tab "Native" =]
 juicer build -s docs
@@ -160,7 +160,7 @@ juicer build -s docs
 [= tabs =]
 [= tab "JVM" =]
 ```bash
-sbt 'juicerJVM/run build -s docs'
+juicer build -s docs
 ```
 [= /tab =]
 [= tab "Native" =]
@@ -259,13 +259,13 @@ primaire pleine. Enveloppez-en un ou plusieurs dans `\[= buttons =]` pour un gro
 ```markdown
 \[= buttons =]
 \[= button "Get started" href="/getting-started/" primary="true" /=]
-\[= button "Browse on GitHub" href="https://github.com/edadma/juicer" /=]
+\[= button "Browse on GitHub" href="https://github.com/sysl-lang/juicer" /=]
 \[= /buttons =]
 ```
 
 [= buttons =]
 [= button "Commencer" href="/fr/getting-started/" primary="true" /=]
-[= button "Parcourir sur GitHub" href="https://github.com/edadma/juicer" /=]
+[= button "Parcourir sur GitHub" href="https://github.com/sysl-lang/juicer" /=]
 [= /buttons =]
 
 ## Médias
@@ -287,10 +287,10 @@ Une carte cliquable de dépôt GitHub. Un argument positionnel : le radical
 « GitHub repository », lié au dépôt.
 
 ```markdown
-\[= github "edadma/juicer" /=]
+\[= github "sysl-lang/juicer" /=]
 ```
 
-[= github "edadma/juicer" /=]
+[= github "sysl-lang/juicer" /=]
 
 ### `\[= youtube "<video-id>" /=]`
 

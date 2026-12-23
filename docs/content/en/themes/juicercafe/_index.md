@@ -5,12 +5,12 @@ weight: 60
 ---
 
 `juicercafe` is the small-business sibling to the rest of the
-bundled themes. It's at `docs/themes/juicercafe/` in the juicer
+bundled themes. It's at `themes/juicercafe/` in the juicer
 repo, so a clone comes with it out of the box. To use it on your
 own site, copy the directory or run:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicercafe --subdir docs/themes/juicercafe
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercafe
 ```
 
 …and set `theme = "juicercafe"` in your `site.toml`. See the

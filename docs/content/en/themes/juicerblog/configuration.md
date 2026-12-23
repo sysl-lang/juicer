@@ -182,7 +182,7 @@ my-blog/grammars/
 └── rust.tmLanguage.json
 ```
 
-The `<lang>` part of the filename matches the fence's language tag — a fenced block opened with ` ```scala ` looks for `grammars/scala.tmLanguage.json`. Languages with no matching grammar render as plain `<pre><code>` (no error).
+The `<lang>` part of the filename matches the fence's language tag — a fenced block opened with ` ```scala ` looks for `grammars/scala.tmLanguage.json`. juicer colours the common languages without any grammar here, and one here wins over its own. Languages with no grammar render as plain `<pre><code>` (no error).
 
 [= tip =]
 **Where to get grammars.** Almost every VS Code language extension ships a TextMate grammar file. Grab them from the language's official VS Code extension repository — for example, [scala-lang/vscode-scala-syntax](https://github.com/scala/vscode-scala-syntax) for Scala. Drop the `.tmLanguage.json` file directly into your `grammars/` directory.

@@ -4,10 +4,10 @@ summary: The opinionated blog theme that ships with juicer — exercises every P
 weight: 50
 ---
 
-`juicerblog` is the blog counterpart to [juicerdocs](/juicerdocs/). It's bundled with the juicer repo at `docs/themes/juicerblog/`, so a clone of juicer comes with it out of the box. To use it on your own site, copy the directory or run:
+`juicerblog` is the blog counterpart to [juicerdocs](/themes/juicerdocs/). It's bundled with the juicer repo at `themes/juicerblog/`, so a clone of juicer comes with it out of the box. To use it on your own site, copy the directory or run:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicerblog
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerblog
 ```
 
 …and set `theme = "juicerblog"` in your `site.toml`. See the [Demo site](./demo/) page for a live demo exercising every feature on this page.

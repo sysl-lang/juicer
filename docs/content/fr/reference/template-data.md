@@ -13,7 +13,8 @@ La configuration de site fusionnée (`site.toml` superposé sur la base) plus qu
 | Clé              | Type                | Quoi |
 |------------------|---------------------|------|
 | `.site.<config>` | varie               | Chaque clé de `site.toml` |
-| `.site.toc`      | `List[TOCItem]`     | Auto-navigation à l'échelle du site (seulement si aucun `nav` n'est défini) |
+| `.site.toc`      | `List[TOCItem]`     | La navigation : `nav` s'il est défini, sinon chaque page. Une liste d'étiquettes, chacune `{label}`, et de suites de pages, chacune `{headings}`, où une page est `{href, html, title}` |
+| `.site.feedURL`  | `String?`           | Adresse du flux pour la langue de la page, pour `relURL` ; absente avec `feeds = false` |
 | `.site.start`    | `String?`           | URL de la page d'accueil conventionnelle |
 | `.site.pages`    | `List[Map]`         | L'enregistrement enrichi de chaque page |
 | `.site.pagesByPath` | `Map[String, Map]`  | Mêmes enregistrements, indexés par `relPermalink` |
@@ -258,7 +259,7 @@ l'indexation positionnelle dans la plupart des gabarits.
 ### `.site.comments`
 
 Une transmission de la table `[comments]` de `site.toml` (voir
-[Config → `[comments]`](/fr/reference/config/#comments-emplacement-de-configuration-du-fournisseur-de-commentaires)).
+[Config → `[comments]`](/fr/reference/config/#comments--emplacement-de-configuration-du-fournisseur-de-commentaires)).
 juicer ne livre jamais de backend de commentaires — le bloc de configuration est
 opaque pour le moteur, et les partials de thème sont responsables de le lire et
 d'émettre le HTML d'intégration.
@@ -510,7 +511,7 @@ source — la préférence de paquet ne s'active que pour les chemins nus.
 
 La fonction de gabarit `asset` résout un nom logique en l'URL de sa sortie compilée
 (et éventuellement avec empreinte). Le manifeste vient du
-[pipeline `[assets]`](/fr/reference/config/#assets-pipeline-sass-esbuild).
+[pipeline `[assets]`](/fr/reference/config/#assets--pipeline-sass--esbuild).
 
 ```handlebars
 <link rel="stylesheet" href="{{ asset 'site.css' }}">

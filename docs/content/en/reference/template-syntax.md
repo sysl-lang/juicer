@@ -57,7 +57,7 @@ work), then under the source root. Paths can be site-absolute
 Returns an empty map when the file is missing, unreadable, or in a
 format the header parser does not understand. Recognized formats:
 **PNG, JPEG (baseline + progressive), GIF87a/89a, WebP** (VP8 / VP8L /
-VP8X). Pure Scala — no `javax.imageio`, no FFI, works on every target.
+VP8X) and **AVIF**.
 
 Per-build cache: each unique path is read once even if a shortcode
 fires across hundreds of pages.
@@ -65,8 +65,8 @@ fires across hundreds of pages.
 ### `imageVariants` and `srcset`
 
 Opt-in build-time image-variant generation. With an `[images]` block in
-`site.toml` and ImageMagick (`magick`) on PATH, juicer will resize and
-reformat source images into a `<picture>`-ready variant set:
+`site.toml`, juicer will resize and reformat source images into a
+`<picture>`-ready variant set:
 
 ```toml
 [images]
@@ -117,18 +117,13 @@ attribute for a single format:
 ```
 
 Returns `""` when the requested format isn't in `[images].formats`, the
-source can't be resolved, or variants weren't generated (feature off,
-encoder missing, etc.).
+source can't be resolved, or variants weren't generated (feature off, a GIF
+or an SVG, etc.).
 
 **Cache & encoder.** Every generated filename embeds a 64-bit FNV-1a
 hash of the source bytes (`hero-640w.<hash>.webp`), so re-running the
-build on an unchanged image skips the encoder shell-out and editing the
-image invalidates every variant in one shot. The encoder backend
-(`magick`) is probed once per build; if it's not on PATH a single
-advisory prints to stderr and the feature degrades cleanly to a
-passthrough-only `VariantSet` (`variants` is empty). Same behaviour on
-the Scala Native and Scala.js targets until process-spawn lands in
-`cross_platform`.
+build on an unchanged image makes nothing again, and editing the image
+replaces every variant in one shot.
 
 Widths above the source's own width are dropped (no upscaling); the
 source's exact width is always included so the fallback `<img>` can

@@ -199,7 +199,7 @@ A standard post-meta line:
 ```
 
 [= note =]
-The long-form English month names (`January`, `February`, …) are hand-baked into juicer rather than driven by a locale-aware `DateTimeFormatter`. The reason is purely practical: juicer's Native build ships a minimal locale database and `MMMM` falls back to `M01`/`M02` there. Hand-rolled month names render identically across the JVM, JS, and Native targets. If you need a non-English long format right now, write your own helper using `.page.dateShort` plus your own month table.
+The long-form month names (`January`, `February`, …) are English whatever the page's language. For another, write your own helper using `.page.dateShort` plus your own month table.
 [= /note =]
 
 ## Reading time and word count
@@ -809,19 +809,7 @@ Juicer ships a default blog theme under `themes/juicerblog/` that exercises ever
 The fastest way to see every blog feature working together is the bundled demo:
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerblog -L'
+juicer serve -s docs/demos/juicerblog
 ```
 
 That spins up a live preview of `docs/demos/juicerblog/` — 9 dated posts spanning Jul–Dec 2024, three authors with a multi-author co-byline, a 3-post series, dateArchives + permalinks + aliases, syntax highlighting, the works. Touch any markdown file in the source and the page reloads in under a second.
-
-## Where each feature lives
-
-When a feature breaks, here's where to start looking:
-
-| Feature        | Engine                                                                 | Theme                                  |
-|----------------|------------------------------------------------------------------------|----------------------------------------|
-| Tags / categories | `App.scala` `collectTaxonomy`, `renderTaxonomyArchives`             | `tag-list.html`, `tag-page.html`       |
-| Pagination     | `paginate.scala`, render-loop slicing in `App.scala`                  | `partials/pagination.html`             |
-| Dates          | `App.scala` `parseDateString`, `formatDateLong`                       | `partials/post-meta.html`              |
-| Reading time   | `App.scala` `wordsOf`, `readingTimeOf`                                | Anywhere `.page.readingTime` is used   |
-| Slug helper    | `package.scala` `slugify`, `asciiFold`                                | (used internally for tag URLs)         |

@@ -4,7 +4,7 @@ summary: Hella Studio — a fictional Reykjavík photographer with three small g
 weight: 20
 ---
 
-This page is the placeholder for the live juicergallery demo. When the docs site is built and deployed, this URL serves the actual demo rendered with the juicergallery theme — a separate juicer build from `docs/demos/juicergallery/` is dropped on top of the docs render at the same path. See [`bin/build-demos.sh`](https://github.com/edadma/juicer/blob/dev/bin/build-demos.sh) for the orchestration.
+This page is the placeholder for the live juicergallery demo. When the docs site is built and deployed, this URL serves the actual demo rendered with the juicergallery theme — a separate juicer build from `docs/demos/juicergallery/` is dropped on top of the docs render at the same path. See [`bin/build-demos.sh`](https://github.com/sysl-lang/juicer/blob/dev/bin/build-demos.sh) for the orchestration.
 
 ## What the demo exercises
 
@@ -21,11 +21,11 @@ The home page uses `layout: home` to opt into the cover-grid; each gallery detai
 ## Preview locally
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicergallery -L'
+juicer serve -s docs/demos/juicergallery
 ```
 
-The `-L` flag enables live reload — touch any markdown file under `docs/demos/juicergallery/content/` and the open browser tabs reload automatically.
+Live reload is on — touch any markdown file under `docs/demos/juicergallery/content/` and the open browser tabs reload automatically.
 
 ## Use it as a template
 
-Copy `docs/demos/juicergallery/` into your own project as a starting point. Drop your photos into `static/img/<gallery-name>/`, declare each gallery as a top-level section with a `photos:` list, and retune `[juicergallery]` palette tokens. The companion [Configuration](../configuration/) reference catalogues every site.toml key, palette token, and per-section frontmatter knob the theme reads.
+Copy `docs/demos/juicergallery/` into your own project as a starting point. Drop your photos into `static/img/<gallery-name>/`, declare each gallery as a top-level section with a `photos:` list, and retune `[juicergallery]` palette tokens. The companion [Configuration](configuration.md) reference catalogues every site.toml key, palette token, and per-section frontmatter knob the theme reads.

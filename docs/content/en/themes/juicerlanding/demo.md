@@ -8,7 +8,7 @@ This page is the placeholder for the live juicerlanding demo. When
 the docs site is built and deployed, this URL serves the actual demo
 rendered with the juicerlanding theme — a separate juicer build from
 `docs/demos/juicerlanding/` is dropped on top of the docs render at
-the same path. See [`bin/build-demos.sh`](https://github.com/edadma/juicer/blob/dev/bin/build-demos.sh)
+the same path. See [`bin/build-demos.sh`](https://github.com/sysl-lang/juicer/blob/dev/bin/build-demos.sh)
 for the orchestration.
 
 ## What the demo exercises
@@ -36,10 +36,10 @@ stack renders:
 ## Preview locally
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerlanding -L'
+juicer serve -s docs/demos/juicerlanding
 ```
 
-The `-L` flag enables live reload — touch any markdown file under
+Live reload is on — touch any markdown file under
 `docs/demos/juicerlanding/content/` (or change `site.toml`) and the
 open browser tabs reload automatically.
 
@@ -49,5 +49,5 @@ Copy `docs/demos/juicerlanding/` into your own project as a starting
 point. The home page assembles entirely from `site.toml` blocks, so
 most of your edits land there — change the hero copy, the pricing
 table, the FAQ entries. The companion
-[Configuration](../configuration/) reference catalogues every section
+[Configuration](configuration.md) reference catalogues every section
 block, frontmatter knob, and palette token the theme reads.

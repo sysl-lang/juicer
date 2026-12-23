@@ -6,10 +6,10 @@ weight: 85
 
 `juicergallery` is the photography-first sibling to `juicerportfolio`. The home page is a cover-grid of every gallery section; each gallery detail page is a CSS column-masonry that fills with the gallery's frontmatter `photos:` list. Every photo is delivered through juicer's `imageVariants` pipeline, so the browser pulls the smallest variant that fits the viewport.
 
-It lives at `docs/themes/juicergallery/` in the juicer repo. To use it on your own site, copy the directory or run:
+It lives at `themes/juicergallery/` in the juicer repo. To use it on your own site, copy the directory or run:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicergallery
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicergallery
 ```
 
 …and set `theme = "juicergallery"` in your `site.toml`. The [Demo site](./demo/) is the canonical example — Hella Studio, a fictional Reykjavík photographer with three small galleries.
@@ -67,4 +67,4 @@ formats = ["webp", "original"]
 quality = 78
 ```
 
-…and every photo in every gallery is rendered with webp + JPG variants at all three widths. The build runs `magick` (ImageMagick 7) once per source, caches outputs by content hash, and reuses them across builds. See the [Image variants reference](/reference/image-variants/) for the full configuration surface.
+…and every photo in every gallery is rendered with webp + JPG variants at all three widths. Each image is made once, kept by content hash, and reused across builds. See the [Image variants reference](/reference/config/#images--image-variant-generation) for the full configuration surface.

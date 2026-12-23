@@ -95,17 +95,17 @@ site différente. Choisissez le plus proche et supplantez les fichiers individue
 
 | Thème              | Où il réside                    | À quoi il sert |
 |--------------------|---------------------------------|----------------|
-| `juicerdocs`       | `docs/themes/juicerdocs/`       | Sites de documentation — navigation latérale, rail « Sur cette page », shortcodes d'encadrés. Propulse ce site. |
-| `juicerblog`       | `docs/themes/juicerblog/`       | Blogues — listes d'articles avec pagination, archives par mot-clé/catégorie/année, navigation de série, signatures d'auteur, coloration syntaxique côté serveur. |
-| `juicerstudy`      | `docs/themes/juicerstudy/`      | Prose longue — essais, notes d'étude, journaux de lecture, notes de cours. Colonne de lecture avec empattement, KaTeX optionnel, sans date par défaut. |
-| `juicerlanding`    | `docs/themes/juicerlanding/`    | Pages d'atterrissage produit / SaaS — pile de sections d'une seule page (héros, fonctionnalités, tarifs, témoignages, FAQ) entièrement pilotée depuis `site.toml`. |
-| `juicerportfolio`  | `docs/themes/juicerportfolio/`  | Portfolios de designers / studios — grille de projets axée image, héros par projet + barre latérale de métadonnées + galerie. |
-| `juicergallery`    | `docs/themes/juicergallery/`    | Galeries photo — albums en mosaïque/grille, cartes photo prêtes pour la lightbox, légendes EXIF légères. |
-| `juicercafe`       | `docs/themes/juicercafe/`       | Cafés, petites entreprises, restaurants — widget d'horaires, sections de menu, albums photo, liste d'événements. |
-| `juicercook`       | `docs/themes/juicercook/`       | Sites de recettes — JSON-LD Recipe, fiches recettes, disposition ingrédients/étapes, feuille de style adaptée à l'impression. |
-| `juicerchurch`     | `docs/themes/juicerchurch/`     | Églises, ministères — archive de sermons, grille de calendrier d'événements récurrents, section ministères, albums photo. |
-| `juicerpodcast`    | `docs/themes/juicerpodcast/`    | Balados — liste d'épisodes, lecteur par épisode + notes d'émission, liens d'abonnement RSS. |
-| `juicerwiki`       | `docs/themes/juicerwiki/`       | Wikis personnels / jardins numériques — rétroliens, nuage de mots-clés, recherche de style wiki. |
+| `juicerdocs`       | `themes/juicerdocs/`       | Sites de documentation — navigation latérale, rail « Sur cette page », shortcodes d'encadrés. Propulse ce site. |
+| `juicerblog`       | `themes/juicerblog/`       | Blogues — listes d'articles avec pagination, archives par mot-clé/catégorie/année, navigation de série, signatures d'auteur, coloration syntaxique côté serveur. |
+| `juicerstudy`      | `themes/juicerstudy/`      | Prose longue — essais, notes d'étude, journaux de lecture, notes de cours. Colonne de lecture avec empattement, KaTeX optionnel, sans date par défaut. |
+| `juicerlanding`    | `themes/juicerlanding/`    | Pages d'atterrissage produit / SaaS — pile de sections d'une seule page (héros, fonctionnalités, tarifs, témoignages, FAQ) entièrement pilotée depuis `site.toml`. |
+| `juicerportfolio`  | `themes/juicerportfolio/`  | Portfolios de designers / studios — grille de projets axée image, héros par projet + barre latérale de métadonnées + galerie. |
+| `juicergallery`    | `themes/juicergallery/`    | Galeries photo — albums en mosaïque/grille, cartes photo prêtes pour la lightbox, légendes EXIF légères. |
+| `juicercafe`       | `themes/juicercafe/`       | Cafés, petites entreprises, restaurants — widget d'horaires, sections de menu, albums photo, liste d'événements. |
+| `juicercook`       | `themes/juicercook/`       | Sites de recettes — JSON-LD Recipe, fiches recettes, disposition ingrédients/étapes, feuille de style adaptée à l'impression. |
+| `juicerchurch`     | `themes/juicerchurch/`     | Églises, ministères — archive de sermons, grille de calendrier d'événements récurrents, section ministères, albums photo. |
+| `juicerpodcast`    | `themes/juicerpodcast/`    | Balados — liste d'épisodes, lecteur par épisode + notes d'émission, liens d'abonnement RSS. |
+| `juicerwiki`       | `themes/juicerwiki/`       | Wikis personnels / jardins numériques — rétroliens, nuage de mots-clés, recherche de style wiki. |
 
 Ces onze héritent tous d'un douzième thème, caché : **`juicercommon`**, la
 base partagée qui contient les partials, shortcodes et scripts que chaque thème
@@ -128,8 +128,8 @@ Un site de démonstration fonctionnel réside sous `docs/demos/` pour chaque th�
 le serve en direct. Partez de la démo la plus proche et éditez à partir de là :
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerblog -L'
-sbt 'juicerJVM/run serve -s docs/demos/juicerportfolio -L'
+juicer serve -s docs/demos/juicerblog
+juicer serve -s docs/demos/juicerportfolio
 ```
 
 ## Construire le vôtre
@@ -141,4 +141,4 @@ plus petit thème qui touche aux fonctionnalités du moteur propres au blogue ;
 `juicerlanding` est la démonstration la plus nette d'une page pilotée par le frontmatter qui
 s'assemble elle-même à partir de blocs `site.toml`.
 
-[= github "edadma/juicer" /=]
+[= github "sysl-lang/juicer" /=]

@@ -6,10 +6,10 @@ weight: 90
 
 `juicerwiki` is built around `.page.backlinks` — juicer's inverted link index. Every note shows you every other note that links *to* it, so the connective tissue of a personal wiki is always visible. Combined with a flat URL scheme (`content/<slug>.md` → `/<slug>/`) and a client-side search modal, the theme gives a small Zettelkasten the same network-shaped navigation you'd get from Roam or Obsidian, with none of the JavaScript framework on top.
 
-It lives at `docs/themes/juicerwiki/` in the juicer repo. To use it on your own site:
+It lives at `themes/juicerwiki/` in the juicer repo. To use it on your own site:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicerwiki
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerwiki
 ```
 
 …and set `theme = "juicerwiki"` in `site.toml`. The [Demo site](./demo/) — Field Notes, a small set of computing notes that link to each other — is the canonical example.

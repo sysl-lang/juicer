@@ -5,10 +5,7 @@ weight: 10
 ---
 
 Juicer's CLI has four subcommands: `build`, `serve`, `config`, and
-`theme` (with `add` / `upgrade` sub-subcommands). Every command runs
-on JVM, Scala.js (Node), and Scala Native — `serve` and its
-live-reload watcher use [microserve](https://github.com/edadma/microserve)
-for cross-platform HTTP and file-watching.
+`theme` (with `add` / `upgrade` sub-subcommands).
 
 ## Global options
 
@@ -24,9 +21,9 @@ name on the command line:
 | `--version`             | Print the version and exit. |
 
 ```bash
-sbt 'juicerJVM/run --baseurl https://staging.example.com/ build -s docs'
-sbt 'juicerJVM/run --config simple build -s notes'
-sbt 'juicerJVM/run -v build -s docs'
+juicer --baseurl https://staging.example.com/ build -s docs
+juicer --config simple build -s notes
+juicer -v build -s docs
 ```
 
 ## `build`
@@ -35,9 +32,9 @@ Render the site to disk. Output goes to `<src>/<publicDir>` (default
 `<src>/public/`) unless `-d` overrides.
 
 ```bash
-sbt 'juicerJVM/run build -s docs'
-sbt 'juicerJVM/run build -s docs -d _site -b https://juicer.build/'
-sbt 'juicerJVM/run build -s blog -D -F'
+juicer build -s docs
+juicer build -s docs -d _site -b https://juicer.build/
+juicer build -s blog -D -F
 ```
 
 | Flag                  | Default              | What |
@@ -51,7 +48,7 @@ sbt 'juicerJVM/run build -s blog -D -F'
 The classic CI build, e.g. for a GitHub Pages workflow:
 
 ```bash
-sbt 'juicerJVM/run build -s docs -d _site -b https://example.github.io/repo/'
+juicer build -s docs -d _site -b https://example.github.io/repo/
 ```
 [= /tip =]
 
@@ -61,37 +58,35 @@ Build the site once, then serve it on `localhost`. Optionally watch
 the source and rebuild on every change.
 
 ```bash
-sbt 'juicerJVM/run serve -s docs'
-sbt 'juicerJVM/run serve -s docs -L'
-sbt 'juicerJVM/run serve -s docs --host 0.0.0.0 -p 4000'
+juicer serve -s docs
+juicer serve -s docs --host 0.0.0.0 -p 4000
 ```
 
 | Flag                  | Default              | What |
 |-----------------------|----------------------|------|
 | `-s`, `--source <p>`  | `.`                  | Site source directory. |
 | `-d`, `--dest <p>`    | `<src>/<publicDir>`  | Output directory. Excluded from the live-reload watch loop so builds don't trigger themselves. |
-| `--host <h>`          | `localhost`          | Bind host. Use `0.0.0.0` to expose the dev server on the LAN. |
-| `-p`, `--port <p>`    | `8080`               | Listen port. If the port is already bound, juicer scans up to 20 ports upward (`:8081`, `:8082`, …) and prints the actual port it landed on. |
+| `--host <h>`          | `127.0.0.1`          | Address or name to listen on. Use `0.0.0.0` to expose the dev server on the LAN. |
+| `-p`, `--port <p>`    | `8080`               | Listen port. If another program has it, `serve` says so and stops; give it another with `-p`. |
 | `-D`, `--drafts`      | off                  | Include drafts (same semantics as `build -D`). |
 | `-F`, `--future`      | off                  | Include future-dated pages (same semantics as `build -F`). |
-| `-L`, `--live-reload` | off                  | Watch the source recursively, rebuild on change, and live-reload connected browser tabs. |
+| `-L`, `--live-reload` |                      | Accepted for older scripts; `serve` always rebuilds and reloads. |
 
 ### Live reload — how it works
 
-When `-L` is on, every HTML response gets a tiny long-polling client
-script injected before `</body>`. The script calls
-`GET /__juicer/wait?since=<version>`; the server holds each poll open
-until the next rebuild (or 30s, whichever comes first) and responds
-with `{reload, version}`. The client calls `location.reload()` on
-`reload: true`.
+`serve` watches the site and its themes, builds again when a file changes, and
+puts a small script before `</body>` in every HTML page it sends. The script asks
+`/__juicer/wait`, which the server answers when there is a new build or, after a
+while, to say that there is none. On a new build the page reloads; if a build
+fails, the open pages show the error and the last good site stays.
 
 Long-polling — not SSE — was chosen because SSE leaks a connection
 during page-unload across browsers, and HTTP/1.1 connection-limit
 pooling makes the failure mode look like "live-reload silently
 stopped working." A fresh `fetch` per cycle has neither problem.
 
-The watcher is debounced at 150ms, so saving five files in rapid
-succession results in one rebuild and one reload. Saves to the
+A build waits until nothing has changed for 100 ms, and for one second at most, so
+saving five files at once is one build and one reload. Saves to the
 output directory (`-d`) are ignored to prevent build-triggers-itself
 loops.
 
@@ -103,8 +98,8 @@ debugging "why is `htmlDir` doing that?" — the answer is right
 there in the printed config.
 
 ```bash
-sbt 'juicerJVM/run config -s .'
-sbt 'juicerJVM/run --config simple config -s notes'
+juicer config -s .
+juicer --config simple config -s notes
 ```
 
 | Flag                  | Default | What |
@@ -117,9 +112,9 @@ Install a theme from a git repository into `<src>/<themeDir>/`. After
 running it, set `theme = "<name>"` in your `site.toml` to activate.
 
 ```bash
-sbt 'juicerJVM/run theme add https://github.com/edadma/juicer.git -n juicerdocs'
-sbt 'juicerJVM/run theme add https://github.com/me/my-theme.git -r v1.2.0'
-sbt 'juicerJVM/run theme add https://github.com/edadma/juicer.git -n juicerblog --subdir docs/themes/juicerblog'
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerdocs
+juicer theme add https://github.com/me/my-theme.git -r v1.2.0
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerblog
 ```
 
 | Flag                          | Default                 | What |
@@ -128,7 +123,7 @@ sbt 'juicerJVM/run theme add https://github.com/edadma/juicer.git -n juicerblog 
 | `-s`, `--source <p>`          | `.`                     | Site source directory. The theme is installed under `<src>/<themeDir>/`. |
 | `-n`, `--name <name>`         | derived from URL/subdir | Directory name to install under. Required when juicer can't infer a sensible name from the URL. |
 | `-r`, `--ref <ref>`           | repo HEAD               | Branch, tag, or commit SHA to check out. Lock to a tag for reproducible builds. |
-| `--subdir <path>`             | repo root               | Install only this subdirectory of the cloned repo. Useful when one repo ships several themes (e.g. juicer ships all six under `docs/themes/`). |
+| `--subdir <path>`             | repo root               | Install only this subdirectory of the cloned repo. Useful when one repo ships several themes (e.g. juicer ships all six under `themes/`). |
 | `--force`                     | off                     | Overwrite an existing theme directory. Without this, an existing `<themeDir>/<name>/` aborts the install. |
 
 The metadata for an `upgrade` later (URL, ref, subdir) is recorded in
@@ -152,9 +147,9 @@ its `.juicer-theme.toml`. Use this after the upstream theme has
 shipped a fix and you want to pull it in.
 
 ```bash
-sbt 'juicerJVM/run theme upgrade'
-sbt 'juicerJVM/run theme upgrade juicerblog'
-sbt 'juicerJVM/run theme upgrade juicerblog -r v1.3.0'
+juicer theme upgrade
+juicer theme upgrade juicerblog
+juicer theme upgrade juicerblog -r v1.3.0
 ```
 
 | Flag                          | Default        | What |

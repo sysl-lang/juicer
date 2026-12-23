@@ -73,7 +73,7 @@ The hero also shows a secondary "Star on GitHub" button when the top-level `repo
 |---------------------------|------|---------|------|
 | `juicerdocs.sidebarOpen`  | bool | `false` | When true, every sidebar section starts open. By default only the sections leading to the current page do. |
 
-The sidebar follows the content tree, or the [`nav`](/reference/config/#navigation-nav) array when `site.toml` sets one. A `nav` label opens a group that holds the pages after it. A page that a `[permalinks]` rule moved to another URL is listed without a link.
+The sidebar follows the content tree, or the [`nav`](/reference/config/#navigation--nav) array when `site.toml` sets one. A `nav` label opens a group that holds the pages after it. A page that a `[permalinks]` rule moved to another URL is listed without a link.
 
 A reader can open or fold any section with the button beside its name, and the choice lasts for the browser tab. Without JavaScript every section is open.
 

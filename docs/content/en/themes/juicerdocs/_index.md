@@ -5,11 +5,11 @@ weight: 40
 ---
 
 `juicerdocs` is the theme this site uses. It's bundled with the juicer
-repo at `docs/themes/juicerdocs/`, so a clone of juicer comes with it
+repo at `themes/juicerdocs/`, so a clone of juicer comes with it
 out of the box. To use it on your own site, copy the directory or run:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicerdocs
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerdocs
 ```
 
 …and set `theme = "juicerdocs"` in your `site.toml`.

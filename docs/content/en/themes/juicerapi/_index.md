@@ -16,10 +16,10 @@ palette, no fonts and no spacing scale — every value in it is one of juicerdoc
 tokens, so a `[juicerdocs] brand = …` line in `site.toml` restyles the guides and
 the API pages together, and neither can drift.
 
-It lives at `docs/themes/juicerapi/` in the juicer repo. To use it:
+It lives at `themes/juicerapi/` in the juicer repo. To use it:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicerapi
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerapi
 ```
 
 …and set `theme = "juicerapi"` in `site.toml`. Because it inherits juicerdocs,
@@ -70,19 +70,11 @@ theme for free.
 A generator that emits something else still renders — as ordinary Markdown,
 because that is all any of it ever was.
 
-## Two settings that matter
+## One setting that matters
 
-Both are documented in [Configuration](./configuration/), but they are the two
-that decide whether the pages are *correct* rather than merely styled:
+It goes in each generated page's frontmatter, which is where the demo sets it
+(see [Configuration](configuration.md)):
 
-Both go in each generated page's frontmatter, which is where the demo sets them:
-
-- **`slugStyle: github`**. Generated API headings are snake_case names, and
-  juicer's default slug turns `starts_with` into `starts-with` while GitHub keeps
-  `starts_with`. The same file is read in both places, so without this one of the
-  two renderings has a page of dead links. There is a site key of the same name,
-  and on a site that already has hand-written prose it is the wrong one to
-  reach for — it would rewrite the anchors those pages were published with.
 - **`headingShift: 0`**. The site-wide default assumes a layout supplies the
   `<h1>` and an author's `#` sits beneath it. A generated body's `##` is already
   meant to be an `<h2>` — and has to land at the same level here as it does in

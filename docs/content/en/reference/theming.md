@@ -140,4 +140,4 @@ tables. Every theme reads them.
 | `hideJuicerCredit`      | `Boolean` | `false` | Set `true` to omit the "Built with juicer" footer line. |
 | `repoURL`               | `String`  | unset   | Git host URL. juicerdocs surfaces a topbar GitHub icon and a homepage "Star on GitHub" button when set; other themes ignore. |
 | `customCSS`             | `[String]`| unset   | List of stylesheet paths to load after the bundled theme CSS — see Layer 2 above. |
-| `authorsPath`           | `String`  | `/authors/` | URL prefix for the team listing + per-author archives. See [Template data → authorsPath](/reference/template-data/#renaming-the-url-prefix-authorspath). |
+| `authorsPath`           | `String`  | `/authors/` | URL prefix for the team listing + per-author archives. See [Template data → authorsPath](/reference/template-data/#renaming-the-url-prefix--authorspath). |

@@ -5,12 +5,12 @@ weight: 80
 ---
 
 `juicerportfolio` is the show-the-work sibling to the rest of the
-bundled themes. It's at `docs/themes/juicerportfolio/` in the juicer
+bundled themes. It's at `themes/juicerportfolio/` in the juicer
 repo, so a clone comes with it out of the box. To use it on your own
 site, copy the directory or run:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicerportfolio
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerportfolio
 ```
 
 …and set `theme = "juicerportfolio"` in your `site.toml`. See the

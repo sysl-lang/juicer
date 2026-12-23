@@ -13,7 +13,8 @@ The merged site config (`site.toml` overlaid on the baseline) plus a few compute
 | Key              | Type                | What |
 |------------------|---------------------|------|
 | `.site.<config>` | varies              | Every key from `site.toml` |
-| `.site.toc`      | `List[TOCItem]`     | Site-wide auto-nav (only if no `nav` is set) |
+| `.site.toc`      | `List[TOCItem]`     | The navigation: `nav` if it is set, else every page. A list of labels, each `{label}`, and of runs of pages, each `{headings}`, where a page is `{href, html, title}` |
+| `.site.feedURL`  | `String?`           | Address of the feed for the page's language, for `relURL`; absent with `feeds = false` |
 | `.site.start`    | `String?`           | URL of the conventional landing page |
 | `.site.pages`    | `List[Map]`         | Every page's enriched record |
 | `.site.pagesByPath` | `Map[String, Map]`  | Same records, keyed by `relPermalink` |
@@ -258,7 +259,7 @@ indexing in most templates.
 ### `.site.comments`
 
 A pass-through of the `[comments]` table from `site.toml` (see
-[Config → `[comments]`](../config/#comments--comments-provider-config-slot)).
+[Config → `[comments]`](config.md#comments--comments-provider-config-slot)).
 juicer never ships a comments backend — the config block is opaque to
 the engine, and theme partials are responsible for reading it and
 emitting the embed HTML.

@@ -56,8 +56,8 @@ fonctionnent), puis sous la racine source. Les chemins peuvent être absolus au 
 
 Renvoie une carte vide quand le fichier est manquant, illisible, ou dans un format
 que l'analyseur d'en-tête ne comprend pas. Formats reconnus :
-**PNG, JPEG (de base + progressif), GIF87a/89a, WebP** (VP8 / VP8L / VP8X). Scala
-pur — pas de `javax.imageio`, pas de FFI, fonctionne sur chaque cible.
+**PNG, JPEG (de base + progressif), GIF87a/89a, WebP** (VP8 / VP8L / VP8X) et
+**AVIF**.
 
 Cache par construction : chaque chemin unique est lu une fois même si un shortcode
 se déclenche sur des centaines de pages.
@@ -65,9 +65,8 @@ se déclenche sur des centaines de pages.
 ### `imageVariants` et `srcset`
 
 Génération optionnelle de variantes d'image au moment de la construction. Avec un
-bloc `[images]` dans `site.toml` et ImageMagick (`magick`) dans le PATH, juicer
-redimensionne et reformate les images source en un jeu de variantes prêt pour
-`<picture>` :
+bloc `[images]` dans `site.toml`, juicer redimensionne et reformate les images
+source en un jeu de variantes prêt pour `<picture>` :
 
 ```toml
 [images]
@@ -119,16 +118,12 @@ format :
 
 Renvoie `""` quand le format demandé n'est pas dans `[images].formats`, que la
 source ne peut être résolue, ou que les variantes n'ont pas été générées
-(fonctionnalité désactivée, encodeur absent, etc.).
+(fonctionnalité désactivée, image GIF ou SVG, etc.).
 
 **Cache et encodeur.** Chaque nom de fichier généré intègre un hachage FNV-1a 64
 bits des octets source (`hero-640w.<hash>.webp`), donc relancer la construction sur
-une image inchangée saute l'appel à l'encodeur et éditer l'image invalide chaque
-variante d'un coup. Le backend d'encodeur (`magick`) est sondé une fois par
-construction ; s'il n'est pas dans le PATH, un seul avis s'affiche sur stderr et la
-fonctionnalité se dégrade proprement en un `VariantSet` de transmission seulement
-(`variants` est vide). Même comportement sur les cibles Scala Native et Scala.js
-jusqu'à ce que le lancement de processus arrive dans `cross_platform`.
+une image inchangée ne refait rien et éditer l'image remplace chaque variante d'un
+coup.
 
 Les largeurs au-dessus de la propre largeur de la source sont abandonnées (pas
 d'agrandissement) ; la largeur exacte de la source est toujours incluse pour que le

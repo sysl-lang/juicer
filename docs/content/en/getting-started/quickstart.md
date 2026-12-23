@@ -71,7 +71,7 @@ This is **juicer**, rendering markdown.
 ## 5. Build & serve
 
 ```bash
-sbt 'juicerJVM/run serve -s . -d public'
+juicer serve -s . -d public
 ```
 
 Open <http://localhost:8080>. You should see your page.

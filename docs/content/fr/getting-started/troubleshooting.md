@@ -8,7 +8,7 @@ Cette page est organisée par **symptôme**, pas par fonctionnalité. Si quelque
 
 ## Construction / installation
 
-### `sbt 'juicerJVM/run --help'` échoue avant d'afficher la bannière d'aide
+### `juicer --help` échoue avant d'afficher la bannière d'aide
 
 **Cause.** Soit sbt lui-même ne démarre pas (version de Java trop ancienne ; sbt n'a pas pu récupérer ses plugins), soit la construction de juicer est cassée (modifications non validées de `build.sbt`, dépendance manquante).
 
@@ -24,7 +24,7 @@ Si `compile` réussit mais pas `run`, le problème est la résolution des dépen
 
 **Cause.** Le chemin `-s <src>` n'existe pas, n'est pas un répertoire, ou vous n'avez pas la permission de lecture. Souvent une faute de frappe ou une exécution depuis le mauvais répertoire courant.
 
-**Correctif.** Utilisez un chemin absolu ou `pwd && ls <src>` pour confirmer que le répertoire existe depuis l'endroit où vous lancez sbt. La plupart des commandes juicer s'exécutent relativement au répertoire courant, donc `sbt 'juicerJVM/run build -s docs/demos/juicerblog'` ne fonctionne que depuis la racine du dépôt.
+**Correctif.** Utilisez un chemin absolu ou `pwd && ls <src>` pour confirmer que le répertoire existe depuis l'endroit où vous lancez sbt. La plupart des commandes juicer s'exécutent relativement au répertoire courant, donc `juicer build -s docs/demos/juicerblog` ne fonctionne que depuis la racine du dépôt.
 
 ### `unknown base configuration: <name>`
 
@@ -96,7 +96,7 @@ Si `compile` réussit mais pas `run`, le problème est la résolution des dépen
 
 **Cause.** La grammaire s'est chargée, mais votre thème n'a pas de CSS pour les classes `.hl-*` que le coloriseur émet.
 
-**Correctif.** Les thèmes qui fournissent une palette (juicerblog, juicerdocs) gèrent cela automatiquement. Pour un thème fait main, copiez le bloc `.hl-keyword` / `.hl-string` / `.hl-comment` / etc. depuis `docs/themes/juicerblog/static/juicerblog.css` et adaptez les couleurs.
+**Correctif.** Les thèmes qui fournissent une palette (juicerblog, juicerdocs) gèrent cela automatiquement. Pour un thème fait main, copiez le bloc `.hl-keyword` / `.hl-string` / `.hl-comment` / etc. depuis `themes/juicerblog/static/juicerblog.css` et adaptez les couleurs.
 
 ### Les archives par date `/2024/` etc. ne sont pas émises
 
@@ -177,7 +177,7 @@ Si `compile` réussit mais pas `run`, le problème est la résolution des dépen
 Lancez avec `-v` (verbeux) pour voir chaque étape de la construction — parcours des fichiers, sélection des gabarits, ce qui est écrit et où :
 
 ```bash
-sbt 'juicerJVM/run build -s <src> -v'
+juicer build -s <src> -v
 ```
 
-Si quelque chose est ignoré silencieusement (gabarit manquant, page filtrée, etc.), la sortie verbeuse montre généralement la ligne où ça s'est arrêté. Collez la portion pertinente dans une [issue GitHub](https://github.com/edadma/juicer/issues) avec le plus petit cas reproductible qui la fait apparaître.
+Si quelque chose est ignoré silencieusement (gabarit manquant, page filtrée, etc.), la sortie verbeuse montre généralement la ligne où ça s'est arrêté. Collez la portion pertinente dans une [issue GitHub](https://github.com/sysl-lang/juicer/issues) avec le plus petit cas reproductible qui la fait apparaître.

@@ -6,10 +6,10 @@ weight: 95
 
 `juicercook` turns a markdown file with structured frontmatter into a publication-quality recipe page: ingredients column, numbered instructions, hero image with responsive `<picture>` markup, optional process photos, and a `schema.org/Recipe` JSON-LD block for Google's recipe-rich-results pipeline. A print stylesheet strips chrome so any recipe prints cleanly to a single sheet.
 
-It lives at `docs/themes/juicercook/` in the juicer repo:
+It lives at `themes/juicercook/` in the juicer repo:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicercook
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercook
 ```
 
 …and set `theme = "juicercook"` in `site.toml`. The [Demo site](./demo/) — Elder & Ash, a small home-cooking site with six recipes — is the canonical example.

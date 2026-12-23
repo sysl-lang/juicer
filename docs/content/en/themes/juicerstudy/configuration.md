@@ -165,9 +165,9 @@ hero's CTAs:
 
 `[images] enabled = true` in `site.toml` turns on responsive image
 delivery for both the `heroImage` and any use of the `figure`
-shortcode. The build runs `magick` (ImageMagick 7) once per source,
-caches by content hash, and reuses across builds. See [Reference →
-Image variants](/reference/image-variants/) for the full configuration
+shortcode. Each image is made once,
+kept by content hash, and reused across builds. See [Reference →
+Image variants](/reference/config/#images--image-variant-generation) for the full configuration
 surface.
 
 ```toml
@@ -200,7 +200,7 @@ study-specific one:
 [= note =]
 The `section-list` shortcode is wired up but currently silently
 renders nothing — see the comment in
-`docs/themes/juicerstudy/shortcodes/section-list.html` for the
+`themes/juicerstudy/shortcodes/section-list.html` for the
 engine-side gap. It will start working when juicer threads page
 context into shortcode rendering; the template and CSS are ready.
 [= /note =]

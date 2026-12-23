@@ -24,7 +24,7 @@ juicer --version
 
 ## Un binaire de version
 
-Chaque version publiée joint un exécutable autonome pour macOS sur Apple silicon et pour Linux en x86_64 et arm64. Téléchargez-le depuis la [page des versions](https://github.com/edadma/juicer/releases), rendez-le exécutable et placez-le dans votre `PATH` :
+Chaque version publiée joint un exécutable autonome pour macOS sur Apple silicon et pour Linux en x86_64 et arm64. Téléchargez-le depuis la [page des versions](https://github.com/sysl-lang/juicer/releases), rendez-le exécutable et placez-le dans votre `PATH` :
 
 ```bash
 chmod +x juicer-*
@@ -38,12 +38,12 @@ mv juicer-* /usr/local/bin/juicer
 Toute autre plateforme se construit depuis le dépôt :
 
 ```bash
-git clone https://github.com/edadma/juicer.git
+git clone https://github.com/sysl-lang/juicer.git
 cd juicer
 sbt juicerNative/nativeLink
 ```
 
-Cela produit un binaire autonome sous `native/target/scala-<ver>/`. Pour vous passer du binaire et exécuter directement depuis la construction : `sbt 'juicerJVM/run --help'`. Si sbt affiche autre chose que cette aide, consultez la page [Dépannage](/fr/getting-started/troubleshooting/).
+Cela produit un binaire autonome sous `native/target/scala-<ver>/`. Pour vous passer du binaire et exécuter directement depuis la construction : `juicer --help`. Si sbt affiche autre chose que cette aide, consultez la page [Dépannage](/fr/getting-started/troubleshooting/).
 
 La compilation requiert **Scala 3.8.3** (juicer est exclusivement en Scala 3 ; aucun rétroportage vers Scala 2 n'est prévu), **sbt 1.12.x**, **JVM 17+**, et, pour le binaire natif, **Clang**.
 

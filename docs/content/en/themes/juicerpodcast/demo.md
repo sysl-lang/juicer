@@ -19,7 +19,7 @@ This page is the placeholder for the live juicerpodcast demo. When the docs site
 ## Preview locally
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerpodcast -L'
+juicer serve -s docs/demos/juicerpodcast
 ```
 
 ## Use it as a template

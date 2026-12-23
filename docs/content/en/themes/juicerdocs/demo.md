@@ -36,7 +36,7 @@ juicerdocs feature in context. Or, if you want a quick tour:
 ## Use it as a template
 
 The source for juicer.build lives at `docs/` in the [juicer
-repository](https://github.com/edadma/juicer). The shape:
+repository](https://github.com/sysl-lang/juicer). The shape:
 
 ```
 docs/
@@ -48,6 +48,6 @@ docs/
 
 Strip the existing `content/` tree, replace it with your own, and
 point `[juicerdocs] logo` at your wordmark. The companion
-[Configuration](../configuration/) reference catalogues every
+[Configuration](configuration.md) reference catalogues every
 site.toml key, palette token, and per-page frontmatter knob the theme
 reads.

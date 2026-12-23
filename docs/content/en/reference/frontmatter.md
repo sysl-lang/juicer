@@ -270,7 +270,8 @@ Any frontmatter key the engine or a theme reads. Useful candidates:
 - `author` / `authors` — section-wide attribution.
 - `layout` — force every page in a section through a specific template (e.g. `layout: project` across a portfolio section).
 - `tags` / `categories` — section-wide taxonomy; pages add their own and override the default list if needed.
-- Custom keys consumed by your theme — `tone`, `region`, `license`, `noindex`, …
+- `noindex` — keep a whole section out of the sitemap and out of search engines. Like `draft`, it must be `true` or `false`, without quotes; anything else is an error.
+- Custom keys consumed by your theme — `tone`, `region`, `license`, …
 
 Less useful (but legal) to cascade: `date`, `title`, `summary` — these are intrinsically per-page and rarely benefit from a default. There's no enforcement; cascade is a blanket mechanism and the author is responsible for picking keys that make sense to inherit.
 

@@ -30,10 +30,10 @@ targets this theme, read `docs/demos/juicerapi/content/` and emit that.
 ## Preview locally
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerapi -L'
+juicer serve -s docs/demos/juicerapi
 ```
 
-The `-L` flag enables live reload — touch any markdown file under
+Live reload is on — touch any markdown file under
 `docs/demos/juicerapi/content/` and open browser tabs reload.
 
 ## Read it on GitHub too

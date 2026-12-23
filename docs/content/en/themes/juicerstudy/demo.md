@@ -8,7 +8,7 @@ This page is the placeholder for the live juicerstudy demo. When the
 docs site is built and deployed, this URL serves the actual demo
 rendered with the juicerstudy theme — a separate juicer build from
 `docs/demos/juicerstudy/` is dropped on top of the docs render at the
-same path. See [`bin/build-demos.sh`](https://github.com/edadma/juicer/blob/dev/bin/build-demos.sh)
+same path. See [`bin/build-demos.sh`](https://github.com/sysl-lang/juicer/blob/dev/bin/build-demos.sh)
 for the orchestration.
 
 ## What the demo exercises
@@ -35,10 +35,10 @@ studies and the conventions a long-form prose site actually needs:
 ## Preview locally
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerstudy -L'
+juicer serve -s docs/demos/juicerstudy
 ```
 
-The `-L` flag enables live reload — touch any markdown file under
+Live reload is on — touch any markdown file under
 `docs/demos/juicerstudy/content/` and the open browser tabs reload automatically.
 
 ## Use it as a template
@@ -46,6 +46,6 @@ The `-L` flag enables live reload — touch any markdown file under
 Copy `docs/demos/juicerstudy/` into your own project as a starting
 point. Replace the prose, retune the palette under `[juicerstudy]`,
 turn `math` off if you don't need it. The companion
-[Configuration](../configuration/) reference catalogues every
+[Configuration](configuration.md) reference catalogues every
 site.toml key, palette / typography / sizing token, and per-page
 frontmatter knob the theme reads.

@@ -71,7 +71,7 @@ This is **juicer**, rendering markdown.
 ## 5. Construire et servir
 
 ```bash
-sbt 'juicerJVM/run serve -s . -d public'
+juicer serve -s . -d public
 ```
 
 Ouvrez <http://localhost:8080>. Vous devriez voir votre page.

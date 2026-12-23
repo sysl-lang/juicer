@@ -8,23 +8,11 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 ## Build / install
 
-### `sbt 'juicerJVM/run --help'` errors out before printing the help banner
-
-**Cause.** Either sbt itself can't start (Java version too old; sbt couldn't fetch its plugins) or the juicer build is broken (uncommitted edits to `build.sbt`, missing dependency).
-
-**Fix.** Confirm `java -version` reports JDK 17 or newer; confirm `sbt sbtVersion` reports 1.12.x. Then from the repo root:
-
-```bash
-sbt clean compile
-```
-
-If `compile` succeeds but `run` doesn't, the issue is dependency resolution — try `sbt update` to re-fetch from Maven Central.
-
 ### `not a readable directory: <src>`
 
 **Cause.** The `-s <src>` path doesn't exist, isn't a directory, or you don't have read permission. Often a typo or running from the wrong cwd.
 
-**Fix.** Use an absolute path or `pwd && ls <src>` to confirm the directory exists from where you're running sbt. Most juicer commands run relative to the cwd, so `sbt 'juicerJVM/run build -s docs/demos/juicerblog'` only works from the repo root.
+**Fix.** Use an absolute path or `pwd && ls <src>` to confirm the directory exists from where you're running juicer. Most juicer commands run relative to the cwd, so `juicer build -s docs/demos/juicerblog` only works from the repo root.
 
 ### `unknown base configuration: <name>`
 
@@ -32,19 +20,13 @@ If `compile` succeeds but `run` doesn't, the issue is dependency resolution — 
 
 **Fix.** Drop the flag — `standard` is what 99% of sites want. If you need a different shape, see [Configuration](/reference/config/).
 
-### `compile` errors after a `git pull`
-
-**Cause.** A dependency bumped to a version that needs `~/.ivy2/cache` to refresh, or a Scala source file changed in a way sbt's incremental compile didn't catch.
-
-**Fix.** `sbt clean` then re-run. If a dep change is the issue, `sbt update` first picks up the new artifacts before `compile` rebuilds.
-
 ## Layouts
 
 ### `layout '<X>' not found for rendering '<page>'` in verbose output
 
 **Cause.** Either the theme doesn't ship a layout with that name, or the `layout:` frontmatter on a page references one that isn't there. Most often it's a typo (`layout: hime` instead of `layout: home`).
 
-**Fix.** Check the theme's `layouts/_default/` directory for the file you're naming. Themes can opt out of certain layouts (juicerblog ships `home.html` and `archive.html`; juicerdocs doesn't). The build doesn't fail — it falls back to `file.html` / `folder.html` — but the page renders with default chrome instead of your intended layout.
+**Fix.** Check the theme's `layouts/_default/` directory for the file you're naming. Themes can opt out of certain layouts (juicerblog ships `home.html` and `archive.html`; juicerdocs doesn't). A `layout:` that names a missing layout is an error that says which page asks for it.
 
 ### A page renders with the wrong layout
 
@@ -88,15 +70,15 @@ If `compile` succeeds but `run` doesn't, the issue is dependency resolution — 
 
 ### Code blocks aren't highlighted
 
-**Cause.** No `<src>/grammars/` directory exists, or the `*.tmLanguage.json` file inside it doesn't match the language tag on your fence. A block opened with ` ```scala ` looks for `grammars/scala.tmLanguage.json` exactly — case-sensitive.
+**Cause.** juicer has no grammar for the language on your fence. It colours the common ones without any help; Java, HCL and Terraform are not among them.
 
-**Fix.** Create `<src>/grammars/`, drop in the grammar JSON for each language you use. See [juicerblog → Configuration](/themes/juicerblog/configuration/#syntax-highlighting) for the full setup. Run with `-v` and look for the `highlighter: N grammar(s) loaded` line — if you don't see it, the directory is missing or empty.
+**Fix.** Put a TextMate grammar in `<src>/grammars/<language>.tmLanguage.json`. See [juicerblog → Configuration](/themes/juicerblog/configuration/#syntax-highlighting).
 
 ### Highlighted code has no colors
 
 **Cause.** The grammar loaded successfully but your theme has no CSS for the `.hl-*` classes the highlighter emits.
 
-**Fix.** Themes that ship a palette (juicerblog, juicerdocs) handle this automatically. For a hand-rolled theme, copy the `.hl-keyword` / `.hl-string` / `.hl-comment` / etc. block from `docs/themes/juicerblog/static/juicerblog.css` and adapt the colors.
+**Fix.** Themes that ship a palette (juicerblog, juicerdocs) handle this automatically. For a hand-rolled theme, copy the `.hl-keyword` / `.hl-string` / `.hl-comment` / etc. block from `themes/juicerblog/static/juicerblog.css` and adapt the colors.
 
 ### Date archives `/2024/` etc. aren't being emitted
 
@@ -134,21 +116,21 @@ If `compile` succeeds but `run` doesn't, the issue is dependency resolution — 
 
 ## Serve / live reload
 
-### `juicer serve` fails with "address already in use"
+### `juicer serve` says that the port is in use
 
 **Cause.** Another process (often a previous juicer serve you forgot to stop) holds the port.
 
-**Fix.** Pass a different port: `-p 8089`. juicer's bind-with-retry loop also scans 20 ports upward from the default, so `-p 8088` will find the next free one if 8088 is taken — watch for the actual port in the startup banner.
+**Fix.** Pass a different port: `-p 8089`.
 
 ### Live-reload doesn't fire when I save a markdown file
 
-**Cause.** The `-L` (or `--live-reload`) flag wasn't passed, OR your browser stopped polling the live-reload endpoint, OR the file you saved is outside the watched directory.
+**Cause.** The page wasn't opened from the dev server, OR the file you saved is outside what the site is read from.
 
-**Fix.** Confirm the startup banner says `live reload: enabled`. Open browser devtools → Network and reload the page; you should see a long-lived `fetch` to `/__juicer/wait?since=N` (the live-reload script is injected before `</body>` in every HTML response). Saves are debounced 150ms — don't expect saves faster than that to coalesce, but anything slower should reload within a second. If the page hasn't been opened with the dev server (e.g., a `file://` URL or a stale cached tab), the script never loaded and reloads never fire — open the page through `http://localhost:<port>/`.
+**Fix.** Open the page through `http://localhost:<port>/`, not as a `file://` URL. In the browser's devtools → Network you should see a long-lived request to `/__juicer/wait`. If a build failed, the open page shows the error.
 
 ### Browser shows old content even after a save
 
-**Cause.** Browser cache holds the page even though juicer rebuilt it. juicer's `serve` sends `Cache-Control: no-cache` headers when `-L` is on, but a stale service worker or aggressive CDN proxy can override.
+**Cause.** A service worker or a proxy holds the page. `serve` itself asks the browser not to cache.
 
 **Fix.** Hard reload (Cmd-Shift-R / Ctrl-Shift-R). If that doesn't fix it, devtools → Application → Service Workers → unregister.
 
@@ -160,12 +142,6 @@ If `compile` succeeds but `run` doesn't, the issue is dependency resolution — 
 
 **Fix.** Most variables come from one of three sources: `.page.<...>` (per-page frontmatter + computed fields), `.site.<...>` (site config + global indexes), or local `:=` assignments. Check [Template data](/reference/template-data/) for the available shapes. A common gotcha inside `for` loops: `.foo` resolves against the current iterated element, not the outer scope — use `$.foo` to escape back to the root data.
 
-### `not a number: <X> (java.lang.Y)` in template comparisons
-
-**Cause.** Squiggly's relational ops (`< > <= >= = !=`) need both sides to be numeric. A boxed Java type can fail to convert if it's an unusual shape.
-
-**Fix.** Bumped to squiggly 0.2.4? That release added boxed-Number coercion. Earlier versions tripped on `for x, i <- coll` indices. `cd <repo>; grep squiggly build.sbt` should show 0.2.4 or newer.
-
 ### Markdown body content doesn't render its `{{ for ... }}` loops
 
 **Cause.** **Intentional**, not a bug. Squiggly templates inside a markdown body are HTML-escaped before rendering — they get treated as literal text. Only files in `layouts/` and `partials/` execute templates.
@@ -174,10 +150,10 @@ If `compile` succeeds but `run` doesn't, the issue is dependency resolution — 
 
 ## When all else fails
 
-Run with `-v` (verbose) to see every step of the build — file walks, layout selection, what's being written where:
+Run with `-v` (verbose) to see what the site was read as — its pages, themes and templates:
 
 ```bash
-sbt 'juicerJVM/run build -s <src> -v'
+juicer build -s <src> -v
 ```
 
-If something's silently being skipped (missing layout, filtered page, etc.) the verbose output usually shows the line where it bailed. Paste the relevant slice into a [GitHub issue](https://github.com/edadma/juicer/issues) along with the smallest reproducer that surfaces it.
+Warnings and errors name the file and line they are about. Paste the output into a [GitHub issue](https://github.com/sysl-lang/juicer/issues) along with the smallest reproducer that surfaces it.

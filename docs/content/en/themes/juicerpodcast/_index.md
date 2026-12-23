@@ -6,10 +6,10 @@ weight: 100
 
 `juicerpodcast` turns juicer into a podcast hosting front-end. Each episode is a markdown file with an `audio:` path in frontmatter — the page embeds a native `<audio controls>` player, the Atom feed emits a `<link rel="enclosure">` so Apple / Overcast / Pocket Casts can ingest it, and a schema.org `PodcastEpisode` JSON-LD block ships in the head.
 
-It lives at `docs/themes/juicerpodcast/` in the juicer repo:
+It lives at `themes/juicerpodcast/` in the juicer repo:
 
 ```bash
-juicer theme add https://github.com/edadma/juicer.git -n juicerpodcast
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerpodcast
 ```
 
 …and set `theme = "juicerpodcast"` in `site.toml`. The [Demo site](./demo/) — Echo Chamber, a fictional weekly interview show with four episodes — is the canonical example.

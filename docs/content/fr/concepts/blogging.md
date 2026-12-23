@@ -815,7 +815,7 @@ Le moyen le plus rapide de voir chaque fonctionnalité de blogue fonctionner ens
 est la démo fournie :
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerblog -L'
+juicer serve -s docs/demos/juicerblog
 ```
 
 Cela lance un aperçu en direct de `docs/demos/juicerblog/` — 9 articles datés
@@ -823,15 +823,3 @@ couvrant juil.–déc. 2024, trois auteurs avec une co-signature multi-auteurs, 
 série de 3 articles, dateArchives + permaliens + alias, coloration syntaxique, tout
 le tralala. Touchez n'importe quel fichier markdown dans la source et la page se
 recharge en moins d'une seconde.
-
-## Où réside chaque fonctionnalité
-
-Quand une fonctionnalité casse, voici par où commencer à chercher :
-
-| Fonctionnalité | Moteur                                                                 | Thème                                  |
-|----------------|------------------------------------------------------------------------|----------------------------------------|
-| Mots-clés / catégories | `App.scala` `collectTaxonomy`, `renderTaxonomyArchives`        | `tag-list.html`, `tag-page.html`       |
-| Pagination     | `paginate.scala`, découpage de boucle de rendu dans `App.scala`        | `partials/pagination.html`             |
-| Dates          | `App.scala` `parseDateString`, `formatDateLong`                        | `partials/post-meta.html`              |
-| Temps de lecture | `App.scala` `wordsOf`, `readingTimeOf`                               | Partout où `.page.readingTime` est utilisé |
-| Assistant slug | `package.scala` `slugify`, `asciiFold`                                 | (utilisé en interne pour les URL de mots-clés) |

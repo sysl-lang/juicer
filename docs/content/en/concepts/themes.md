@@ -95,18 +95,18 @@ site. Pick the closest match and override individual files from your own
 
 | Theme              | Where it lives                  | What it's for |
 |--------------------|---------------------------------|----------------|
-| `juicerdocs`       | `docs/themes/juicerdocs/`       | Documentation sites — sidebar nav, "On this page" rail, callout shortcodes. Powers this site. |
-| `juicerblog`       | `docs/themes/juicerblog/`       | Blogs — post lists with pagination, tag/category/year archives, series nav, author bylines, server-side syntax highlighting. |
-| `juicerstudy`      | `docs/themes/juicerstudy/`      | Long-form prose — essays, study notes, reading journals, lecture notes. Serif reading column, optional KaTeX math, undated by default. |
-| `juicerlanding`    | `docs/themes/juicerlanding/`    | Product / SaaS landing pages — single-page section stack (hero, features, pricing, testimonials, FAQ) driven entirely from `site.toml`. |
-| `juicerportfolio`  | `docs/themes/juicerportfolio/`  | Designer / studio portfolios — image-first project grid, per-project hero + meta sidebar + gallery. |
-| `juicergallery`    | `docs/themes/juicergallery/`    | Photo galleries — masonry/grid albums, lightbox-ready photo cards, EXIF-light captions. |
-| `juicercafe`       | `docs/themes/juicercafe/`       | Cafés, small businesses, restaurants — hours widget, menu sections, photo albums, events list. |
-| `juicercook`       | `docs/themes/juicercook/`       | Recipe sites — Recipe JSON-LD, recipe cards, ingredient/step layout, print-friendly stylesheet. |
-| `juicerchurch`     | `docs/themes/juicerchurch/`     | Churches, ministries — sermon archive, recurring-event calendar grid, ministries section, photo albums. |
-| `juicerpodcast`    | `docs/themes/juicerpodcast/`    | Podcasts — episode list, per-episode player + show notes, RSS subscribe links. |
-| `juicerwiki`       | `docs/themes/juicerwiki/`       | Personal wikis / digital gardens — backlinks, tag cloud, wiki-style search. |
-| `juicerapi`        | `docs/themes/juicerapi/`        | Generated API reference — module headers, symbol indexes, signature blocks, parameter tables. Layered on `juicerdocs` rather than standing alone. |
+| `juicerdocs`       | `themes/juicerdocs/`       | Documentation sites — sidebar nav, "On this page" rail, callout shortcodes. Powers this site. |
+| `juicerblog`       | `themes/juicerblog/`       | Blogs — post lists with pagination, tag/category/year archives, series nav, author bylines, server-side syntax highlighting. |
+| `juicerstudy`      | `themes/juicerstudy/`      | Long-form prose — essays, study notes, reading journals, lecture notes. Serif reading column, optional KaTeX math, undated by default. |
+| `juicerlanding`    | `themes/juicerlanding/`    | Product / SaaS landing pages — single-page section stack (hero, features, pricing, testimonials, FAQ) driven entirely from `site.toml`. |
+| `juicerportfolio`  | `themes/juicerportfolio/`  | Designer / studio portfolios — image-first project grid, per-project hero + meta sidebar + gallery. |
+| `juicergallery`    | `themes/juicergallery/`    | Photo galleries — masonry/grid albums, lightbox-ready photo cards, EXIF-light captions. |
+| `juicercafe`       | `themes/juicercafe/`       | Cafés, small businesses, restaurants — hours widget, menu sections, photo albums, events list. |
+| `juicercook`       | `themes/juicercook/`       | Recipe sites — Recipe JSON-LD, recipe cards, ingredient/step layout, print-friendly stylesheet. |
+| `juicerchurch`     | `themes/juicerchurch/`     | Churches, ministries — sermon archive, recurring-event calendar grid, ministries section, photo albums. |
+| `juicerpodcast`    | `themes/juicerpodcast/`    | Podcasts — episode list, per-episode player + show notes, RSS subscribe links. |
+| `juicerwiki`       | `themes/juicerwiki/`       | Personal wikis / digital gardens — backlinks, tag cloud, wiki-style search. |
+| `juicerapi`        | `themes/juicerapi/`        | Generated API reference — module headers, symbol indexes, signature blocks, parameter tables. Layered on `juicerdocs` rather than standing alone. |
 
 These twelve all inherit a thirteenth, hidden theme: **`juicercommon`**, the
 shared base that holds the partials, shortcodes, and scripts every theme
@@ -138,8 +138,8 @@ matrix, and `docs/demos/juicerlanding/` exercises every section block in
 serves it live. Start from the closest demo and edit downward:
 
 ```bash
-sbt 'juicerJVM/run serve -s docs/demos/juicerblog -L'
-sbt 'juicerJVM/run serve -s docs/demos/juicerportfolio -L'
+juicer serve -s docs/demos/juicerblog
+juicer serve -s docs/demos/juicerportfolio
 ```
 
 ## Building your own
@@ -151,4 +151,4 @@ smallest theme that touches the blog-specific engine features;
 `juicerlanding` is the cleanest demo of a frontmatter-driven page that
 assembles itself from `site.toml` blocks.
 
-[= github "edadma/juicer" /=]
+[= github "sysl-lang/juicer" /=]
