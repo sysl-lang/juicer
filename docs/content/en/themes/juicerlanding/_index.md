@@ -7,6 +7,7 @@ weight: 70
 `juicerlanding` is the landing-page sibling to [juicerdocs](/themes/juicerdocs/) and [juicerblog](/themes/juicerblog/). It's bundled with the juicer repo at `themes/juicerlanding/`, so a clone of juicer comes with it out of the box. To use it on your own site, copy the directory or run:
 
 ```bash
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercommon
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerlanding
 ```
 

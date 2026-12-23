@@ -6,10 +6,11 @@ weight: 40
 
 Juicer bundles twelve themes in the `themes/` directory of the
 repository. They're all hand-rolled CSS, zero-framework, light/dark
-aware, and tuned for a specific shape of site. A clone of juicer
-comes with all of them; to use one on your own site, copy the
-directory or pull it via `juicer theme add` (each theme's section
-shows the exact command).
+aware, and tuned for a specific shape of site. They are
+installed with juicer, in `share/juicer/themes`; to use one on your own
+site, [copy it](/getting-started/installation/#adding-a-theme) or fetch
+it with `juicer theme add` (each theme's section shows the commands).
+Both ways take `juicercommon` too, which all of them share.
 
 The shared theming model — palette tokens, `customCSS`, the
 file-replacement override pattern — lives in

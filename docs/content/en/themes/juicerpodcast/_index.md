@@ -9,6 +9,7 @@ weight: 100
 It lives at `themes/juicerpodcast/` in the juicer repo:
 
 ```bash
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercommon
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerpodcast
 ```
 

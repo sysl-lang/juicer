@@ -10,6 +10,7 @@ repo, so a clone comes with it out of the box. To use it on your
 own site, copy the directory or run:
 
 ```bash
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercommon
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerchurch
 ```
 

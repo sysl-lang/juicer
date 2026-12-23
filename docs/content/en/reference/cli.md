@@ -112,6 +112,7 @@ Install a theme from a git repository into `<src>/<themeDir>/`. After
 running it, set `theme = "<name>"` in your `site.toml` to activate.
 
 ```bash
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercommon
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerdocs
 juicer theme add https://github.com/me/my-theme.git -r v1.2.0
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerblog
@@ -123,7 +124,7 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerb
 | `-s`, `--source <p>`          | `.`                     | Site source directory. The theme is installed under `<src>/<themeDir>/`. |
 | `-n`, `--name <name>`         | derived from URL/subdir | Directory name to install under. Required when juicer can't infer a sensible name from the URL. |
 | `-r`, `--ref <ref>`           | repo HEAD               | Branch, tag, or commit SHA to check out. Lock to a tag for reproducible builds. |
-| `--subdir <path>`             | repo root               | Install only this subdirectory of the cloned repo. Useful when one repo ships several themes (e.g. juicer ships all six under `themes/`). |
+| `--subdir <path>`             | repo root               | Install only this subdirectory of the cloned repo. Useful when one repo ships several themes (e.g. juicer ships its own under `themes/`). |
 | `--force`                     | off                     | Overwrite an existing theme directory. Without this, an existing `<themeDir>/<name>/` aborts the install. |
 
 The metadata for an `upgrade` later (URL, ref, subdir) is recorded in
@@ -163,4 +164,4 @@ juicer theme upgrade juicerblog -r v1.3.0
 | Code | Meaning |
 |------|---------|
 | `0`  | Success. |
-| `1`  | Any failure — bad source path, missing required config, parse error in `site.toml`, template render error, git failure in `theme add`/`upgrade`. Run with `-v` for the verbose stack trace. |
+| `1`  | Any failure — bad source path, missing required config, parse error in `site.toml`, template render error, git failure in `theme add`/`upgrade`. The message names the file and the line. |

@@ -6,9 +6,11 @@ weight: 40
 
 Juicer fournit onze thèmes dans le répertoire `themes/` du dépôt. Ils sont tous
 en CSS fait main, sans framework, conscients du clair/sombre, et ajustés pour une
-forme de site spécifique. Un clone de juicer vient avec tous ; pour en utiliser un
-sur votre propre site, copiez le répertoire ou tirez-le via `juicer theme add`
-(la section de chaque thème montre la commande exacte).
+forme de site spécifique. Ils sont installés avec juicer, dans
+`share/juicer/themes` ; pour en utiliser un sur votre propre site,
+[copiez-le](/fr/getting-started/installation/#ajouter-un-thème) ou prenez-le avec
+`juicer theme add` (la section de chaque thème montre les commandes). Dans les deux
+cas, il faut aussi `juicercommon`, que tous partagent.
 
 Le modèle de thématisation partagé — jetons de palette, `customCSS`, le motif de
 surcharge par remplacement de fichier — réside dans

@@ -3,19 +3,29 @@
 A static site generator written in [sysl](https://sysl.sh): Markdown content, TOML configuration and
 themes in, a finished site out.
 
-**Status: early.** This is the port of the Scala [juicer](https://github.com/edadma/juicer), which is the one
-to use until this one replaces it. A template that calls a function there is not stops the build with a
-message naming it.
+Its documentation is at [juicer.build](https://juicer.build/). It replaces the Scala
+[juicer](https://github.com/edadma/juicer); [the notes of 0.5.0](docs/releases/0.5.0.md) say what a site
+has to change.
 
 It is built on sysl's own packages: [markdown](https://github.com/sysl-lang/markdown),
 [highlighter](https://github.com/sysl-lang/highlighter) and
 [squiggly](https://github.com/sysl-lang/squiggly), the template language juicer's themes are written
 in.
 
+## Installing
+
+```
+brew install sysl-lang/tap/juicer
+```
+
+It is for macOS on Apple silicon and for Linux on arm64. The [installation
+page](https://juicer.build/getting-started/installation/) has the other ways.
+
 ## Building
 
-It needs sysl 0.22.0 or later, and libyaml, libuv, libwebp, libavif and Little CMS (`brew install libyaml
-libuv webp libavif little-cms2`, or Debian's `libyaml-dev libuv1-dev libwebp-dev libavif-dev liblcms2-dev`).
+It needs sysl 0.22.0 or later, and libyaml, libuv 1.49, libwebp, libavif 1.1, Oniguruma and Little CMS or later
+ones (`brew install libyaml libuv webp libavif oniguruma little-cms2`, or Debian's `libyaml-dev libuv1-dev
+libwebp-dev libavif-dev libonig-dev liblcms2-dev`).
 
 ```
 sysl build .
@@ -147,4 +157,5 @@ a demo. `bin/build-demos.sh` builds all the demos into the documentation's outpu
 
 ## License
 
-ISC. See [LICENSE](LICENSE).
+ISC. See [LICENSE](LICENSE). What juicer holds of other people's work, and is linked with, is in
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).

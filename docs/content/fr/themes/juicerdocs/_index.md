@@ -9,6 +9,7 @@ weight: 40
 l'utiliser sur votre propre site, copiez le répertoire ou exécutez :
 
 ```bash
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercommon
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerdocs
 ```
 

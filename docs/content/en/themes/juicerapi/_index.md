@@ -19,6 +19,8 @@ the API pages together, and neither can drift.
 It lives at `themes/juicerapi/` in the juicer repo. To use it:
 
 ```bash
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercommon
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerdocs
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerapi
 ```
 

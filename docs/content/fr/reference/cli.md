@@ -112,6 +112,7 @@ Installe un thème depuis un dépôt git dans `<src>/<themeDir>/`. Après l'avoi
 exécuté, définissez `theme = "<name>"` dans votre `site.toml` pour l'activer.
 
 ```bash
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercommon
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerdocs
 juicer theme add https://github.com/me/my-theme.git -r v1.2.0
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerblog
@@ -123,7 +124,7 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerb
 | `-s`, `--source <p>`          | `.`                     | Répertoire source du site. Le thème est installé sous `<src>/<themeDir>/`. |
 | `-n`, `--name <name>`         | déduit de l'URL/sous-rép | Nom de répertoire sous lequel installer. Requis quand juicer ne peut pas déduire un nom sensé depuis l'URL. |
 | `-r`, `--ref <ref>`           | HEAD du dépôt           | Branche, étiquette ou SHA de commit à extraire. Verrouillez sur une étiquette pour des constructions reproductibles. |
-| `--subdir <path>`             | racine du dépôt         | N'installe que ce sous-répertoire du dépôt cloné. Utile quand un dépôt livre plusieurs thèmes (p. ex. juicer livre les six sous `themes/`). |
+| `--subdir <path>`             | racine du dépôt         | N'installe que ce sous-répertoire du dépôt cloné. Utile quand un dépôt livre plusieurs thèmes (p. ex. juicer livre les siens sous `themes/`). |
 | `--force`                     | désactivé               | Écrase un répertoire de thème existant. Sans cela, un `<themeDir>/<name>/` existant avorte l'installation. |
 
 Les métadonnées pour un `upgrade` ultérieur (URL, ref, sous-rép) sont enregistrées
@@ -161,4 +162,4 @@ juicer theme upgrade juicerblog -r v1.3.0
 | Code | Signification |
 |------|---------------|
 | `0`  | Succès. |
-| `1`  | Tout échec — mauvais chemin source, configuration requise manquante, erreur d'analyse dans `site.toml`, erreur de rendu de gabarit, échec git dans `theme add`/`upgrade`. Exécutez avec `-v` pour la trace de pile détaillée. |
+| `1`  | Tout échec — mauvais chemin source, configuration requise manquante, erreur d'analyse dans `site.toml`, erreur de rendu de gabarit, échec git dans `theme add`/`upgrade`. Le message nomme le fichier et la ligne. |

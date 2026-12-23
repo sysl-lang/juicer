@@ -9,6 +9,7 @@ weight: 90
 It lives at `themes/juicerwiki/` in the juicer repo. To use it on your own site:
 
 ```bash
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercommon
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerwiki
 ```
 

@@ -9,6 +9,7 @@ repo at `themes/juicerdocs/`, so a clone of juicer comes with it
 out of the box. To use it on your own site, copy the directory or run:
 
 ```bash
+juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicercommon
 juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerdocs
 ```
 

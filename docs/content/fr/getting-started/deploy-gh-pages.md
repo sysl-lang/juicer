@@ -1,137 +1,75 @@
 ---
 title: Déployer sur GitHub Pages
-summary: Un workflow GitHub Actions prêt à copier-coller qui construit votre site juicer à chaque poussée sur `stable` et le publie sur GitHub Pages.
+summary: Un workflow GitHub Actions qui construit votre site à chaque push et le publie sur GitHub Pages.
 weight: 40
 ---
 
-Cette recette est le flux que [juicer.build](https://juicer.build/)
-utilise lui-même (et le même flux que [la documentation de
-squiggly](https://edadma.github.io/squiggly/)). Elle construit votre site
-avec juicer dans un exécuteur GitHub Actions et pousse le résultat
-vers GitHub Pages — pas de service de construction tiers, pas d'étape
-de déploiement distincte, pas de gestion manuelle d'une branche
-`gh-pages`.
+Ce workflow construit votre site avec juicer sur les machines de GitHub et le publie sur GitHub Pages. Il n'installe
+que juicer et ses bibliothèques, et il n'y a pas de branche `gh-pages` à entretenir.
 
-[= note =]
-Cette page suppose que vous avez déjà un site juicer fonctionnel qui se
-construit localement — que `juicer build -s docs` produit une
-arborescence de HTML qui vous satisfait. Si vous n'en êtes pas encore là,
-parcourez d'abord le [Démarrage rapide](/fr/getting-started/quickstart/).
-[= /note =]
+Il part d'un site que `juicer build -s docs` construit déjà. Si le vôtre n'en est pas là, commencez par le
+[démarrage rapide](/fr/getting-started/quickstart/).
 
-## La forme du déploiement
-
-```
-push sur `stable`  ──▶  tâche build  ──▶  tâche deploy  ──▶  https://<owner>.github.io/<repo>/
-                        (sbt build)       (actions/deploy-pages)
-```
-
-Deux tâches GitHub Actions, un seul fichier de workflow. La tâche `build`
-exécute `juicer build` et téléverse le site rendu comme artefact Pages ;
-la tâche `deploy`, conditionnée à la branche `stable`, prend cet
-artefact et le publie dans l'environnement `github-pages`.
-Les poussées sur d'autres branches exécutent quand même `build` (un
-contrôle de cohérence), mais l'artefact est téléversé comme fichier
-téléchargeable plutôt que publié.
-
-## Prérequis
+## Mise en place
 
 [= steps =]
-## Un dépôt git sur GitHub contenant la source de votre site
+## Versionnez le site et ses thèmes
 
-N'importe où sous la racine du dépôt convient — le workflow suppose
-`docs/` (donc `juicer build -s docs` fonctionne). Ajustez
-le chemin `-s` si votre source réside ailleurs.
+Le workflow attend le site dans `docs/`. S'il est ailleurs, changez `-s docs`. Les thèmes qu'il utilise doivent être
+dans le dépôt eux aussi, dans le `themes/` du site.
 
-## Une branche durable nommée `stable` pour les déploiements de production
+## Activez GitHub Pages
 
-Le workflow ne déploie que sur les poussées vers `stable`. Utilisez une
-branche `dev` (ou `main`) distincte pour le travail en cours, et fusionnez
-dans `stable` quand vous voulez publier. Cela évite que chaque `git push`
-déclenche un déploiement.
+Dans le dépôt, sous **Settings → Pages**, réglez **Source** sur **GitHub Actions**. « Deploy from a branch » ne
+fonctionne pas avec ce workflow.
 
-Si vous préférez déployer directement depuis `main`, remplacez `stable` →
-`main` dans le `on.push.branches` du workflow et la garde `if:` de la
-tâche de déploiement.
+## Ajoutez le workflow
 
-## GitHub Pages activé avec « GitHub Actions » comme source
-
-Dans votre dépôt : **Settings → Pages → Source : « GitHub
-Actions »**. Régler ceci sur « Deploy from a branch » ne
-fonctionnera pas — le workflow utilise le chemin de déploiement fondé
-sur Actions.
-[= /steps =]
-
-## Le fichier de workflow
-
-Déposez ceci dans `.github/workflows/docs.yml` :
+Mettez ceci dans `.github/workflows/docs.yml` :
 
 ```yaml
-# Build & deploy <https://<owner>.github.io/<repo>/>.
-#
-#   Push to `stable`       → builds and deploys to GitHub Pages.
-#   PR targeting `stable`  → builds (sanity check), no deploy.
-#   workflow_dispatch      → manual trigger from the Actions tab.
-
 name: Docs
 
 on:
   push:
-    branches: ["stable"]
+    branches: [main]
   pull_request:
-    branches: ["stable"]
   workflow_dispatch:
 
-permissions:
-  contents: read
+env:
+  JUICER_VERSION: 0.5.0
 
 concurrency:
-  group: "docs-${{ github.ref }}"
-  cancel-in-progress: false
+  group: docs-${{ github.ref }}
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04-arm
+    permissions:
+      contents: read
+      pages: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
+      - name: Install juicer
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q libavif16 liblcms2-2 libonig5 libuv1t64 libwebp7 libyaml-0-2
+          curl -fsSL "https://github.com/sysl-lang/juicer/releases/download/v$JUICER_VERSION/juicer-$JUICER_VERSION-linux-arm64.tar.gz" |
+            sudo tar -xz -C /usr/local --strip-components=1
 
-      # actions/setup-java does NOT ship sbt. Install it via the
-      # official sbt-maintained action.
-      - name: Set up sbt
-        uses: sbt/setup-sbt@v1
+      - id: pages
+        uses: actions/configure-pages@v6
 
-      - name: Cache sbt
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.sbt
-            ~/.cache/coursier
-          key: ${{ runner.os }}-sbt-${{ hashFiles('**/build.sbt', '**/project/**') }}
-          restore-keys: ${{ runner.os }}-sbt-
+      - name: Build the site
+        run: juicer build -s docs -d _site -b "${{ steps.pages.outputs.base_url }}/"
 
-      - name: Build docs site
-        run: juicer build -s docs -d _site -b https://<owner>.github.io/<repo>/
-
-      - name: Upload site artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: docs-site
-          path: _site
-
-      - name: Upload Pages artifact
-        if: github.ref == 'refs/heads/stable'
-        uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: _site
 
   deploy:
-    if: github.ref == 'refs/heads/stable'
+    if: github.event_name != 'pull_request'
     needs: build
     runs-on: ubuntu-latest
     permissions:
@@ -141,127 +79,67 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+      - id: deployment
+        uses: actions/deploy-pages@v5
 ```
 
-Remplacez `<owner>` et `<repo>` dans le drapeau `-b` de l'étape
-`Build docs site` (p. ex. `-b https://edadma.github.io/juicer/`). Se
-tromper ici est le bogue de déploiement le plus courant — chaque lien
-que juicer émet est calculé par rapport à `baseURL`, donc une valeur
-périmée envoie les visiteurs vers le mauvais hôte.
+## Poussez
 
-[= warning =]
-**La barre oblique finale compte.** `baseURL = "https://example.com/repo"`
-et `baseURL = "https://example.com/repo/"` produisent des URL
-différentes dans certains cas limites (notamment le sitemap et les balises
-`og:url`). Incluez toujours la barre oblique finale.
-[= /warning =]
-
-## Ce que fait chaque étape
-
-[= steps =]
-## Checkout
-
-Récupère le dépôt sur l'exécuteur. La profondeur de checkout par défaut
-convient — juicer n'a besoin de l'historique git pour rien.
-
-## Set up JDK 17
-
-Juicer est en Scala 3 et tourne sur JVM 17+. `temurin` est la distribution
-OpenJDK libre standard.
-
-## Set up sbt
-
-`actions/setup-java` n'installe que le JDK. sbt est un outil distinct
-et est fourni par `sbt/setup-sbt@v1`. Cette étape n'est pas évidente ;
-copiez-la telle quelle.
-
-## Cache sbt
-
-La partie lente d'une construction juicer à froid est le téléchargement
-par sbt de ses plugins et dépendances depuis Maven Central. Mettre en
-cache `~/.sbt` et `~/.cache/coursier`, indexé sur `build.sbt` + les
-fichiers de `project/`, fait passer une construction typique de
-~3 minutes à ~30 secondes.
-
-## Build docs site
-
-L'appel juicer proprement dit. `-s docs` pointe vers le répertoire source ;
-`-d _site` place la sortie là où l'étape suivante l'attend ; `-b`
-définit l'URL de base absolue pour les permaliens, les sitemaps et les
-balises `og:url`.
-
-## Upload site artifact
-
-Téléverse le site rendu comme artefact GitHub Actions ordinaire
-nommé `docs-site`. Les constructions de PR — qui ne déploient pas —
-le produisent quand même, ce qui vous permet de le télécharger depuis
-l'onglet Actions et d'inspecter la sortie avant de fusionner.
-
-## Upload Pages artifact
-
-Le téléversement spécifique à Pages, conditionné à `stable`. Les artefacts
-Pages sont distincts des artefacts ordinaires — ils passent par un
-pipeline distinct fondé sur TAR que l'action `deploy-pages` consomme.
-
-## Deploy to GitHub Pages
-
-Lit l'artefact Pages et le publie dans l'environnement `github-pages`,
-également conditionné à `stable`. L'URL de déploiement apparaît
-dans l'interface Actions et dans la page des paramètres Pages.
+L'exécution est sous l'onglet **Actions** du dépôt, et donne l'adresse du site une fois qu'il est publié.
 [= /steps =]
 
-## Pages de projet vs pages d'utilisateur/organisation
+## Ce qu'il fait
 
-Il y a deux formes d'URL GitHub Pages, et le drapeau `-b` doit
-correspondre à celle que vous utilisez :
+- **À chaque push sur `main`**, il construit le site et le publie. Pour une autre branche, changez `branches`.
+- **Sur une pull request**, il construit seulement ; une erreur dans le site se voit ainsi avant la fusion.
+- **La machine est une machine Arm**, `ubuntu-26.04-arm`, car juicer n'a pas encore de paquet pour x86-64. Les machines
+  Arm de GitHub sont gratuites pour les dépôts publics.
+- **La version de juicer est fixée** : une nouvelle version ne change votre site que lorsque vous changez
+  `JUICER_VERSION`.
+- **`configure-pages` donne l'adresse du site**, que `-b` transmet à la place de `baseURL`. Elle est juste pour le site
+  d'un projet (`https://vous.github.io/projet/`), pour celui d'un utilisateur ou d'une organisation
+  (`https://vous.github.io/`), et pour un domaine à vous.
 
-| Type de site         | Nommage du dépôt          | `baseURL`                              |
-|----------------------|---------------------------|----------------------------------------|
-| **Pages de projet**  | n'importe quel nom (`juicer`) | `https://<owner>.github.io/<repo>/` |
-| **Pages d'utilisateur** | `<owner>.github.io`     | `https://<owner>.github.io/`           |
-| **Pages d'organisation** | `<org>.github.io`      | `https://<org>.github.io/`             |
+### Sass et esbuild
 
-Les pages de projet ont un préfixe de chemin (`/<repo>/`) ; les pages
-d'utilisateur/organisation non. Trompez-vous et chaque lien interne
-renverra une 404. Lancez `juicer config -s docs -b <votre-url>`
-localement pour afficher le `baseURL` résolu et revérifier avant de
-pousser.
-
-## Domaine personnalisé (façon `juicer.build`)
-
-Pour déployer sur un domaine que vous possédez — `docs.example.com`,
-`example.com`, ou autre — étendez le workflow avec deux
-petites choses :
-
-[= steps =]
-## Ajoutez une écriture de fichier `CNAME` au workflow
-
-Après l'étape de construction, avant le téléversement Pages, ajoutez une ligne :
+Un site avec [`[assets]`](/fr/reference/config/#assets--pipeline-sass--esbuild) demande une étape de plus avant la
+construction :
 
 ```yaml
-- name: Write CNAME
-  if: github.ref == 'refs/heads/stable'
-  run: echo 'docs.example.com' > _site/CNAME
+      - run: npm install --global sass esbuild
 ```
 
-GitHub Pages lit `CNAME` dans l'artefact déployé et règle la liaison
-de domaine personnalisé à partir de lui. Sans ce fichier, GitHub
-continue de servir la page à `<owner>.github.io/<repo>/`.
+### Images redimensionnées
 
-## Pointez le DNS vers GitHub Pages
+Les copies que fait [`[images]`](/fr/reference/config/) sont dans le répertoire `juicer-images/` du site, et sont publiées avec lui.
+Pour les garder d'une exécution à l'autre, afin que seules les nouvelles images prennent du temps, mettez ceci avant la
+construction :
 
-Pour un **sous-domaine** (`docs.example.com`), définissez un enregistrement CNAME :
+```yaml
+      - uses: actions/cache@v6
+        with:
+          path: |
+            _site/juicer-images
+            _site/.juicer-files
+          key: images-${{ github.run_id }}
+          restore-keys: images-
+```
 
-| Hôte            | Type   | Valeur                 |
-|-----------------|--------|------------------------|
-| `docs`          | CNAME  | `<owner>.github.io`    |
+Si le site règle `cacheDir`, que son nom ne commence pas par un point : `upload-pages-artifact` laisse ces répertoires de
+côté.
 
-Pour un **domaine apex** (`example.com`), définissez quatre enregistrements A (et
-éventuellement quatre AAAA pour IPv6 — GitHub publie le jeu v6
-en parallèle du v4) :
+## Un domaine à vous
+
+[= steps =]
+## Donnez le domaine à GitHub
+
+Sous **Settings → Pages → Custom domain**, saisissez-le et enregistrez. Le workflow ne change pas, et il n'y a pas de fichier
+`CNAME` à écrire : GitHub l'ignore dans un site publié par Actions.
+
+## Faites pointer le domaine vers GitHub Pages
+
+Pour un sous-domaine, comme `docs.example.com`, créez un enregistrement `CNAME` vers `<owner>.github.io`. Pour
+`example.com` lui-même, créez quatre enregistrements `A` :
 
 ```
 185.199.108.153
@@ -270,93 +148,36 @@ en parallèle du v4) :
 185.199.111.153
 ```
 
+La page de GitHub sur les [domaines personnalisés](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site)
+donne aussi ceux pour IPv6.
+
 ## Activez HTTPS
 
-Dans le dépôt : **Settings → Pages → Custom domain**, renseignez le
-domaine, attendez que le contrôle DNS passe au vert (de quelques secondes à
-quelques minutes selon le TTL). GitHub émet alors automatiquement un
-certificat Let's Encrypt (encore quelques minutes). Enfin, cochez **Enforce
-HTTPS**.
-
-## Réglez `baseURL` sur le domaine personnalisé
-
-Mettez à jour le drapeau `-b` de l'étape `Build docs site` vers
-`https://docs.example.com/` (ou quel que soit votre domaine). Sur
-les dépôts de projet avec domaine personnalisé, le préfixe de chemin
-disparaît — votre URL n'a plus `/<repo>/`.
+Quand GitHub a vérifié le domaine, cochez **Enforce HTTPS** au même endroit. Relancez ensuite le workflow, pour que le site
+soit construit avec sa nouvelle adresse.
 [= /steps =]
 
-## Aperçus de pull-request
+## Quand quelque chose ne va pas
 
-Le workflow tel qu'écrit téléverse `docs-site` comme artefact ordinaire
-à chaque PR — vous pouvez le télécharger depuis l'onglet Actions et le servir
-localement :
+### `configure-pages` échoue avec « Get Pages site failed »
+
+Pages n'est pas activé, ou sa source n'est pas GitHub Actions. Voyez la deuxième étape ci-dessus.
+
+### La construction dit qu'un thème n'est pas installé
+
+Le thème n'est pas dans le dépôt. Versionnez le `themes/` du site, avec `juicercommon` et tout autre thème dont le
+vôtre hérite.
+
+### Des liens ou des images ne mènent nulle part
+
+Le site d'un projet est sous `/<repo>/`, et une adresse qui commence par `/` dans un gabarit l'omet. Écrivez-la avec
+`relURL` : `<img src="{{ relURL '/img/x.png' }}">`. Dans le Markdown, juicer s'en charge. Pour voir le site tel qu'il sera,
+servez-le sous le même chemin :
 
 ```bash
-unzip docs-site.zip -d /tmp/preview
-cd /tmp/preview
-python3 -m http.server 8000
+juicer serve -s docs -b http://localhost:8080/<repo>/
 ```
 
-Pour de véritables URL d'aperçu par PR (chaque branche a sa propre
-`<branch>.<project>.pages.dev`), remplacez GitHub Pages par
-**Cloudflare Pages** : connectez le dépôt à un projet Cloudflare Pages,
-réglez la commande de construction sur
-`juicer build -s docs -d _site -b $CF_PAGES_URL`,
-et le répertoire de sortie sur `_site`. Cloudflare attribue des URL
-d'aperçu automatiquement ; la production pointe vers votre domaine personnalisé.
+### `juicer: error while loading shared libraries`
 
-## Dépannage
-
-### Le workflow échoue à `Upload Pages artifact` avec « Pages is not enabled »
-
-Vous n'avez pas encore activé Pages. **Settings → Pages → Source :
-« GitHub Actions »**. Le premier déploiement après activation peut prendre
-une minute ou deux pour que l'environnement s'enregistre.
-
-### Le site se construit mais chaque lien renvoie une 404
-
-`baseURL` est erroné. Lancez
-`juicer config -s docs -b <votre-url>` localement et
-inspectez la valeur `baseURL` — elle doit correspondre à ce que les visiteurs tapent
-dans le navigateur. Erreurs courantes : barre oblique finale manquante, mauvais
-préfixe `/<repo>/` pour les déploiements en pages d'utilisateur.
-
-### Le CSS et le JS se chargent, mais les images renvoient une 404
-
-Les chemins d'image dans votre markdown sont absolus (`/img/x.png`) mais
-votre site est sous un préfixe de chemin de projet (`/<repo>/`). Deux
-correctifs :
-
-- Utilisez l'assistant de gabarit `relURL` sur chaque lien/image émis par
-  les gabarits — `<img src="{{ relURL '/img/x.png' }}">`.
-- Dans le corps markdown, écrivez les chemins *sans* la barre oblique
-  initiale (`img/x.png`) et laissez le moteur de rendu markdown les
-  calculer par rapport à la page.
-
-### La construction réussit localement mais échoue en CI
-
-Deux coupables habituels :
-
-- **Version de sbt** : assurez-vous que votre `project/build.properties`
-  local fixe une version de sbt que le `sbt/setup-sbt@v1` de l'exécuteur
-  connaît. La dernière 1.x.x convient toujours.
-- **Version du JDK** : la CI utilise `java-version: "17"`. Si vous construisez
-  localement avec le JDK 21, vérifiez l'utilisation d'API propres à Java
-  21 et fixez votre JDK local à 17 pour la parité.
-
-### Les déploiements restent bloqués à « Deploy to GitHub Pages »
-
-Les déploiements concurrents font la queue. Vérifiez **Actions → exécutions
-récentes** — une exécution antérieure est probablement encore en cours. Le bloc
-`concurrency:` empêche l'empilement des déploiements depuis la même référence,
-mais les déploiements de références croisées (p. ex. `stable` + une poussée de
-tag en même temps) attendent leur tour.
-
-## Voir aussi
-
-- [DEPLOY.md](https://github.com/sysl-lang/juicer/blob/main/DEPLOY.md) dans le
-  dépôt juicer — le fichier décrivant le déploiement de juicer.build lui-même. La forme
-  est identique à cette page ; les différences sont notées dans DEPLOY.md.
-- [Documentation GitHub Pages](https://docs.github.com/en/pages) pour les détails
-  côté plateforme (HTTPS, CNAME, domaines personnalisés, limites de requêtes).
+Les bibliothèques sont celles d'Ubuntu 26.04. Gardez `runs-on: ubuntu-26.04-arm` ; d'autres systèmes ont d'autres versions.
