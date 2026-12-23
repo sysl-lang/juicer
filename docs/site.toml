@@ -43,9 +43,8 @@ excludeDirs = ["demos"]
 # Recompile the juicerdocs theme's CSS from its SCSS source on every
 # build, fingerprint the output for cache-busting, and bundle/minify
 # the theme JS via esbuild. When `sass` / `esbuild` aren't on PATH
-# the pipeline degrades to a verbatim copy of the source — the URL
-# still resolves so the page still renders, just without the freshly-
-# compiled rebuild. See docs/content/reference/config.md → [assets].
+# juicer warns, and the theme's ready-made CSS and its script as written
+# are published instead. See docs/content/en/reference/config.md → [assets].
 [assets]
 enabled     = true
 fingerprint = true

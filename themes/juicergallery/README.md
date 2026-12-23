@@ -35,4 +35,4 @@ fontSerif    = "'Cormorant Garamond', Georgia, serif"
 gutter       = "0.6rem"    # tighter gutter → more masonry density
 ```
 
-Image variants are produced automatically when `[images] enabled = true` is set in `site.toml` and `magick` (ImageMagick 7) is on `PATH`. The theme degrades cleanly to a plain `<img>` when variants aren't generated.
+Image variants are produced automatically when `[images] enabled = true` is set in `site.toml`. The theme degrades cleanly to a plain `<img>` when variants aren't generated.

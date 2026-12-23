@@ -9,6 +9,9 @@ what is broken, with a page that has it, and exits with 1 if anything is.
 
 import pathlib, sys
 
+# sysl takes a directory named `__pycache__` for one of its own, and builds nothing while it is there.
+sys.dont_write_bytecode = True
+
 from compare import check_links
 
 

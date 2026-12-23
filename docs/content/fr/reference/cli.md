@@ -17,7 +17,7 @@ sous-commande sur la ligne de commande :
 | `-b`, `--baseurl <URL>` | Supplante `baseURL` de la configuration — typiquement utilisé en CI pour des URL propres à l'environnement (`https://staging.example.com/` vs `https://example.com/`). |
 | `-c`, `--config <name>` | Choisit une configuration de base : `simple`, `standard` (défaut) ou `norme`. Votre `site.toml` se superpose par-dessus la base choisie. |
 | `-h`, `--help`          | Affiche l'usage et quitte. |
-| `-v`, `--verbose`       | Affiche la progression de construction étape par étape — sélection de layout, parcours de fichiers, ce qui est écrit où. Indispensable quand une page est silencieusement sautée. |
+| `-v`, `--verbose`       | Affiche ce que juicer a lu du site — ses thèmes, et combien de pages, de gabarits et de fichiers statiques il a — et où il l'écrit. |
 | `--version`             | Affiche la version et quitte. |
 
 ```bash
@@ -155,7 +155,7 @@ juicer theme upgrade juicerblog -r v1.3.0
 |-------------------------------|----------------|------|
 | `<name>` (positionnel)        | chaque thème   | Quel thème mettre à niveau. Omis = met à niveau chaque thème qui a un `.juicer-theme.toml`. |
 | `-s`, `--source <p>`          | `.`            | Répertoire source du site. |
-| `-r`, `--ref <ref>`           | ref enregistrée | Supplante la ref enregistrée pour cette mise à niveau seulement. Ne réécrit pas `.juicer-theme.toml` — le prochain `theme upgrade` nu revient à la valeur précédemment enregistrée à moins que vous ne réexécutiez aussi `theme add`. |
+| `-r`, `--ref <ref>`           | ref enregistrée | Prend cette ref au lieu de celle qui est enregistrée, et l'enregistre dans `.juicer-theme.toml` : les mises à niveau suivantes la prennent aussi. |
 
 ## Codes de sortie
 

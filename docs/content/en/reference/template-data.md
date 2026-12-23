@@ -112,8 +112,8 @@ directory, the `url` field on every `.site.authors` term, and the
 site-level override propagates without a layout edit.
 
 Forgiving normalization: `team`, `/team`, `team/`, and `/team/` all
-become `/team/`. Path traversal segments (`.`, `..`) are rejected with a
-warning and the default is used.
+become `/team/`. Path traversal segments (`.`, `..`) stop the
+build with an error.
 
 ### `.site.now`
 
@@ -268,13 +268,13 @@ branches on it:
 
 ```squiggly
 {{ if .site.comments }}
-  {{ if eq .site.comments.provider 'giscus' }}
+  {{ if .site.comments.provider = 'giscus' }}
     {{ partial 'comments/giscus.html' . }}
   {{ end }}
-  {{ if eq .site.comments.provider 'utterances' }}
+  {{ if .site.comments.provider = 'utterances' }}
     {{ partial 'comments/utterances.html' . }}
   {{ end }}
-  {{ if eq .site.comments.provider 'disqus' }}
+  {{ if .site.comments.provider = 'disqus' }}
     {{ partial 'comments/disqus.html' . }}
   {{ end }}
 {{ end }}
@@ -322,7 +322,7 @@ The current page's enriched record:
 | `.page.prev`           | `Map?`    | Previous page in section |
 | `.page.tags`           | `List[String]` | Frontmatter `tags` (always a list, even when authored as a single string) |
 | `.page.categories`     | `List[String]` | Frontmatter `categories`, normalized the same way |
-| `.page.date`           | `OffsetDateTime` | Parsed publication date, from frontmatter `date`. A page without one has none of these four |
+| `.page.date`           | `DateTime` | Parsed publication date, from frontmatter `date`. A page without one has none of these four |
 | `.page.dateISO`        | `String`  | `2024-03-12T00:00:00Z` — for `<time datetime=...>` |
 | `.page.dateLong`       | `String`  | `March 12, 2024` — for body copy |
 | `.page.dateShort`      | `String`  | `2024-03-12` — for compact lists |
@@ -449,7 +449,7 @@ content/iceland-2024/
 At build time juicer copies the assets to the section's outdir and
 exposes them on the page record:
 
-- `hero.jpg` → `dst/html/iceland-2024/hero.jpg` → URL
+- `hero.jpg` → `dst/iceland-2024/hero.jpg` → URL
   `/iceland-2024/hero.jpg`.
 - `{{ .page.assets }}` on the section index OR on `notes.md` is the
   same list — assets are per-directory, not per-page. `.section.assets`
@@ -479,11 +479,12 @@ Iterate in a layout to render a gallery, an attachments list, etc.:
 
 Inside a bundle, `imageVariants`, `srcset`, and `imageDims` resolve
 bare (no-leading-`/`) paths against the page's source bundle before
-falling back to `static/`. That means a hero image lives at the page
+looking among what the site publishes. That means a hero image lives at the page
 and the template doesn't need to know where:
 
 ```squiggly
-{{ with vs = imageVariants 'hero.jpg' }}
+{{ vs := imageVariants 'hero.jpg' }}
+{{ if vs.variants }}
   <picture>
     <source type="image/webp" srcset="{{ srcset 'hero.jpg' 'webp' }}">
     <img src="{{ vs.original }}" width="{{ vs.originalWidth }}" height="{{ vs.originalHeight }}" alt="">
@@ -492,7 +493,7 @@ and the template doesn't need to know where:
 ```
 
 Move the bundle to a different URL, the layout still works. Absolute
-paths (`/static/hero.jpg`) continue to resolve from the source root —
+paths (`/img/hero.jpg`) are from the top of the site —
 the bundle preference only kicks in for bare paths.
 
 ### Files named in frontmatter
@@ -571,8 +572,8 @@ the per-theme `[juicerXxx]` palette / typography / sizing tables.
 
 ## Page ordering
 
-`pageOrder` is **weight ascending, then name ascending**. Pages with no `weight` frontmatter sort after weighted pages but before any sentinel value.
+`pageOrder` is **weight ascending, then name ascending**. Pages with no `weight` frontmatter come after all that have one.
 
 [= note =]
-You'll almost always want to set explicit `weight` values on pages that need a particular order — installation before quickstart, etc. Anything that ships a `weight` lower than the default (`9223372036854775807` = `Long.MaxValue / 2`) wins.
+You'll almost always want to set explicit `weight` values on pages that need a particular order — installation before quickstart, etc.
 [= /note =]

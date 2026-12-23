@@ -17,7 +17,7 @@ name on the command line:
 | `-b`, `--baseurl <URL>` | Override `baseURL` from the config — typically used in CI for environment-specific URLs (`https://staging.example.com/` vs `https://example.com/`). |
 | `-c`, `--config <name>` | Pick a baseline config: `simple`, `standard` (default), or `norme`. Your `site.toml` overlays on top of the chosen baseline. |
 | `-h`, `--help`          | Print usage and exit. |
-| `-v`, `--verbose`       | Print step-by-step build progress — layout selection, file walks, what's being written where. Indispensable when a page is being silently skipped. |
+| `-v`, `--verbose`       | Print what the site was read as — its themes and how many pages, templates and static files it has — and where it is written. |
 | `--version`             | Print the version and exit. |
 
 ```bash
@@ -54,8 +54,7 @@ juicer build -s docs -d _site -b https://example.github.io/repo/
 
 ## `serve`
 
-Build the site once, then serve it on `localhost`. Optionally watch
-the source and rebuild on every change.
+Build the site, serve it on `localhost`, and build it again on every change.
 
 ```bash
 juicer serve -s docs
@@ -128,7 +127,7 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerb
 | `--force`                     | off                     | Overwrite an existing theme directory. Without this, an existing `<themeDir>/<name>/` aborts the install. |
 
 The metadata for an `upgrade` later (URL, ref, subdir) is recorded in
-`<themeDir>/<name>/.juicer-theme.toml`. Don't commit that file is up
+`<themeDir>/<name>/.juicer-theme.toml`. Whether to commit that file is up
 to you — it's small, it's plain TOML, and committing it means
 collaborators get the same theme version after `git pull` without
 re-running `theme add`.
@@ -157,7 +156,7 @@ juicer theme upgrade juicerblog -r v1.3.0
 |-------------------------------|----------------|------|
 | `<name>` (positional)         | every theme    | Which theme to upgrade. Omitted = upgrade every theme that has a `.juicer-theme.toml`. |
 | `-s`, `--source <p>`          | `.`            | Site source directory. |
-| `-r`, `--ref <ref>`           | recorded ref   | Override the recorded ref for this upgrade only. Doesn't rewrite `.juicer-theme.toml` — the next bare `theme upgrade` returns to the previously-recorded value unless you also re-run `theme add`. |
+| `-r`, `--ref <ref>`           | recorded ref   | Fetch this ref instead of the recorded one, and record it in `.juicer-theme.toml`, so later upgrades use it too. |
 
 ## Exit codes
 

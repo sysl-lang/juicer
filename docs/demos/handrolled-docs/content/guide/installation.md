@@ -7,9 +7,7 @@ title: Installation
 Install juicer with [Homebrew](https://brew.sh):
 
 ```bash
-brew tap edadma/tap
-brew trust edadma/tap
-brew install edadma/tap/juicer
+brew install sysl-lang/tap/juicer
 ```
 
 Or build it from its source:

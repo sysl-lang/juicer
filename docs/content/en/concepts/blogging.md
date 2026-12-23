@@ -7,7 +7,7 @@ weight: 40
 Juicer's docs-site features (sections, `_index.md`, partials, themes) work fine for a blog as-is, but a real blog usually wants four extra things: a way to tag posts, archive pages that group posts by tag, paginated list pages so the front page doesn't drag, and parsed publication dates so list pages can sort by recency. This page covers all of those, plus reading-time estimates and the bundled `juicerblog` theme that exercises every feature.
 
 [= note =]
-Every feature on this page is **opt-in**. A docs site that doesn't set `tags` frontmatter, doesn't configure `paginate`, and doesn't supply `date` frontmatter will render exactly the same after these features as before — same files, same URLs, byte-identical output.
+Every feature on this page is **opt-in**. A docs site that doesn't set `tags` frontmatter, doesn't configure `paginate`, and doesn't supply `date` frontmatter gets no pages from them.
 [= /note =]
 
 ## Tags and categories
@@ -187,7 +187,7 @@ Three pre-formatted helpers ride alongside the parsed value, so templates don't 
 
 | Field             | Example                       | Use for           |
 |-------------------|-------------------------------|-------------------|
-| `.page.date`      | `OffsetDateTime`              | Sorting, math     |
+| `.page.date`      | `2024-03-12T00:00:00Z`        | A moment, for sorting and for `format` |
 | `.page.dateISO`   | `2024-03-12T00:00:00Z`        | `<time datetime=...>` attributes |
 | `.page.dateLong`  | `March 12, 2024`              | Body copy         |
 | `.page.dateShort` | `2024-03-12`                  | Compact list pages|

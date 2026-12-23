@@ -32,7 +32,7 @@ enregistrement de page dans les gabarits.
 
 | Clé      | Type     | Quoi |
 |----------|----------|------|
-| `title`  | `String` | Titre de page. Retombe sur le premier titre du corps, puis sur le nom de fichier quand les deux sont absents. |
+| `title`  | `String` | Titre de page. Écrivez-en un sur chaque page : sans lui, `.page.title` est absent. Les flux prennent alors le nom du fichier. |
 | `summary`| `String` | Résumé de page explicite. Auto-dérivé d'un marqueur `<!--more-->` ou du premier paragraphe (plafonné à 30 mots) quand absent. |
 | `layout` | `String` | Supplante le layout par défaut. Pour une page unique, `file` est le défaut ; pour `_index.md`, `folder`. Définir `layout: home` (etc.) rend la page par `_default/home.html` à la place. |
 

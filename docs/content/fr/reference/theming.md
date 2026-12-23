@@ -121,8 +121,7 @@ ils sont copiés tels quels pendant la construction.
 Quand un site place un fichier dans `static/` avec le même chemin qu'un que le thème
 livre, la **copie du site l'emporte** pendant la construction. Ainsi un site peut
 livrer son propre `static/juicercafe.css` pour remplacer entièrement la feuille de
-style du thème (vérifié par le test de construction `should ship theme static/
-files; site static/ overwrites on path collision`).
+style du thème.
 
 Utilisez cette couche avec parcimonie — vous perdez les mises à jour du thème pour
 tout fichier que vous remplacez. Les couches 1 et 2 couvrent presque tout besoin de

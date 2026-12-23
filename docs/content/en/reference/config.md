@@ -15,7 +15,7 @@ Site config lives in `site.toml` at the source root. Juicer overlays your file o
 | `norme` | French (Charter-of-the-French-Language compliant) — same as `standard` but with French directory names |
 
 [= tip =]
-The `norme` baseline is here because Quebec's Charter of the French Language requires that public-facing software present primarily in French. Same code, French file names. If your content is bilingual, use this baseline alongside the upcoming i18n feature (Tier 2).
+The `norme` baseline is here because Quebec's Charter of the French Language requires that public-facing software present primarily in French. Same code, French file names. If your content is bilingual, use this baseline alongside the [i18n feature](/concepts/i18n/).
 [= /tip =]
 
 ## Keys
@@ -188,7 +188,7 @@ without crashing the build).
 ### Blog features
 
 These keys turn on the blogging features documented under
-[Concepts → Blogging features](../../concepts/blogging/). All four are opt-in;
+[Concepts → Blogging features](../../concepts/blogging/). All three are opt-in;
 a docs site that doesn't set them renders unchanged.
 
 | Key          | Default   | What |
@@ -196,7 +196,6 @@ a docs site that doesn't set them renders unchanged.
 | `paginate`     | (none)    | Default slice size for section index pages. When unset, sections render in a single page no matter how many children they have. |
 | `sortBy`       | `weight`  | Order section pages: `"date"` (newest first), `"title"` (alphabetical), or `"weight"` (juicer's default — `weight` ascending) |
 | `dateArchives` | `false`   | Emit `/<year>/` and `/<year>/<month>/` archive pages from posts' parsed dates. Requires matching `date-year.html` / `date-month.html` layouts; missing layouts are silent skips. Only pages with **explicit** `date:` frontmatter are included. |
-| `dateFormat`   | (none)    | Reserved for future per-site date-format overrides. Not yet wired up; templates use the built-in `dateLong` / `dateShort` / `dateISO` helpers for now. |
 
 [= note =]
 Both `paginate` and `sortBy` can be overridden per-section by setting the same
@@ -312,8 +311,7 @@ the provider's own infrastructure, not in juicer.
 
 Opt-in build-time generation of resized + reformatted image variants
 (`webp`, `avif`, etc.) for responsive `<picture>` / `<img srcset>`
-markup. The feature is **disabled by default** — sites that don't set
-this table build byte-identically to pre-`[images]` juicer.
+markup. The feature is **disabled by default**.
 
 ```toml
 [images]
@@ -328,7 +326,7 @@ cacheDir = "juicer-images"         # under dst; variants land here
 |------------|------------------------------------|------|
 | `enabled`  | `false`                            | Master switch. `false` → templates that call `imageVariants` get a passthrough-only set with no `<source>` rows. |
 | `widths`   | `[320, 640, 960, 1280]`            | Target widths in pixels. Widths ≥ the source's own width are dropped (no upscaling); the source's exact width is always included. |
-| `formats`  | `["webp", "original"]`             | Output formats in priority order. Known: `webp`, `avif`, `jpeg`, `png`, `original`. Unknown names are dropped. |
+| `formats`  | `["webp", "original"]`             | Output formats in priority order. Known: `webp`, `avif`, `jpeg`, `png`, `original`. Any other name is an error. |
 | `quality`  | `80`                               | Encoder quality (1–100). Used for lossy formats; `png` ignores it. |
 | `cacheDir` | `"juicer-images"`                   | Directory under `dst` where generated variants live. Content-hashed filenames mean re-runs on unchanged sources make nothing again. The name does not begin with a dot, because some hosts and upload tools leave such directories out: GitHub's `actions/upload-pages-artifact` does from v4 on. |
 
@@ -352,8 +350,7 @@ CLIs: `sass` for SCSS → CSS and `esbuild` for JS bundling and
 minification. Plus an optional fingerprinting flag that appends a
 content-hash to output filenames so deploys can ship cache-busting URLs
 without giving up long-lived `Cache-Control` headers. **Disabled by
-default** — sites that don't set this table build byte-identically to
-pre-`[assets]` juicer.
+default**.
 
 ```toml
 [assets]
@@ -394,14 +391,13 @@ URL path (leading slash optional). `logical` defaults to the basename
 of `output` — `/css/site.css` becomes the manifest key `site.css`,
 which templates look up as `{{ asset 'site.css' }}`.
 
-**Tool installation.** Juicer shells out to `sass` (the dart-sass /
-npm package; the Ruby `sass` gem also works for the small flag subset
-juicer uses) and `esbuild`. Install with
+**Tool installation.** Juicer shells out to `sass` (Dart Sass) and `esbuild`. Install with
 `brew install dart-sass esbuild` /
 `npm install -g sass esbuild` / your platform's equivalent. When a
-tool isn't on PATH the build still succeeds: that entry degrades to a
-verbatim copy of its source, the URL still resolves so templates
-don't break, and a single advisory line goes to stderr.
+tool isn't on `PATH` the build still succeeds, with a warning. A script is
+then copied as it is, neither bundled nor minified. A style sheet is not
+made; if a `static/` directory has a ready-made file at its `output`, that
+one is published.
 
 Template side: see [Template data → `asset` builtin](template-data.md#asset-builtin).
 

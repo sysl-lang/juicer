@@ -4,7 +4,7 @@ summary: Squiggly cheatsheet — the moves you'll use on every page.
 weight: 40
 ---
 
-Squiggly is the template language juicer uses. It's Go-template-like. This page is the practical cheatsheet; the [full squiggly reference](https://github.com/edadma/squiggly) covers everything else.
+Squiggly is the template language juicer uses. It's Go-template-like. This page is the practical cheatsheet; the [full squiggly reference](https://github.com/sysl-lang/squiggly) covers everything else.
 
 ## Substitution
 
@@ -73,10 +73,10 @@ cumulative layout shift.
 {{ end }}
 ```
 
-Resolution order: the path is looked up first under the built output
-directory (so theme + site `static/` files and any generated images
-work), then under the source root. Paths can be site-absolute
-(`/img/x.png`) or relative; absolute URLs (`http://…`) are not fetched.
+A bare name (`hero.jpg`) is looked for beside the page first. Any path is
+then looked for among what the site publishes, its own files and its
+themes', and last from the top of the site's directory. Absolute URLs
+(`http://…`) are not fetched.
 
 Returns an empty map when the file is missing, unreadable, or in a
 format the header parser does not understand. Recognized formats:
@@ -225,7 +225,7 @@ Useful ones:
 
 | Builtin | What |
 |---------|------|
-| `len`   | Length of a list / string |
+| `length` | Length of a list / string |
 | `head`  | First element of a list |
 | `tail`  | All but the first |
 | `trim`  | Trim whitespace |
@@ -250,7 +250,7 @@ to reach back up to the top-level data root:
 {{ for p <- .section.pages }}
   <li>
     <a href="{{ p.url }}">{{ p.title }}</a>
-    {{ if eq p.url $.page.url }}<span>(this page)</span>{{ end }}
+    {{ if p.url = $.page.url }}<span>(this page)</span>{{ end }}
   </li>
 {{ end }}
 ```

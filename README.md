@@ -153,7 +153,9 @@ again from where it came from, or every installed theme if none is named.
 
 The official themes are in `themes/`; `docs/` is juicer's own site, with a demo of each theme in
 `docs/demos/`. `juicer serve -s docs` shows the documentation, and `juicer serve -s docs/demos/juicerblog`
-a demo. `bin/build-demos.sh` builds all the demos into the documentation's output.
+a demo. `bin/build-site.sh` builds all of juicer.build, the demos included, into
+`_site` and checks its links, as every push does; a release publishes it, and `.github/workflows/site.yml` says
+how to correct a page between releases.
 
 ## License
 

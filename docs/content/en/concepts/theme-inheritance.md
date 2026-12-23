@@ -123,8 +123,7 @@ author controls its own dependencies.
 ## No theme.toml?
 
 A theme with no `theme.toml` inherits nothing — it's exactly equivalent to
-`inherits = []`. Themes written before this feature existed keep working
-byte-for-byte; inheritance is purely additive.
+`inherits = []`.
 
 [= tip =]
 `theme.toml` currently understands a single key, `inherits`. It's the one

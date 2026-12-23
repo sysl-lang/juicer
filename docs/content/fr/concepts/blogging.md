@@ -7,7 +7,7 @@ weight: 40
 Les fonctionnalités de site de documentation de juicer (sections, `_index.md`, partials, thèmes) conviennent telles quelles à un blogue, mais un vrai blogue veut habituellement quatre choses de plus : un moyen d'étiqueter les articles, des pages d'archive qui regroupent les articles par mot-clé, des pages de liste paginées pour que la page d'accueil ne traîne pas, et des dates de publication analysées pour que les pages de liste puissent trier par récence. Cette page couvre tout cela, plus les estimations de temps de lecture et le thème `juicerblog` fourni qui exerce chaque fonctionnalité.
 
 [= note =]
-Chaque fonctionnalité de cette page est **optionnelle**. Un site de documentation qui ne définit pas de frontmatter `tags`, ne configure pas `paginate` et ne fournit pas de frontmatter `date` se rendra exactement de la même manière après ces fonctionnalités qu'avant — mêmes fichiers, mêmes URL, sortie identique à l'octet près.
+Chaque fonctionnalité de cette page est **optionnelle**. Un site de documentation qui ne définit pas de frontmatter `tags`, ne configure pas `paginate` et ne fournit pas de frontmatter `date` n'en reçoit aucune page.
 [= /note =]
 
 ## Mots-clés et catégories
@@ -187,7 +187,7 @@ Trois assistants pré-formatés accompagnent la valeur analysée, pour que les g
 
 | Champ             | Exemple                       | À utiliser pour   |
 |-------------------|-------------------------------|-------------------|
-| `.page.date`      | `OffsetDateTime`              | Tri, calculs      |
+| `.page.date`      | `2024-03-12T00:00:00Z`        | Un instant, pour trier et pour `format` |
 | `.page.dateISO`   | `2024-03-12T00:00:00Z`        | Attributs `<time datetime=...>` |
 | `.page.dateLong`  | `March 12, 2024`              | Corps de texte    |
 | `.page.dateShort` | `2024-03-12`                  | Pages de liste compactes |
@@ -201,7 +201,7 @@ Une page sans `date` n'a aucun des quatre ; une ligne de métadonnées standard 
 Une comparaison avec une date absente arrête la construction ; un filtre vérifie donc aussi d'abord : `.dateShort and .dateShort >= $.site.now.date`.
 
 [= note =]
-Les noms de mois anglais en toutes lettres (`January`, `February`, …) sont codés à la main dans juicer plutôt que pilotés par un `DateTimeFormatter` conscient de la locale. La raison est purement pratique : la construction Native de juicer livre une base de données de locales minimale et `MMMM` y retombe sur `M01`/`M02`. Les noms de mois codés à la main se rendent à l'identique sur les cibles JVM, JS et Native. Si vous avez besoin d'un format long non anglais dès maintenant, écrivez votre propre assistant à partir de `.page.dateShort` plus votre propre table de mois.
+Les noms de mois en toutes lettres (`January`, `February`, …) sont anglais quelle que soit la langue de la page. Pour une autre, écrivez votre propre assistant à partir de `.page.dateShort` et de votre propre table de mois.
 [= /note =]
 
 ## Temps de lecture et nombre de mots

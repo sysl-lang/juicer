@@ -46,7 +46,7 @@ Cette page est organisée par **symptôme**, pas par fonctionnalité. Si quelque
 
 **Cause.** Le fichier CSS du thème n'est pas copié vers la sortie, OU le `<link rel=stylesheet>` référence un chemin qui ne se résout pas.
 
-**Correctif.** Vérifiez d'abord que le `static/<theme>.css` du thème a été copié — `ls <dst>/<theme>.css`. S'il n'y est pas, vos clés `themeDir` / `theme` dans `site.toml` ne pointent pas vers le bon répertoire. Lancez avec `-v` et cherchez une ligne `theme: …` ; le chemin qu'elle journalise est celui que juicer utilise réellement.
+**Correctif.** Vérifiez d'abord que le `static/<theme>.css` du thème a été copié — `ls <dst>/<theme>.css`. S'il n'y est pas, vos clés `themeDir` / `theme` dans `site.toml` ne pointent pas vers le bon répertoire. Lancez avec `-v` et cherchez la ligne `themes: …` ; elle nomme les thèmes que juicer utilise réellement.
 
 ### `theme add <git-url>` échoue avec « could not derive theme name »
 

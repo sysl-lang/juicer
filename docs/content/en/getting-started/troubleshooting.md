@@ -46,7 +46,7 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 **Cause.** The theme's CSS file isn't being copied to the output, OR the `<link rel=stylesheet>` references a path that doesn't resolve.
 
-**Fix.** First check that the theme's `static/<theme>.css` was copied — `ls <dst>/<theme>.css`. If it's not there, your `themeDir` / `theme` keys in `site.toml` aren't pointing at the right directory. Run with `-v` and look for a `theme: …` line; the path it logs is what juicer is actually using.
+**Fix.** First check that the theme's `static/<theme>.css` was copied — `ls <dst>/<theme>.css`. If it's not there, your `themeDir` / `theme` keys in `site.toml` aren't pointing at the right directory. Run with `-v` and look for the `themes: …` line; it names the themes juicer is actually using.
 
 ### `theme add <git-url>` fails with "could not derive theme name"
 
@@ -98,7 +98,7 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 ### Author archive page is empty even though the author has posts
 
-**Cause.** The frontmatter `author:` (or `authors:`) value doesn't match any `id` in the `[[authors]]` registry. juicer falls back to a stub `{id: <typo>}` so templates don't NPE, but the archive is empty.
+**Cause.** The frontmatter `author:` (or `authors:`) value doesn't match any `id` in the `[[authors]]` registry. juicer falls back to a stub `{id: <typo>}` so templates can still name them, but the archive is empty.
 
 **Fix.** Compare `grep "^author:" content/*.md` output against the `id =` values in your `site.toml` `[[authors]]` blocks — typos are the usual culprit.
 

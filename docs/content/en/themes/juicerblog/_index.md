@@ -1,6 +1,6 @@
 ---
 title: juicerblog
-summary: The opinionated blog theme that ships with juicer — exercises every Phase-1 + Phase-2 blog feature, with hand-coded CSS, server-side syntax highlighting, and zero JavaScript framework.
+summary: The opinionated blog theme that ships with juicer — exercises every blog feature, with hand-coded CSS, server-side syntax highlighting, and zero JavaScript framework.
 weight: 50
 ---
 

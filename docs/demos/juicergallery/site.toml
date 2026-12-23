@@ -23,8 +23,8 @@ name     = "Hella Carlsen"
 jobTitle = "Photographer"
 email    = "hella@hellastudio.example"
 
-# Image variants — the showpiece feature. The build will run `magick`
-# for every photo and emit downscaled JPG + webp variants.
+# Image variants — the showpiece feature. The build makes
+# smaller copies of every photo, in WebP and in its own format.
 [images]
 enabled = true
 widths  = [480, 960, 1600]

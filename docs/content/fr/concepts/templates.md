@@ -4,7 +4,7 @@ summary: Comment les gabarits squiggly transforment le contenu en HTML.
 weight: 20
 ---
 
-Les gabarits résident sous `layouts/` et sont écrits en [squiggly](https://github.com/edadma/squiggly), un langage de style Go-template. Chaque gabarit est du HTML pur avec interpolation `{{ ... }}`.
+Les gabarits résident sous `layouts/` et sont écrits en [squiggly](https://github.com/sysl-lang/squiggly), un langage de style Go-template. Chaque gabarit est du HTML pur avec interpolation `{{ ... }}`.
 
 ## Types de gabarit
 

@@ -4,7 +4,7 @@ summary: Every markdown extension juicer turns on, with examples.
 weight: 50
 ---
 
-Juicer is built on [`io.github.edadma/markdown`](https://github.com/edadma/markdown) — a full CommonMark 0.31.2 parser. Every page gets the same defaults; this section walks through what's enabled and how each piece looks rendered.
+Juicer reads Markdown with [sysl-lang/markdown](https://github.com/sysl-lang/markdown), which follows all of CommonMark 0.31.2. Every page gets the same defaults; this section walks through what's enabled and how each piece looks rendered.
 
 ## CommonMark — the basics
 
@@ -30,7 +30,7 @@ A *paragraph* with **strong** emphasis and `inline code`.
 
 ## GFM extras
 
-The juicer config opts into every GitHub-Flavored-Markdown extension the parser supports:
+Juicer turns on what GitHub adds to CommonMark, and a few things more:
 
 ### Tables
 
@@ -178,12 +178,10 @@ Orange
 ```
 
 ```scala
-// Squiggly's Go-template-style syntax compiles down to a small AST.
-case class TemplateRenderer(
-  partials:   TemplateLoader = _ => None,
-  data:       Map[String, Any] = Map.empty,
-  functions:  Map[String, TemplateFunction] = Map.empty,
-)
+// A recipe scales to the number of people at the table.
+case class Recipe(name: String, serves: Int, grams: Map[String, Double]):
+  def scaledTo(people: Int): Recipe =
+    copy(serves = people, grams = grams.view.mapValues(_ * people / serves).toMap)
 ```
 
 ```bash

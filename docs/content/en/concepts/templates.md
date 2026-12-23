@@ -4,7 +4,7 @@ summary: How squiggly templates render content into HTML.
 weight: 20
 ---
 
-Templates live under `layouts/` and are written in [squiggly](https://github.com/edadma/squiggly), a Go-template-style language. Every template is plain HTML with `{{ ... }}` interpolation.
+Templates live under `layouts/` and are written in [squiggly](https://github.com/sysl-lang/squiggly), a Go-template-style language. Every template is plain HTML with `{{ ... }}` interpolation.
 
 ## Template kinds
 

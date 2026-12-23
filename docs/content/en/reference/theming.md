@@ -122,8 +122,7 @@ they're copied verbatim during build.
 When a site puts a file in `static/` with the same path as one the
 theme ships, the **site copy wins** during the build. So a site can
 ship its own `static/juicercafe.css` to fully replace the theme's
-stylesheet (verified by the `should ship theme static/ files; site
-static/ overwrites on path collision` build test).
+stylesheet.
 
 Use this layer sparingly — you lose theme updates for any file you
 replace. Layers 1 and 2 cover almost every customisation need; reach

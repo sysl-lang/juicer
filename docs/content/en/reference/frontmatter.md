@@ -32,7 +32,7 @@ page record in templates.
 
 | Key      | Type     | What |
 |----------|----------|------|
-| `title`  | `String` | Page title. Falls back to the first heading in the body, then to the filename when both are absent. |
+| `title`  | `String` | Page title. Write one on every page: without it `.page.title` is absent. Feeds then use the file's name. |
 | `summary`| `String` | Explicit page summary. Auto-derived from a `<!--more-->` marker or the first paragraph (capped at 30 words) when absent. |
 | `layout` | `String` | Override the default layout. For a single page, `file` is the default; for `_index.md`, `folder`. Setting `layout: home` (etc.) renders the page through `_default/home.html` instead. |
 

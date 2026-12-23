@@ -127,8 +127,7 @@ parce qu'un auteur de thème contrôle ses propres dépendances.
 ## Pas de theme.toml ?
 
 Un thème sans `theme.toml` n'hérite de rien — c'est exactement équivalent à
-`inherits = []`. Les thèmes écrits avant l'existence de cette fonctionnalité
-continuent de fonctionner à l'octet près ; l'héritage est purement additif.
+`inherits = []`.
 
 [= tip =]
 `theme.toml` comprend actuellement une seule clé, `inherits`. C'est le seul

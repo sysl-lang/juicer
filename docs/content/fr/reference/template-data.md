@@ -111,8 +111,8 @@ que de coder en dur `/authors/` pour qu'une surcharge au niveau du site se propa
 sans édition de layout.
 
 Normalisation indulgente : `team`, `/team`, `team/` et `/team/` deviennent tous
-`/team/`. Les segments de traversée de chemin (`.`, `..`) sont rejetés avec un
-avertissement et le défaut est utilisé.
+`/team/`. Les segments de traversée de chemin (`.`, `..`) arrêtent la
+construction avec une erreur.
 
 ### `.site.now`
 
@@ -268,13 +268,13 @@ typiquement dessus :
 
 ```squiggly
 {{ if .site.comments }}
-  {{ if eq .site.comments.provider 'giscus' }}
+  {{ if .site.comments.provider = 'giscus' }}
     {{ partial 'comments/giscus.html' . }}
   {{ end }}
-  {{ if eq .site.comments.provider 'utterances' }}
+  {{ if .site.comments.provider = 'utterances' }}
     {{ partial 'comments/utterances.html' . }}
   {{ end }}
-  {{ if eq .site.comments.provider 'disqus' }}
+  {{ if .site.comments.provider = 'disqus' }}
     {{ partial 'comments/disqus.html' . }}
   {{ end }}
 {{ end }}
@@ -323,7 +323,7 @@ L'enregistrement enrichi de la page courante :
 | `.page.prev`           | `Map?`    | Page précédente dans la section |
 | `.page.tags`           | `List[String]` | `tags` du frontmatter (toujours une liste, même rédigés comme une simple chaîne) |
 | `.page.categories`     | `List[String]` | `categories` du frontmatter, normalisées de la même façon |
-| `.page.date`           | `OffsetDateTime` | Date de publication analysée, du frontmatter `date`. Une page qui n'en a pas n'a aucun de ces quatre champs |
+| `.page.date`           | `DateTime` | Date de publication analysée, du frontmatter `date`. Une page qui n'en a pas n'a aucun de ces quatre champs |
 | `.page.dateISO`        | `String`  | `2024-03-12T00:00:00Z` — pour `<time datetime=...>` |
 | `.page.dateLong`       | `String`  | `March 12, 2024` — pour le corps de texte |
 | `.page.dateShort`      | `String`  | `2024-03-12` — pour les listes compactes |
@@ -450,7 +450,7 @@ content/iceland-2024/
 Au moment de la construction, juicer copie les ressources vers le répertoire de
 sortie de la section et les expose sur l'enregistrement de page :
 
-- `hero.jpg` → `dst/html/iceland-2024/hero.jpg` → URL `/iceland-2024/hero.jpg`.
+- `hero.jpg` → `dst/iceland-2024/hero.jpg` → URL `/iceland-2024/hero.jpg`.
 - `{{ .page.assets }}` sur l'index de section OU sur `notes.md` est la même liste —
   les ressources sont par répertoire, pas par page. `.section.assets` est un alias
   pour les gabarits qui préfèrent les lire depuis la section.
@@ -478,12 +478,13 @@ Itérez dans un layout pour rendre une galerie, une liste de pièces jointes, et
 ### Chemins d'image relatifs au paquet
 
 À l'intérieur d'un paquet, `imageVariants`, `srcset` et `imageDims` résolvent les
-chemins nus (sans `/` de tête) contre le paquet source de la page avant de retomber
-sur `static/`. Cela signifie qu'une image de héros réside à la page et que le
+chemins nus (sans `/` de tête) contre le paquet source de la page avant de chercher
+parmi ce que le site publie. Cela signifie qu'une image de héros réside à la page et que le
 gabarit n'a pas besoin de savoir où :
 
 ```squiggly
-{{ with vs = imageVariants 'hero.jpg' }}
+{{ vs := imageVariants 'hero.jpg' }}
+{{ if vs.variants }}
   <picture>
     <source type="image/webp" srcset="{{ srcset 'hero.jpg' 'webp' }}">
     <img src="{{ vs.original }}" width="{{ vs.originalWidth }}" height="{{ vs.originalHeight }}" alt="">
@@ -492,8 +493,7 @@ gabarit n'a pas besoin de savoir où :
 ```
 
 Déplacez le paquet vers une URL différente, le layout fonctionne toujours. Les
-chemins absolus (`/static/hero.jpg`) continuent de se résoudre depuis la racine
-source — la préférence de paquet ne s'active que pour les chemins nus.
+chemins absolus (`/img/hero.jpg`) partent du haut du site — la préférence de paquet ne s'active que pour les chemins nus.
 
 ### Fichiers nommés dans le frontmatter
 
@@ -571,8 +571,8 @@ dimensionnement `[juicerXxx]` par thème.
 
 ## Ordonnancement des pages
 
-`pageOrder` est **poids croissant, puis nom croissant**. Les pages sans frontmatter `weight` se trient après les pages pondérées mais avant toute valeur sentinelle.
+`pageOrder` est **poids croissant, puis nom croissant**. Les pages sans frontmatter `weight` viennent après toutes celles qui en ont un.
 
 [= note =]
-Vous voudrez presque toujours définir des valeurs `weight` explicites sur les pages qui nécessitent un ordre particulier — installation avant démarrage rapide, etc. Tout ce qui livre un `weight` plus bas que le défaut (`9223372036854775807` = `Long.MaxValue / 2`) l'emporte.
+Vous voudrez presque toujours définir des valeurs `weight` explicites sur les pages qui nécessitent un ordre particulier — installation avant démarrage rapide, etc.
 [= /note =]

@@ -149,7 +149,7 @@ construction).
 ### Fonctionnalités de blogue
 
 Ces clés activent les fonctionnalités de blogue documentées sous
-[Concepts → Fonctionnalités de blogue](/fr/concepts/blogging/). Les quatre sont
+[Concepts → Fonctionnalités de blogue](/fr/concepts/blogging/). Les trois sont
 optionnelles ; un site de documentation qui ne les définit pas se rend inchangé.
 
 | Clé          | Défaut    | Quoi |
@@ -157,7 +157,6 @@ optionnelles ; un site de documentation qui ne les définit pas se rend inchang�
 | `paginate`     | (aucun)   | Taille de tranche par défaut pour les pages d'index de section. Quand non défini, les sections se rendent en une seule page peu importe combien d'enfants elles ont. |
 | `sortBy`       | `weight`  | Ordonne les pages de section : `"date"` (plus récent d'abord), `"title"` (alphabétique), ou `"weight"` (le défaut de juicer — `weight` croissant) |
 | `dateArchives` | `false`   | Émet les pages d'archive `/<year>/` et `/<year>/<month>/` à partir des dates analysées des articles. Requiert les layouts `date-year.html` / `date-month.html` correspondants ; les layouts manquants sont des sauts silencieux. Seules les pages avec un frontmatter `date:` **explicite** sont incluses. |
-| `dateFormat`   | (aucun)   | Réservé pour de futures surcharges du format de date par site. Pas encore branché ; les gabarits utilisent pour l'instant les assistants intégrés `dateLong` / `dateShort` / `dateISO`. |
 
 [= note =]
 `paginate` et `sortBy` peuvent tous deux être supplantés par section en définissant
@@ -272,9 +271,7 @@ d'état côté serveur, cela relève de l'infrastructure propre au fournisseur, 
 
 Génération optionnelle au moment de la construction de variantes d'image
 redimensionnées + reformatées (`webp`, `avif`, etc.) pour un balisage `<picture>` /
-`<img srcset>` adaptatif. La fonctionnalité est **désactivée par défaut** — les sites
-qui ne définissent pas cette table se construisent à l'octet près comme avant
-`[images]`.
+`<img srcset>` adaptatif. La fonctionnalité est **désactivée par défaut**.
 
 ```toml
 [images]
@@ -289,7 +286,7 @@ cacheDir = "juicer-images"         # under dst; variants land here
 |------------|------------------------------------|------|
 | `enabled`  | `false`                            | Interrupteur principal. `false` → les gabarits qui appellent `imageVariants` obtiennent un ensemble de transmission seulement, sans lignes `<source>`. |
 | `widths`   | `[320, 640, 960, 1280]`            | Largeurs cibles en pixels. Les largeurs ≥ à la propre largeur de la source sont abandonnées (pas d'agrandissement) ; la largeur exacte de la source est toujours incluse. |
-| `formats`  | `["webp", "original"]`             | Formats de sortie par ordre de priorité. Connus : `webp`, `avif`, `jpeg`, `png`, `original`. Les noms inconnus sont abandonnés. |
+| `formats`  | `["webp", "original"]`             | Formats de sortie par ordre de priorité. Connus : `webp`, `avif`, `jpeg`, `png`, `original`. Tout autre nom est une erreur. |
 | `quality`  | `80`                               | Qualité d'encodage (1–100). Utilisée pour les formats avec perte ; `png` l'ignore. |
 | `cacheDir` | `"juicer-images"`                   | Répertoire sous `dst` où résident les variantes générées. Les noms de fichiers hachés sur le contenu font que les ré-exécutions sur des sources inchangées ne refont rien. Le nom ne commence pas par un point, car certains hébergeurs et outils d'envoi écartent ces répertoires : `actions/upload-pages-artifact` de GitHub le fait à partir de la v4. |
 
@@ -314,8 +311,7 @@ deux CLI largement disponibles : `sass` pour SCSS → CSS et `esbuild` pour le
 regroupement et la minification du JS. Plus une option d'empreinte optionnelle qui
 ajoute un hachage de contenu aux noms de fichiers de sortie pour que les
 déploiements puissent livrer des URL anti-cache sans renoncer aux en-têtes
-`Cache-Control` à longue durée de vie. **Désactivé par défaut** — les sites qui ne
-définissent pas cette table se construisent à l'octet près comme avant `[assets]`.
+`Cache-Control` à longue durée de vie. **Désactivé par défaut**.
 
 ```toml
 [assets]
@@ -356,13 +352,12 @@ site (barre oblique de tête optionnelle). `logical` retombe par défaut sur le 
 base de `output` — `/css/site.css` devient la clé de manifeste `site.css`, que les
 gabarits recherchent comme `{{ asset 'site.css' }}`.
 
-**Installation des outils.** Juicer appelle `sass` (le paquet npm dart-sass ; la gem
-Ruby `sass` fonctionne aussi pour le petit sous-ensemble d'options que juicer
-utilise) et `esbuild`. Installez avec `brew install dart-sass esbuild` /
+**Installation des outils.** Juicer appelle `sass` (Dart Sass) et `esbuild`. Installez avec `brew install dart-sass esbuild` /
 `npm install -g sass esbuild` / l'équivalent de votre plateforme. Quand un outil
-n'est pas dans le PATH, la construction réussit quand même : cette entrée se
-dégrade en une copie telle quelle de sa source, l'URL se résout toujours pour que
-les gabarits ne cassent pas, et un avertissement le dit.
+n'est pas dans le PATH, la construction réussit quand même, avec un avertissement.
+Un script est alors copié tel quel, ni regroupé ni minifié. Une feuille de style
+n'est pas faite ; si un répertoire `static/` a un fichier tout prêt à la place de son
+`output`, c'est lui qui est publié.
 
 Côté gabarit : voir [Données de gabarit → builtin `asset`](/fr/reference/template-data/#builtin-asset).
 

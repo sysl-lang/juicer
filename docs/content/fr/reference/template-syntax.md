@@ -4,7 +4,7 @@ summary: Aide-mémoire squiggly — les gestes que vous utiliserez sur chaque pa
 weight: 40
 ---
 
-Squiggly est le langage de gabarit qu'utilise juicer. Il ressemble aux gabarits Go. Cette page est l'aide-mémoire pratique ; la [référence squiggly complète](https://github.com/edadma/squiggly) couvre tout le reste.
+Squiggly est le langage de gabarit qu'utilise juicer. Il ressemble aux gabarits Go. Cette page est l'aide-mémoire pratique ; la [référence squiggly complète](https://github.com/sysl-lang/squiggly) couvre tout le reste.
 
 ## Substitution
 
@@ -74,10 +74,10 @@ décalage de mise en page cumulatif.
 {{ end }}
 ```
 
-Ordre de résolution : le chemin est recherché d'abord sous le répertoire de sortie
-construit (pour que les fichiers `static/` du thème + du site et toute image générée
-fonctionnent), puis sous la racine source. Les chemins peuvent être absolus au site
-(`/img/x.png`) ou relatifs ; les URL absolues (`http://…`) ne sont pas récupérées.
+Un nom nu (`hero.jpg`) est cherché d'abord à côté de la page. Tout chemin est
+ensuite cherché parmi ce que le site publie, ses propres fichiers et ceux de ses
+thèmes, et enfin depuis le haut du répertoire du site. Les URL absolues (`http://…`)
+ne sont pas récupérées.
 
 Renvoie une carte vide quand le fichier est manquant, illisible, ou dans un format
 que l'analyseur d'en-tête ne comprend pas. Formats reconnus :
@@ -227,7 +227,7 @@ Les utiles :
 
 | Builtin | Quoi |
 |---------|------|
-| `len`   | Longueur d'une liste / chaîne |
+| `length` | Longueur d'une liste / chaîne |
 | `head`  | Premier élément d'une liste |
 | `tail`  | Tout sauf le premier |
 | `trim`  | Élague les espaces |
@@ -252,7 +252,7 @@ jusqu'à la racine de données de premier niveau :
 {{ for p <- .section.pages }}
   <li>
     <a href="{{ p.url }}">{{ p.title }}</a>
-    {{ if eq p.url $.page.url }}<span>(this page)</span>{{ end }}
+    {{ if p.url = $.page.url }}<span>(this page)</span>{{ end }}
   </li>
 {{ end }}
 ```
