@@ -17,8 +17,8 @@
       {{ if .site.tagline }}<p class="juicercafe-hero-tagline">{{ .site.tagline }}</p>{{ end }}
       {{ if .content }}<div class="juicercafe-hero-intro">{{ .content }}</div>{{ end }}
       <div class="juicercafe-hero-actions">
-        <a class="juicercafe-hero-cta" href="{{ relURL '/menu/' }}">See the menu →</a>
-        <a class="juicercafe-hero-cta juicercafe-hero-cta--secondary" href="{{ relURL '/visit/' }}">Plan a visit</a>
+        <a class="juicercafe-hero-cta" href="{{ relLangURL '/menu/' }}">See the menu →</a>
+        <a class="juicercafe-hero-cta juicercafe-hero-cta--secondary" href="{{ relLangURL '/visit/' }}">Plan a visit</a>
       </div>
     </div>
   </section>
@@ -40,7 +40,7 @@
   <section class="juicercafe-home-strip juicercafe-home-menu">
     <div class="juicercafe-home-strip-head">
       <h2 class="juicercafe-home-strip-title">On the bar today</h2>
-      <a class="juicercafe-home-strip-more" href="{{ relURL '/menu/' }}">Full menu →</a>
+      <a class="juicercafe-home-strip-more" href="{{ relLangURL '/menu/' }}">Full menu →</a>
     </div>
     <ul class="juicercafe-home-menu-grid">
       {{ shown := 0 }}
@@ -63,7 +63,7 @@
   <section class="juicercafe-home-strip juicercafe-home-events">
     <div class="juicercafe-home-strip-head">
       <h2 class="juicercafe-home-strip-title">Upcoming events</h2>
-      <a class="juicercafe-home-strip-more" href="{{ relURL '/events/' }}">All events →</a>
+      <a class="juicercafe-home-strip-more" href="{{ relLangURL '/events/' }}">All events →</a>
     </div>
     <ol class="juicercafe-home-events-list">
       {{ shown := 0 }}
@@ -93,14 +93,14 @@
   <section class="juicercafe-home-strip juicercafe-home-photos">
     <div class="juicercafe-home-strip-head">
       <h2 class="juicercafe-home-strip-title">Recent photos</h2>
-      <a class="juicercafe-home-strip-more" href="{{ relURL '/photos/' }}">All albums →</a>
+      <a class="juicercafe-home-strip-more" href="{{ relLangURL '/photos/' }}">All albums →</a>
     </div>
     <ul class="juicercafe-home-photo-strip">
       {{ shown := 0 }}
       {{ for p <- .site.photos }}{{ if shown < 6 }}{{ shown := shown + 1 }}
       <li class="juicercafe-home-photo">
         {{ if p.page }}<a href="{{ p.page.url }}">{{ end }}
-          <img src="{{ p.src }}" alt="{{ if p.alt }}{{ p.alt }}{{ else }}{{ p.caption }}{{ end }}" loading="lazy">
+          <img src="{{ relURL p.src }}" alt="{{ if p.alt }}{{ p.alt }}{{ else }}{{ p.caption }}{{ end }}" loading="lazy">
         {{ if p.page }}</a>{{ end }}
       </li>
       {{ end }}{{ end }}
@@ -115,8 +115,8 @@
         Stratus-Guest wi-fi, outlets at every two-top, quiet hours after 5pm, and the kind of room you can sit in for four hours without anyone giving you a look. Calls under five minutes are fine; longer ones go in the back room. Stay as long as you like.
       </p>
       <div class="juicercafe-working-cta-actions">
-        <a class="juicercafe-working-cta" href="{{ relURL '/working/' }}">Working policy →</a>
-        <a class="juicercafe-working-cta juicercafe-working-cta--secondary" href="{{ relURL '/visit/' }}">Plan a visit</a>
+        <a class="juicercafe-working-cta" href="{{ relLangURL '/working/' }}">Working policy →</a>
+        <a class="juicercafe-working-cta juicercafe-working-cta--secondary" href="{{ relLangURL '/visit/' }}">Plan a visit</a>
       </div>
     </div>
   </section>

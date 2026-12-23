@@ -13,7 +13,7 @@
     <main class="juicercafe-main">
       <article class="juicercafe-page-wrap">
         <header class="juicercafe-staff-page-header">
-          {{ if .author.avatar }}<img class="juicercafe-staff-avatar juicercafe-staff-avatar--lg" src="{{ .author.avatar }}" alt="{{ .author.name }}">{{ end }}
+          {{ if .author.avatar }}<img class="juicercafe-staff-avatar juicercafe-staff-avatar--lg" src="{{ relURL .author.avatar }}" alt="{{ .author.name }}">{{ end }}
           <div>
             <h1 class="juicercafe-staff-name juicercafe-staff-name--lg">{{ if .author.name }}{{ .author.name }}{{ else }}{{ .author.id }}{{ end }}</h1>
             {{ if .author.role }}<p class="juicercafe-staff-role juicercafe-staff-role--lg">{{ .author.role }}</p>{{ end }}
