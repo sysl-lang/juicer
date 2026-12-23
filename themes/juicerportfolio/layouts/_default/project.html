@@ -60,7 +60,7 @@
         {{ if .page.link }}
         <div class="juicerportfolio-project-meta-row">
           <p class="juicerportfolio-project-meta-label">Link</p>
-          <p class="juicerportfolio-project-meta-value"><a href="{{ .page.link.url }}" rel="noopener">{{ .page.link.label }} →</a></p>
+          <p class="juicerportfolio-project-meta-value"><a href="{{ relURL .page.link.url }}" rel="noopener">{{ .page.link.label }} →</a></p>
         </div>
         {{ end }}
       </aside>
@@ -92,7 +92,7 @@
     {{ end }}
 
     <nav class="juicerportfolio-project-back">
-      <a href="{{ relURL '/' }}">← All work</a>
+      <a href="{{ relLangURL '/' }}">← All work</a>
     </nav>
   </article>
 {{ end }}
