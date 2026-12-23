@@ -6,11 +6,11 @@
        [[features]]
        title = "..."
        body  = "..."
-       icon  = "✨"          # any emoji OR url to an svg
+       icon  = "✨"          # any emoji OR the path of a picture
 
-     3-up at desktop, 2-up at tablet, 1-up at mobile. Icon is rendered
-     inline; if the value looks like a URL (contains "/"), it's emitted
-     as <img>, otherwise as text (emoji-as-icon). -->
+     3-up at desktop, 2-up at tablet, 1-up at mobile. An icon that
+     begins with "/", "http://" or "https://" is emitted as <img>, and any
+     other as it stands (emoji-as-icon). -->
 {{ if .site.features }}
 <section id="features" class="juicerlanding-features">
   <div class="juicerlanding-features-inner">
@@ -23,7 +23,7 @@
     <ul class="juicerlanding-feature-grid">
       {{ for f <- .site.features }}
       <li class="juicerlanding-feature-card">
-        {{ if f.icon }}<div class="juicerlanding-feature-icon">{{ f.icon }}</div>{{ end }}
+        {{ if f.icon }}<div class="juicerlanding-feature-icon">{{ if startsWith '/' f.icon or startsWith 'http://' f.icon or startsWith 'https://' f.icon }}<img src="{{ relURL f.icon }}" alt="">{{ else }}{{ f.icon }}{{ end }}</div>{{ end }}
         {{ if f.title }}<h3 class="juicerlanding-feature-title">{{ f.title }}</h3>{{ end }}
         {{ if f.body }}<p class="juicerlanding-feature-body">{{ f.body }}</p>{{ end }}
       </li>

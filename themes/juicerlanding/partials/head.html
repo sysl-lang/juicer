@@ -41,5 +41,6 @@
     {{ if .site.juicerlanding.accentDark }}--accent: {{ .site.juicerlanding.accentDark }};{{ end }}
     {{ if .site.juicerlanding.leafDark }}--leaf: {{ .site.juicerlanding.leafDark }};{{ end }}
   }
+  {{ if .site.juicerlanding.measure }}.juicerlanding-content { max-width: var(--measure); }{{ end }}
 </style>
 {{ end }}

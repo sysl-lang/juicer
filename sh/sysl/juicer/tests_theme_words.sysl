@@ -235,6 +235,97 @@ landing_code()
     lacks(html, "a.js\">")
 end landing_code
 
+@test("the icon of a juicerlanding feature is a picture where it is a path, and else what is written")
+landing_icons()
+    var settings = ""
+
+    for icon in ["⚡", "24/7", "<b>x</b>", "/img/i.svg", "https://there.org/i.svg"]
+        settings += s"[[features]]\nicon = \"$icon\"\n"
+
+    val f = themed("juicerlanding", settings)
+
+    defer f.remove()
+
+    built(f)
+
+    val html = f.out("index.html")
+
+    for shown in ["⚡", "24/7", "<b>x</b>", "<img src=\"/sub/img/i.svg\" alt=\"\">", "<img src=\"https://there.org/i.svg\" alt=\"\">"]
+        has(html, s"<div class=\"juicerlanding-feature-icon\">$shown</div>")
+end landing_icons
+
+@test("the filter of a juicerportfolio grid is for any category that a site has")
+portfolio_filter()
+    val f = themed("juicerportfolio", "[[workCategories]]\nlabel = \"Prints\"\nvalue = \"prints\"")
+
+    defer f.remove()
+
+    write_page(f, "a.md", "A", "layout: project\ncategory: prints\n")
+    built(f)
+
+    val html = f.out("index.html")
+
+    has(html, "data-filter=\"prints\"")
+    has(html, "data-category=\"prints\"")
+    has(html, "card.classList.toggle('is-match', card.getAttribute('data-category') === filter)")
+
+    // The style sheet hides by the class that the script sets, and names no category.
+    val css = f.out("juicerportfolio.css")
+
+    has(css, ":not([data-active-filter=\"*\"]) .juicerportfolio-work-card:not(.is-match) {\n  display: none;")
+    lacks(css, "data-category")
+end portfolio_filter
+
+@test("the section-list of juicerstudy lists the pages and the sections of its own section")
+study_section_list()
+    val f = themed("juicerstudy")
+
+    defer f.remove()
+
+    f.write("content/one/_index.md", "---\ntitle: One\n---\n\n[~ section-list /~]\n")
+    write_page(f, "one/a.md", "A", "minutes: 3\nsummary: About a\n")
+    write_page(f, "one/in/_index.md", "In")
+    built(f)
+
+    val html = f.out("one/index.html")
+
+    has(html, "<span class=\"juicerstudy-section-list-title\">A</span>")
+    has(html, "<span class=\"juicerstudy-section-list-summary\">About a</span>")
+    has(html, "<span class=\"juicerstudy-section-list-meta\">3 min read</span>")
+    has(html, "<span class=\"juicerstudy-section-list-title\">In</span>")
+end study_section_list
+
+@test("a home page without a title goes by the site's name in the breadcrumbs that search engines get")
+untitled_home()
+    for theme in ["juicerlanding", "juicerportfolio", "juicerstudy"]
+        val f = themed(theme)
+
+        defer f.remove()
+
+        f.write("content/_index.md", "Words.\n")
+        write_page(f, "a.md", "A")
+        built(f)
+        has(f.out("a/index.html"), "\"position\": 1, \"name\": \"S\", \"item\": \"http://x.org/sub/\"")
+        has(f.out("a/index.html"), "\"position\": 2, \"name\": \"A\"")
+    end for
+end untitled_home
+
+@test("the measure of juicerlanding is that of the prose, which without it is as wide as the page's column")
+landing_measure()
+    for (settings, written) in [("", false), ("[juicerlanding]\nbrand = \"red\"", false), ("[juicerlanding]\nmeasure = \"40ch\"", true)]
+        val f = themed("juicerlanding", settings)
+
+        defer f.remove()
+
+        built(f)
+
+        val html = f.out("index.html")
+
+        assert_eq(html.contains("--measure: 40ch;"), written)
+        assert_eq(html.contains(".juicerlanding-content { max-width: var(--measure); }"), written)
+    end for
+end landing_measure
+
 // ## Summaries
 
 /** The files under `dir` with this ending. */

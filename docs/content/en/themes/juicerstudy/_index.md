@@ -22,17 +22,21 @@ notebook ("Marginalia") — exercising every treatment on this page.
 ## What's in the box
 
 The unit of content is a **page of prose** — an essay, a study note,
-a chapter, a journal entry. Section landings are author-driven
-(no auto-cataloged "child page" list imposed by the layout) so
-the section _index.md reads as editorial introduction, not as a
-table of contents. The sidebar is the canonical browse surface.
+a chapter, a journal entry. A section landing opens with
+what its author wrote in `_index.md`, as an editorial introduction,
+and lists the section's children after it. The sidebar is the
+canonical browse surface.
 
-- **Serif reading column** — Source Serif Pro inside the content
-  area, sans-serif (Inter) for everything else. ~38rem measure
+- **Serif reading column** — a serif face inside the content area
+  and for the names in the sidebar (Source Serif Pro where the reader
+  has it, or else Iowan Old Style, Charter, or Georgia), sans-serif
+  (Inter) for the rest. Inter and JetBrains Mono are loaded from
+  Google Fonts. ~38rem measure
   (~65ch) for a comfortable, book-feeling line.
 - **Three-rail layout** — sidebar nav on the left, body in the
   middle, optional "On this page" rail on the right (only emitted
-  when the page sets `toc: true` in its frontmatter).
+  when the page sets `toc: true` in its frontmatter, and shown on
+  screens at least 1280px wide).
 - **Light + dark mode** driven by `[data-theme="dark"]` overrides
   on CSS custom properties; pre-paint apply script in `<head>`
   prevents the white flash on dark.
@@ -47,16 +51,16 @@ table of contents. The sidebar is the canonical browse surface.
 - **Author-driven non-root section landings** (`folder.html`) — for
   nested sections, the layout renders the page's frontmatter title
   + summary + body, plus an auto-generated card grid of child
-  subsections and a list of pieces. The opt-in
-  `\[= section-list =]` shortcode is still available for pages
-  that want a fully manual catalog of children.
+  subsections and a list of pieces. The `\[~ section-list /~]`
+  shortcode puts a catalog of the children wherever the author
+  wants one.
 - **Responsive images via `imageVariants`** — the `figure`
-  shortcode now emits a `<picture>` with multi-width `srcset` when
+  shortcode emits a `<picture>` with multi-width `srcset` when
   `[images] enabled = true` is set. Hero images on the root
   landing pull from the same pipeline.
 - **Optional KaTeX math** — set `math = true` under `[juicerstudy]`
-  and `$inline$` / `$$display$$` math (plus `\( … \)` / `\[ … \]`)
-  renders via KaTeX auto-render over CDN. Pinned to a recent major.
+  and `$inline$` / `$$display$$` math renders via KaTeX, which is
+  loaded over CDN at a fixed version.
 - **17 shortcodes** — the full juicerdocs/juicerblog set
   (`note`, `tip`, `warning`, `danger`, `figure`, `kbd`, `badge`,
   `button`, `buttons`, `collapse`, `steps`, `tab`/`tabs`, `filetree`,
@@ -86,9 +90,9 @@ Pick something else if you want:
 
 - **Multi-page reference docs** with `previous / next` chapter
   nav and tight cross-linking — that's
-  [juicerdocs](/themes/juicerdocs/). juicerstudy intentionally
-  doesn't render a prev/next bar on every page; it isn't trying
-  to be a tutorial sequence.
+  [juicerdocs](/themes/juicerdocs/). juicerstudy has breadcrumbs and
+  a prev/next bar too, but its column and faces are for reading a
+  piece through, not for looking things up.
 - **A blog** with dated posts, tag archives, year archives, and
   author bylines as a first-class feature — that's
   [juicerblog](/themes/juicerblog/). juicerstudy's pages are
