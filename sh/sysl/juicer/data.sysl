@@ -24,6 +24,14 @@ struct FrontPlaces
     wrong(self, key: string, message: string) -> BuildError = self.root.and_then(r -> r.get(key)) match
         Some(n) -> mistake_on(self.src, n.span, message)
         None -> mistake_in(self.src.name, message)
+
+    /** An error about element `i` of a setting that is a list, at that element's own line. A setting that
+     * is not written as a list is reported as a whole.
+     */
+    wrong_item(self, key: string, i: usize, message: string) -> BuildError =
+        self.root.and_then(r -> r.get(key)).and_then(n -> n.at(i)) match
+            Some(n) -> mistake_on(self.src, n.span, message)
+            None -> self.wrong(key, message)
 end FrontPlaces
 
 /** The places of a page that has no front matter. */

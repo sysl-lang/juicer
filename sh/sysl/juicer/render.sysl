@@ -36,7 +36,8 @@ enum Made
     /** What is in this file. */
     Copy(path: string)
 
-/** Make every file of `site`: the static files, the pages, and the templates that are neither. A page
+/** Make every file of `site`: the static files, the pages, the templates that are neither, and the files
+ * generated from the whole, which have `now` where their format asks for a time and there is no other. A page
  * dated after `now` is left out unless `future` asks for it. Warnings are added to `warnings`, those
  * that reading the site gave not being repeated.
  */
@@ -76,7 +77,12 @@ render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Re
         data.put("site", whole)
         out.add(f.rel, Text(host.render(host.template(f.path)?, data)?), f.path)?
 
-    check_links(links, out.addresses(placed), warnings)
+    val generated = add_generated(host, out, graph, pages, finished, whole, now)?
+    val known = out.addresses(placed)
+
+    for url in generated do _ = known.add(bare(url))
+
+    check_links(links, known, warnings)
     Ok(out.files.into_view())
 end render_site
 
@@ -189,7 +195,7 @@ private short_date(at: Instant, offset: Offset) -> string = date_text(at_offset(
 // ## Records
 
 /** A page and its record: what a template sees as `.page`, and in `.site.pages`. */
-private struct Described
+private[juicer] struct Described
     parsed: &ParsedPage
     place: Place
     contents: []ContentsEntry
@@ -464,7 +470,7 @@ end Navigation
 // ## Finishing
 
 /** A page with its deferred shortcodes expanded, in every piece that is taken from it. */
-private struct Finished
+private[juicer] struct Finished
     html: string
     summary: Summary
     contents: []ContentsEntry
@@ -539,7 +545,7 @@ end lay_out
 // ## The files
 
 /** The files made so far, each place taken once. */
-private struct Outputs
+private[juicer] struct Outputs
     config: Config
     files: Buf[Output]
 

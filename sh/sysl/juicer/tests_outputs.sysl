@@ -1,0 +1,758 @@
+module sh.sysl.juicer
+@tests
+
+import sh.sysl.json
+import sh.sysl.parsing.source_of
+import sysl.buf.{Buf, buf}
+import sysl.text.Search
+import sysl.time.Instant
+
+// A site with a layout for every page, a home page and these settings.
+private site_of(settings: string = "") -> Fixture
+    val f = fixture(settings)
+
+    f.write("layouts/_default/folder.html", "FOLDER {{ .page.title }}")
+    f.write("layouts/_default/file.html", "FILE {{ .page.title }}")
+    f
+
+/** Write a page with this front matter and body. */
+private page(f: Fixture, rel: string, front: string, body: string = "") =
+    f.write(s"content/$rel", s"---\n$front\n---\n\n$body\n")
+
+private has(text: string, part: string) = assert(text.contains(part), s"'$part' should be in:\n$text")
+
+private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' should not be in:\n$text")
+
+private times(text: string, part: string) -> usize = sysl.text.split(text, part).len - 1
+
+private before(text: string, a: string, b: string) =
+    assert(text.index_of(a).expect(a) < text.index_of(b).expect(b), s"'$a' should come before '$b' in:\n$text")
+
+/** Build, and answer the only warning there is. */
+private warned(f: Fixture) -> string
+    val warnings: Buf[string] = buf()
+
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(warnings.len(), 1)
+    warnings[0]
+
+private quietly(f: Fixture)
+    val warnings: Buf[string] = buf()
+
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(warnings.join("\n"), "")
+
+// Every character that one of the formats has a use for, and two that XML cannot hold.
+private const HARD = "a & b < c > \"d\" 'e' </script> ]]> \u{1}\u{b}f\\g"
+
+private const HARD_YAML = "title: \"a & b < c > \\\"d\\\" 'e' </script> ]]> \\x01\\x0bf\\\\g\""
+
+private const HARD_XML = "a &amp; b &lt; c &gt; &quot;d&quot; &apos;e&apos; &lt;/script&gt; ]]&gt; f\\g"
+
+// ## XML
+
+@test("text for XML has its five characters as entities, and nothing XML cannot hold")
+xml_text()
+    assert_eq(xml(HARD), HARD_XML)
+    assert_eq(xml("a\tb\nc\rd"), "a&#9;b&#10;c&#13;d")
+    assert_eq(xml("\u{0}x\u{1f}\u{fffe}y\u{ffff}"), "xy")
+    assert_eq(xml("é € 😀 \u{fffd}"), "é € 😀 \u{fffd}")
+    assert_eq(xml("&amp;"), "&amp;amp;")
+    assert_eq(xml(""), "")
+
+@test("a whole URL is under the base URL, with what a URL cannot hold encoded once")
+whole_urls()
+    val at = address("https://e.com/docs/")
+
+    assert_eq(whole_url(at, "/a/"), "https://e.com/docs/a/")
+    assert_eq(whole_url(at, "/é b/%20/"), "https://e.com/docs/%C3%A9%20b/%20/")
+    assert_eq(whole_url(at, "https://cdn/x y.mp3"), "https://cdn/x%20y.mp3")
+
+// ## The sitemap
+
+@test("the sitemap has every page, by its whole address")
+sitemap_full()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "about.md", "title: About")
+    page(f, "guide/_index.md", "title: Guide")
+    page(f, "guide/start.md", "title: Start")
+    quietly(f)
+    assert_eq(f.out("sitemap.xml"), """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+          <url><loc>http://x/</loc></url>
+          <url><loc>http://x/about/</loc></url>
+          <url><loc>http://x/guide/</loc></url>
+          <url><loc>http://x/guide/start/</loc></url>
+        </urlset>
+        """)
+end sitemap_full
+
+@test("the sitemap's addresses are under the path of the base URL, and encoded")
+sitemap_base()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("zz.toml", "baseURL = \"https://e.com/docs/\"\n")
+    page(f, "café.md", "title: C")
+    quietly(f)
+    has(f.out("sitemap.xml"), "<loc>https://e.com/docs/</loc>")
+    has(f.out("sitemap.xml"), "<loc>https://e.com/docs/caf%C3%A9/</loc>")
+end sitemap_base
+
+@test("a page that is noindex is built, and is not in the sitemap")
+sitemap_noindex()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "public.md", "title: P\nnoindex: false")
+    page(f, "hidden.md", "title: H\nnoindex: true")
+    page(f, "in/_index.md", "title: I\ncascade:\n  noindex: true")
+    page(f, "in/deep.md", "title: D")
+    quietly(f)
+
+    val s = f.out("sitemap.xml")
+
+    has(s, "/public/")
+    lacks(s, "/hidden/")
+    lacks(s, "/in/deep/")
+    assert_eq(f.out("hidden/index.html"), "FILE H")
+    has(f.out("search.json"), "/hidden/")
+end sitemap_noindex
+
+@test("a noindex that is neither true nor false hides the page, with a warning at its line")
+sitemap_noindex_wrong()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "a.md", "title: A\nnoindex: \"yes\"")
+    has(warned(f), "content/a.md:3: 'noindex' must be true or false, and this is a string")
+    lacks(f.out("sitemap.xml"), "/a/")
+end sitemap_noindex_wrong
+
+@test("drafts and pages of the future are in none of the generated files")
+unpublished()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "draft.md", "title: Draft\ndraft: true\naliases: /was-draft/")
+    page(f, "later.md", "title: Later\ndate: 2027-01-01\naliases: /was-later/")
+    quietly(f)
+
+    for name in ["sitemap.xml", "feed.xml", "search.json"]
+        lacks(f.out(name), "raft")
+        lacks(f.out(name), "ater")
+
+    assert(!f.has("was-draft"))
+    assert(!f.has("was-later"))
+    assert_eq(f.build(future = true), "built")
+    has(f.out("sitemap.xml"), "/later/")
+end unpublished
+
+@test("a base URL that is not a whole address is a warning at its line")
+base_incomplete()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("zz.toml", "baseURL = \"/docs\"\n")
+    has(warned(f), "zz.toml:1: 'baseURL' must be a whole address")
+
+// ## robots.txt
+
+private robots_of(settings: string) -> string
+    val f = site_of(settings)
+
+    defer f.remove()
+
+    val said = f.build()
+
+    if said == "built" then f.out("robots.txt") else said
+
+@test("robots.txt allows everything, and names the sitemap")
+robots_default()
+    assert_eq(robots_of(""), "User-agent: *\nDisallow:\n\nSitemap: http://x/sitemap.xml\n")
+
+@test("robots.txt has a line for each path in disallow, which may be one string")
+robots_disallow()
+    assert_eq(robots_of("disallow = [\"/admin/\", \"/drafts/\"]\n"),
+              "User-agent: *\nDisallow: /admin/\nDisallow: /drafts/\n\nSitemap: http://x/sitemap.xml\n")
+    has(robots_of("disallow = \"/admin/\"\n"), "\nDisallow: /admin/\n")
+
+@test("a site that is noindex asks crawlers to leave all of it alone")
+robots_noindex()
+    assert_eq(robots_of("noindex = true\ndisallow = [\"/a/\"]\n"),
+              "User-agent: *\nDisallow: /\n\nSitemap: http://x/sitemap.xml\n")
+
+@test("robots = false leaves robots.txt out")
+robots_off() = assert_eq(robots_of("robots = false\n"), "there is no robots.txt")
+
+@test("the sitemap that robots.txt names is under the path of the base URL")
+robots_base()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("zz.toml", "baseURL = \"https://e.com/docs\"\n")
+    quietly(f)
+    has(f.out("robots.txt"), "Sitemap: https://e.com/docs/sitemap.xml\n")
+
+@test("settings of the wrong kind are errors at their lines")
+robots_wrong()
+    assert_eq(robots_of("robots = \"no\"\n"), "site.toml:3: 'robots' must be true or false")
+    assert_eq(robots_of("feeds = 1\n"), "site.toml:3: 'feeds' must be true or false")
+    assert_eq(robots_of("disallow = \"/a\\nAllow: /\"\n"), "site.toml:3: a path in 'disallow' must be on one line")
+    has(robots_of("disallow = [1]\n"), "site.toml:3: 'disallow' must be")
+
+// ## Feeds
+
+@test("the site's feed has its pages, the newest first and those without a date last")
+feed_site()
+    val f = site_of("author = \"Ann & Bo\"\n")
+
+    defer f.remove()
+
+    page(f, "a.md", "title: A\ndate: 2026-01-01", "First **words**.")
+    page(f, "b.md", "title: B\ndate: 2026-02-01T09:30:00+02:00", "Second.")
+    page(f, "undated.md", "title: U")
+    quietly(f)
+    assert_eq(f.out("feed.xml"), """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <feed xmlns="http://www.w3.org/2005/Atom">
+          <title>S</title>
+          <link href="http://x/feed.xml" rel="self"/>
+          <link href="http://x/"/>
+          <id>http://x/feed.xml</id>
+          <updated>2026-02-01T09:30:00+02:00</updated>
+          <author><name>Ann &amp; Bo</name></author>
+          <entry>
+            <title>B</title>
+            <link href="http://x/b/"/>
+            <id>http://x/b/</id>
+            <updated>2026-02-01T09:30:00+02:00</updated>
+            <summary>Second.</summary>
+            <content type="html" xml:base="http://x/b/">&lt;p&gt;Second.&lt;/p&gt;</content>
+          </entry>
+          <entry>
+            <title>A</title>
+            <link href="http://x/a/"/>
+            <id>http://x/a/</id>
+            <updated>2026-01-01T00:00:00Z</updated>
+            <summary>First words.</summary>
+            <content type="html" xml:base="http://x/a/">&lt;p&gt;First &lt;strong&gt;words&lt;/strong&gt;.&lt;/p&gt;</content>
+          </entry>
+          <entry>
+            <title>U</title>
+            <link href="http://x/undated/"/>
+            <id>http://x/undated/</id>
+            <updated>2026-06-15T12:00:00Z</updated>
+          </entry>
+        </feed>
+        """)
+end feed_site
+
+@test("dates are compared as moments, and pages of one moment stay in reading order")
+feed_order()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "early.md", "title: Early\ndate: 2026-03-01T01:00:00+05:00")
+    page(f, "late.md", "title: Late\ndate: 2026-02-28T23:00:00Z")
+    page(f, "tie-b.md", "title: TieB\ndate: 2026-01-01\nweight: 1")
+    page(f, "tie-a.md", "title: TieA\ndate: 2026-01-01\nweight: 2")
+    quietly(f)
+
+    val s = f.out("feed.xml")
+
+    before(s, "<title>Late<", "<title>Early<")
+    before(s, "<title>Early<", "<title>TieB<")
+    before(s, "<title>TieB<", "<title>TieA<")
+end feed_order
+
+@test("a feed in which nothing is dated has the time of the build, and the same site the same bytes")
+feed_undated()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "u.md", "title: U", "text")
+    quietly(f)
+
+    val first = f.out("feed.xml") + f.out("search.json") + f.out("sitemap.xml") + f.out("robots.txt")
+
+    assert_eq(times(first, "<updated>2026-06-15T12:00:00Z</updated>"), 2)
+    f.write("content/u.md", "---\ntitle: U\n---\n\ntext\n")
+    quietly(f)
+    assert_eq(f.out("feed.xml") + f.out("search.json") + f.out("sitemap.xml") + f.out("robots.txt"), first)
+end feed_undated
+
+@test("each section that has pages has a feed, under the site's title and its own")
+feed_sections()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "blog/_index.md", "title: Blog & more")
+    page(f, "blog/a.md", "title: A\ndate: 2026-01-01")
+    page(f, "blog/b.md", "title: B\ndate: 2026-02-01")
+    page(f, "other/deep/c.md", "title: C")
+    page(f, "empty/_index.md", "title: Empty")
+    quietly(f)
+
+    val s = f.out("blog/feed.xml")
+
+    has(s, "<title>S · Blog &amp; more</title>")
+    has(s, "<id>http://x/blog/feed.xml</id>")
+    before(s, "<title>B<", "<title>A<")
+    lacks(s, "<title>C<")
+    has(f.out("other/deep/feed.xml"), "<title>S · deep</title>")
+    assert(!f.has("other/feed.xml"))
+    assert(!f.has("empty/feed.xml"))
+    assert_eq(times(f.out("feed.xml"), "<entry>"), 3)
+end feed_sections
+
+@test("feeds = false leaves every feed out")
+feed_off()
+    val f = site_of("feeds = false\n")
+
+    defer f.remove()
+
+    page(f, "blog/a.md", "title: A\ndate: 2026-01-01")
+    quietly(f)
+    assert(!f.has("feed.xml"))
+    assert(!f.has("blog/feed.xml"))
+
+@test("a page's audio is an enclosure of its entry, with what is known of it")
+feed_enclosure()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "ep1.md", "title: Ep1\ndate: 2026-01-15\naudio: /audio/ep 1.mp3\naudioType: audio/mpeg\naudioLength: 8421337")
+    page(f, "ep2.md", "title: Ep2\ndate: 2026-02-15\naudio: audio/ep2.mp3")
+    page(f, "ep3.md", "title: Ep3\ndate: 2026-03-15\nenclosure: https://cdn/a.ogg?x=1&y=2\naudio: /no.mp3\nenclosureLength: \"12\"")
+    page(f, "post.md", "title: Post\ndate: 2026-04-01")
+    quietly(f)
+
+    val s = f.out("feed.xml")
+
+    has(s, "<link rel=\"enclosure\" href=\"http://x/audio/ep%201.mp3\" type=\"audio/mpeg\" length=\"8421337\"/>")
+    has(s, "<link rel=\"enclosure\" href=\"http://x/audio/ep2.mp3\"/>")
+    has(s, "<link rel=\"enclosure\" href=\"https://cdn/a.ogg?x=1&amp;y=2\" length=\"12\"/>")
+    assert_eq(times(s, "rel=\"enclosure\""), 3)
+end feed_enclosure
+
+@test("an enclosure's length that is not a number is a warning at its line, and is left out")
+feed_enclosure_wrong()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "ep.md", "title: Ep\naudio: /a.mp3\naudioLength: 8 MB")
+    has(warned(f), "content/ep.md:4: 'audioLength' must be a number of bytes")
+    has(f.out("feed.xml"), "href=\"http://x/a.mp3\"/>")
+
+@test("a feed's addresses are under the path of the base URL, and so are the links in its entries")
+feed_base()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("zz.toml", "baseURL = \"https://e.com/docs/\"\n")
+    page(f, "blog/a.md", "title: A", "See [b](b.md) and [below](#below).")
+    page(f, "blog/b.md", "title: B")
+    quietly(f)
+
+    val s = f.out("blog/feed.xml")
+
+    has(s, "<link href=\"https://e.com/docs/blog/feed.xml\" rel=\"self\"/>")
+    has(s, "<link href=\"https://e.com/docs/\"/>")
+    has(s, "xml:base=\"https://e.com/docs/blog/a/\"")
+    has(s, "href=&quot;/docs/blog/b/&quot;")
+end feed_base
+
+@test("a feed names an author where the site has none")
+feed_author()
+    val s = atom(address("http://x"), "", Feed("T", "/feed.xml", buf()), NOON)
+
+    has(s, "<author><name>T</name></author>")
+    has(s, "<updated>2026-06-15T12:00:00Z</updated>")
+
+@test("a feed of any pages can be made, and leaves the list it is given in its order")
+feed_of_any()
+    val entry = (title: string, at: Option[Instant]) -> FeedEntry(title, "/e/", at, "2026-01-01T00:00:00Z", "", "", None)
+    val entries: Buf[FeedEntry] = buf()
+
+    entries.push(entry("none", None))
+    entries.push(entry("old", Some(Instant(1))))
+    entries.push(entry("new", Some(Instant(2))))
+
+    val s = atom(address("http://x"), "A", Feed("Tag <sysl>", "/tags/sysl/feed.xml", entries), NOON)
+
+    has(s, "<title>Tag &lt;sysl&gt;</title>")
+    before(s, ">new<", ">old<")
+    before(s, ">old<", ">none<")
+    assert_eq(entries[0].title, "none")
+end feed_of_any
+
+@test("titles and text are escaped in a feed")
+feed_escaped()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "a.md", HARD_YAML, "x < y & `</script>`")
+    quietly(f)
+
+    val s = f.out("feed.xml")
+
+    has(s, s"<title>$HARD_XML</title>")
+    has(s, "<summary>x &lt; y &amp; &lt;/script&gt;</summary>")
+    has(s, "&lt;p&gt;x &amp;lt; y &amp;amp; &lt;code&gt;&amp;lt;/script&amp;gt;&lt;/code&gt;&lt;/p&gt;")
+end feed_escaped
+
+@test("with htmlDir a section's feed is beside the section's page, at the address without it")
+feed_html_dir()
+    val f = site_of("htmlDir = \"html\"\n")
+
+    defer f.remove()
+
+    page(f, "blog/_index.md", "title: Blog", "[feed](/blog/feed.xml)")
+    page(f, "blog/a.md", "title: A")
+    quietly(f)
+    has(f.out("html/blog/feed.xml"), "<id>http://x/blog/feed.xml</id>")
+    assert(f.has("feed.xml"))
+end feed_html_dir
+
+// ## The search index
+
+private index_of_site(f: Fixture) -> json.Json = json.parse(source_of("search.json", f.out("search.json"))) match
+    Ok(j) -> j
+    Err(d) -> panic(d.message)
+
+private field(entry: json.Json, name: string) -> string =
+    entry.get(name).and_then(v -> v.as_str()).unwrap_or(s"no $name")
+
+@test("the search index has every page's title, address, summary and words")
+search_full()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("zz.toml", "baseURL = \"https://e.com/docs\"\n")
+    page(f, "about.md", "title: About\nsummary: In <b>short</b> &amp; plain", "# Head\n\nSome **bold** and *emphasised* text.")
+    quietly(f)
+
+    val j = index_of_site(f)
+    val about = j.at(1).expect("an entry")
+
+    assert_eq(j.len(), 2)
+    assert_eq(about.len(), 4)
+    assert_eq(field(j.at(0).expect("an entry"), "url"), "/docs/")
+    assert_eq(field(about, "title"), "About")
+    assert_eq(field(about, "url"), "/docs/about/")
+    assert_eq(field(about, "summary"), "In short & plain")
+    assert_eq(field(about, "content"), "Head Some bold and emphasised text.")
+end search_full
+
+@test("the search index reads back as what was written, whatever is in it")
+search_escaped()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "a.md", HARD_YAML, "x < y & `</script> \"q\" \\ é`")
+    f.write("content/b.md", "no front matter")
+    quietly(f)
+
+    val j = index_of_site(f)
+
+    assert_eq(field(j.at(1).expect("an entry"), "title"), HARD)
+    assert_eq(field(j.at(1).expect("an entry"), "content"), "x < y & </script> \"q\" \\ é")
+    assert_eq(field(j.at(2).expect("an entry"), "title"), "")
+end search_escaped
+
+@test("the search index has what a deferred shortcode wrote")
+search_deferred()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("shortcodes/here.html", "<b>{{ .page.title }}</b>!")
+    page(f, "a.md", "title: Apple", "At [~ here /~]")
+    quietly(f)
+    assert_eq(field(index_of_site(f).at(1).expect("an entry"), "content"), "At Apple!")
+
+// ## 404.html
+
+@test("the layout 404 makes 404.html, with a page that is not to be indexed")
+not_found()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("zz.toml", "baseURL = \"http://x/docs\"\n")
+    f.write("layouts/_default/404.html",
+            "{{ .site.title }}|{{ .page.title }}|{{ .page.url }}|{{ if .page.permalink }}P{{ end }}|{{ if .page.noindex }}N{{ end }}")
+    quietly(f)
+    assert_eq(f.out("404.html"), "S|Page not found|/docs/404.html||N")
+    lacks(f.out("sitemap.xml"), "404")
+end not_found
+
+@test("without a layout for it there is no 404.html")
+not_found_absent()
+    val f = site_of()
+
+    defer f.remove()
+
+    quietly(f)
+    assert(!f.has("404.html"))
+
+@test("a theme's 404 layout is used, and a mistake in it is reported in its file")
+not_found_theme()
+    val f = site_of("theme = \"t\"\n")
+
+    defer f.remove()
+
+    f.write("themes/t/layouts/_default/404.html", "theme's")
+    quietly(f)
+    assert_eq(f.out("404.html"), "theme's")
+    f.write("layouts/_default/404.html", "\n{{ relURL }}")
+    has(f.build(), "layouts/_default/404.html:2: ")
+end not_found_theme
+
+// ## What the site has itself
+
+@test("a file of the site's or a theme's is used in place of a generated one")
+own_files()
+    val f = site_of("theme = \"t\"\n")
+
+    defer f.remove()
+
+    f.write("static/sitemap.xml", "own sitemap")
+    f.write("static/robots.txt", "own robots")
+    f.write("static/blog/feed.xml", "own feed")
+    f.write("themes/t/static/search.json", "theme's index")
+    f.write("static/404.html", "own 404")
+    f.write("layouts/_default/404.html", "{{ relURL }}")
+    page(f, "blog/a.md", "title: A")
+    quietly(f)
+    assert_eq(f.out("sitemap.xml"), "own sitemap")
+    assert_eq(f.out("robots.txt"), "own robots")
+    assert_eq(f.out("blog/feed.xml"), "own feed")
+    assert_eq(f.out("search.json"), "theme's index")
+    assert_eq(f.out("404.html"), "own 404")
+    has(f.out("feed.xml"), "<feed ")
+end own_files
+
+@test("a template at the top of the site is used in place of the 404 layout")
+own_template()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("404.html", "own {{ .site.title }}")
+    f.write("layouts/_default/404.html", "layout")
+    quietly(f)
+    assert_eq(f.out("404.html"), "own S")
+
+@test("links to generated files and to redirects resolve")
+links_resolve()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "blog/a.md", "title: A\naliases: [/old/, /older.html]",
+         "[f](/feed.xml) [b](/blog/feed.xml) [s](/sitemap.xml) [r](/robots.txt) [j](/search.json) [o](/old/) [h](/older.html)")
+    quietly(f)
+    f.write("zz.toml", "feeds = false\nrobots = false\n")
+
+    val warnings: Buf[string] = buf()
+
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(warnings.len(), 3)
+end links_resolve
+
+// ## Redirects
+
+@test("a page has a redirect at each of its aliases")
+alias_list()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "new-name.md", "title: N\naliases:\n  - /old-name/\n  - even/older")
+    quietly(f)
+    assert_eq(f.out("old-name/index.html"), """
+        <!doctype html>
+        <html lang="en">
+        <head>
+          <meta charset="UTF-8">
+          <meta http-equiv="refresh" content="0; url=/new-name/">
+          <link rel="canonical" href="http://x/new-name/">
+          <title>Redirecting…</title>
+        </head>
+        <body>
+          <p>This page has moved. Redirecting to <a href="/new-name/">/new-name/</a>.</p>
+        </body>
+        </html>
+        """)
+    has(f.out("even/older/index.html"), "url=/new-name/\"")
+    lacks(f.out("sitemap.xml"), "old")
+    lacks(f.out("search.json"), "old")
+end alias_list
+
+@test("one alias may be written as a string, and none as nothing")
+alias_string()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "about.md", "title: A\naliases: /me/")
+    page(f, "quiet.md", "title: Q\naliases:")
+    page(f, "blank.md", "title: B\naliases: \"\"")
+    quietly(f)
+    has(f.out("me/index.html"), "url=/about/")
+end alias_string
+
+@test("a redirect leads under the path of the base URL, while an alias is from the top of the site")
+alias_base()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("zz.toml", "baseURL = \"https://e.com/docs\"\n")
+    page(f, "é.md", "title: A\naliases: /old/")
+    quietly(f)
+    has(f.out("old/index.html"), "url=/docs/%C3%A9/\"")
+    has(f.out("old/index.html"), "href=\"https://e.com/docs/%C3%A9/\"")
+
+@test("the layout alias lays redirects out, with the page they lead to")
+alias_layout()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("layouts/_default/alias.html", "{{ .target }} {{ .absTarget }} {{ .page.title }} {{ .page.permalink }} {{ .site.title }}")
+    page(f, "p.md", "title: P\naliases: [/legacy/]")
+    quietly(f)
+    assert_eq(f.out("legacy/index.html"), "/p/ http://x/p/ P http://x/p/ S")
+
+@test("an alias written as an HTML file is that file, and one that is encoded is decoded")
+alias_forms()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "p.md", "title: P\naliases: [/old.html, /a/index.html, /caf%C3%A9/, /v1.html/]")
+    quietly(f)
+
+    for file in ["old.html", "a/index.html", "café/index.html", "v1.html/index.html"] do has(f.out(file), "url=/p/")
+end alias_forms
+
+@test("with htmlDir redirects are under it")
+alias_html_dir()
+    val f = site_of("htmlDir = \"html\"\n")
+
+    defer f.remove()
+
+    page(f, "p.md", "title: P\naliases: [/old/]", "[old](/old/)")
+    quietly(f)
+    has(f.out("html/old/index.html"), "url=/p/")
+    page(f, "p.md", "title: P\naliases: [/q/]")
+    page(f, "q.md", "title: Q")
+    has(f.build(), "content/p.md:3: the alias '/q/' is also the address of the page 'content/q.md'")
+end alias_html_dir
+
+@test("an alias given twice by one page is one redirect")
+alias_twice()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "p.md", "title: P\naliases: [/old/, old]")
+    quietly(f)
+    has(f.out("old/index.html"), "url=/p/")
+
+// What building a site says when `a.md` has these aliases, on line 3, beside a page `b.md` that has `/taken/`.
+private refusal(aliases: string) -> string
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "a.md", s"title: A\naliases: $aliases")
+    page(f, "b.md", "title: B\naliases: /taken/")
+    page(f, "s/c.md", "title: C")
+    f.build()
+
+@test("a redirect cannot take the place of a page, of a generated file or of another's redirect")
+alias_collisions()
+    assert_eq(refusal("/b/"), "content/a.md:3: the alias '/b/' is also the address of the page 'content/b.md'")
+    assert_eq(refusal("/a"), "content/a.md:3: the alias '/a' is also the address of the page 'content/a.md'")
+    assert_eq(refusal("/"), "content/a.md:3: the alias '/' is also the address of the page 'content/_index.md'")
+    assert_eq(refusal("/s/feed.xml"), "content/a.md:3: the alias '/s/feed.xml' is also the address of the 's/feed.xml' that juicer makes")
+    assert_eq(refusal("/taken/"), "content/b.md:3: the alias '/taken/' is also the address of an alias of 'content/a.md'")
+    assert_eq(refusal("/robots.txt/x/"), "content/a.md:3: the alias '/robots.txt/x/' would need a directory where 'robots.txt' is a file")
+    assert_eq(refusal("[/v.html/x/, /v.html]"), "content/a.md:3: the alias '/v.html' would be a file where 'v.html' is a directory")
+
+@test("an alias that is no address in the site is an error at its own line")
+alias_wrong()
+    has(refusal("https://e.com/x/"), "content/a.md:3: the alias 'https://e.com/x/' must be an address in this site")
+    has(refusal("/x/?p=1"), "content/a.md:3: the alias '/x/?p=1' cannot have a '?'")
+    has(refusal("/../x/"), "content/a.md:3: the alias '/../x/' cannot hold '..'")
+    has(refusal("/%2e%2e/x/"), "cannot hold '..'")
+    has(refusal("/a%00/"), "cannot hold a control character")
+    has(refusal("\n  - /fine/\n  - 7"), "content/a.md:5: 'aliases' must be an address, such as /old/, or a list of them, and this is a number")
+    has(refusal("{a: b}"), "content/a.md:3: 'aliases' must be an address")
+
+@test("a file of the site's at an alias is used, with a warning")
+alias_own_file()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("static/old/data.txt", "x")
+    f.write("static/gone.html", "own")
+    page(f, "p.md", "title: P\naliases:\n  - /old/\n  - /gone.html")
+    has(warned(f), "content/p.md:5: the site has 'static/gone.html' at the alias '/gone.html'; that is used")
+    assert_eq(f.out("gone.html"), "own")
+    has(f.out("old/index.html"), "url=/p/")
+    assert_eq(f.out("old/data.txt"), "x")
+end alias_own_file
+
+@test("an alias that differs from a page in case alone is left out, so the page is never overwritten")
+alias_case()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "about.md", "title: About\naliases: /ABOUT/")
+    has(warned(f), "content/about.md:3: the alias '/ABOUT/' is left out: it differs only in case")
+    assert_eq(f.out("about/index.html"), "FILE About")
+
+// ## Open Graph
+
+@test("ogTags has a page's own words for what its front matter does not give, escaped once")
+og_from_page()
+    val f = site_of("image = \"/img/site.png\"\n")
+
+    defer f.remove()
+
+    f.write("layouts/_default/file.html", "{{ ogTags .page }}")
+    page(f, "post.md", "title: Post", "The *first* paragraph & \"more\".")
+    quietly(f)
+
+    val s = f.out("post/index.html")
+
+    has(s, "<meta property=\"og:description\" content=\"The first paragraph &amp; “more”.\" />")
+    has(s, "<meta property=\"og:url\" content=\"http://x/post/\" />")
+    has(s, "<meta property=\"og:image\" content=\"http://x/img/site.png\" />")
+end og_from_page

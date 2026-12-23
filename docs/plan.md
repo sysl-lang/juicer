@@ -395,3 +395,20 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 42 | A missing anchor on a page that exists is not reported | An `id` may come from raw HTML, a shortcode or a layout | – |
 | 43 | A relative link may also be written as an address, `next/` beside `02-next.md`, and gets the page's address with its last slash | The Scala juicer finds only names on disk, and drops the slash | – |
 | 44 | The line of a link that a shortcode wrote, or that is in the body of a `[= =]` call, is the call's | The template decides what becomes of the body, so its lines cannot be followed | – |
+
+<!-- outputs -->
+
+| # | Decision | Why | Rejected |
+|---|---|---|---|
+| 1O | A static file or a template of the site's or a theme's at the place of a generated file is used instead of it, in silence | It was put there on purpose | The Scala juicer writes its own over it, except `robots.txt` with `robots = false` |
+| 2O | `noindex: true` keeps a page out of the sitemap, and not out of the search index or the feeds. One that is neither true nor false hides the page too, with a warning | As the Scala juicer has it; a site's own search is not a search engine. Themes write the `noindex` tag for any value | Listing the page, which its author wanted hidden |
+| 3O | In a feed the pages without a date come last, in reading order, and have the time of the build, as has a feed without any date | Atom wants a time. What a file system says of a file changes with every checkout | The Scala juicer puts them first, against its own description |
+| 4O | A feed's `content` has an `xml:base`, and its `summary` is plain text | The links in a page are from the top of the site or within the page, and lead nowhere from a feed reader. `summary` without a type is text, so markup in it would be shown | Rewriting every link in the HTML |
+| 5O | The addresses in the sitemap, the feeds and redirects are percent-encoded | The sitemap protocol asks for it, and an `audio:` with a space is no address | – |
+| 6O | Control characters are left out of XML | XML cannot hold them, even as references, and one makes the whole feed unreadable | U+FFFD in their place |
+| 7O | An alias at the place of a page, of a generated file or of another page's alias is an error; at that of a static file or a template it gives way, with a warning | A reader could reach only one | The Scala juicer writes the redirect over the page |
+| 8O | An alias that differs from a taken address in case alone is left out, with a warning | On a disk that ignores case it would replace the page with a redirect to itself, and a site should come out the same everywhere | An error, which would stop sites that build today on Linux |
+| 9O | An alias that is a whole URL, has a query or a fragment, or holds `..` is an error at its line; so is one that is not a string | It would be a redirect that never works | The Scala juicer makes directories of such names |
+| 10O | An alias that ends in `.html` without a slash is that file | It is what the old address asked for | The Scala juicer's directory `old.html/` |
+| 11O | A `baseURL` that is not a whole address is a warning | The sitemap and feeds then hold addresses that nothing can follow | An error, as the pages themselves work |
+| 12O | `ogTags` takes the words of a `summary`, which is HTML | An `&` in it was escaped twice | – |
