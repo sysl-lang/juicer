@@ -318,8 +318,8 @@ The current page's enriched record:
 | `.page.isSection`      | `Boolean` | `true` for `_index.md` pages |
 | `.page.parent`         | `Map?`    | Enclosing section's `_index` record |
 | `.page.ancestors`      | `List[Map]` | Root → parent chain (excluding self) |
-| `.page.next`           | `Map?`    | Next page in section by `pageOrder` |
-| `.page.prev`           | `Map?`    | Previous page in section |
+| `.page.next`           | `Map?`    | Next page in reading order: a section's index, its pages by `pageOrder`, then its subsections, and so on into the next section |
+| `.page.prev`           | `Map?`    | Previous page in the same order |
 | `.page.tags`           | `List[String]` | Frontmatter `tags` (always a list, even when authored as a single string) |
 | `.page.categories`     | `List[String]` | Frontmatter `categories`, normalized the same way |
 | `.page.date`           | `DateTime` | Parsed publication date, from frontmatter `date`. A page without one has none of these four |
@@ -412,7 +412,8 @@ Always available (for non-`_index` pages it describes the enclosing section):
 
 ### `.section.paginator`
 
-Section index pages render once per slice when `paginate` is set. Non-section
+Section index pages render once per slice of `paginate` pages, 10 unless set, if their
+layout shows something of the paginator. Non-section
 pages get a paginator with `total = 1` so the same template can read it
 unconditionally.
 

@@ -193,7 +193,7 @@ optionnelles.
 | Clé          | Défaut    | Quoi |
 |--------------|-----------|------|
 | `paginate`     | `10`      | Taille de tranche par défaut pour les pages d'index de section ; `0` met toutes les pages dans une seule tranche. Une section dont le layout ne montre rien de `.section.paginator` se rend en une seule page peu importe combien d'enfants elle a. |
-| `sortBy`       | `weight`  | Ordonne les pages de section : `"date"` (plus récent d'abord), `"title"` (alphabétique), ou `"weight"` (le défaut de juicer — `weight` croissant) |
+| `sortBy`       | `weight`  | Ordre des pages dans `.section.paginator`, et d'aucune autre liste : `"date"` (plus récent d'abord), `"title"` (alphabétique), ou `"weight"` (le défaut de juicer — `weight` croissant) |
 | `dateArchives` | `false`   | Émet les pages d'archive `/<year>/` et `/<year>/<month>/` à partir des dates analysées des articles. Requiert les layouts `date-year.html` / `date-month.html` correspondants ; les layouts manquants sont des sauts silencieux. Seules les pages avec un frontmatter `date:` **explicite** sont incluses. |
 
 [= note =]

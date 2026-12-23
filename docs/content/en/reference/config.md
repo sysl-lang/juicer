@@ -188,13 +188,13 @@ without crashing the build).
 ### Blog features
 
 These keys turn on the blogging features documented under
-[Concepts → Blogging features](../../concepts/blogging/). All three are opt-in;
-a docs site that doesn't set them renders unchanged.
+[Concepts → Blogging features](../../concepts/blogging/). All three are
+optional.
 
 | Key          | Default   | What |
 |--------------|-----------|------|
-| `paginate`     | (none)    | Default slice size for section index pages. When unset, sections render in a single page no matter how many children they have. |
-| `sortBy`       | `weight`  | Order section pages: `"date"` (newest first), `"title"` (alphabetical), or `"weight"` (juicer's default — `weight` ascending) |
+| `paginate`     | `10`      | Default slice size for section index pages; `0` puts all pages in one slice. A section whose layout shows nothing of `.section.paginator` renders in a single page no matter how many children it has. |
+| `sortBy`       | `weight`  | Order of the pages in `.section.paginator`, and of no other list: `"date"` (newest first), `"title"` (alphabetical), or `"weight"` (juicer's default — `weight` ascending) |
 | `dateArchives` | `false`   | Emit `/<year>/` and `/<year>/<month>/` archive pages from posts' parsed dates. Requires matching `date-year.html` / `date-month.html` layouts; missing layouts are silent skips. Only pages with **explicit** `date:` frontmatter are included. |
 
 [= note =]

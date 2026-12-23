@@ -95,7 +95,7 @@ Inside `.page`:
 - `.page.title`, `.page.summary` — from frontmatter (summary is auto-derived if absent)
 - `.page.url`, `.page.relPermalink`, `.page.permalink` — three URL flavors
 - `.page.parent`, `.page.ancestors` — section navigation (parent's `_index` record, then the root → parent chain)
-- `.page.next`, `.page.prev` — sibling navigation (by section page order)
+- `.page.next`, `.page.prev` — the next and the previous page in reading order, from one section into the next
 - `.page.isSection` — `true` for `_index.md` pages
 - `.page.pages`, `.page.subsections` — children — populated only on `_index.md` pages
 - `.page.date`, `.page.dateISO`, `.page.dateLong`, `.page.dateShort` — set only when frontmatter `date:` is present
