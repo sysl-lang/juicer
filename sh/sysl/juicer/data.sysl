@@ -18,6 +18,9 @@ struct FrontPlaces
     private src: Source
     private root: Option[yaml.Node]
 
+    /** Whether the page has the setting itself, and does not inherit it. */
+    has(self, key: string) -> bool = self.root.and_then(r -> r.get(key)).is_some()
+
     /** An error about the setting `key`, at the line its value is written on. A page that does not
      * have the setting itself, but inherits it, is named without a line.
      */

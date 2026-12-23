@@ -135,9 +135,10 @@ dates()
               "2024-01-05T23:30:00-05:00|January 5, 2024|2024-01-05")
 end dates
 
-@test("a page without a date has its file's, and one that is no date is a warning")
-file_dates()
-    val f = site_with("{{ .page.dateISO }} {{ .page.dateShort }}")
+@test("a page without a date has none in any form, whatever its file's time is, and one that is no date is a warning")
+undated()
+    val keys = "[{{ .page.date }}{{ .page.dateISO }}{{ .page.dateLong }}{{ .page.dateShort }}]"
+    val f = site_with(keys + "{{ for p <- .site.pages }}{{ p.title }}{{ if p.date }}+{{ end }};{{ end }}")
 
     defer f.remove()
 
@@ -145,18 +146,22 @@ file_dates()
     val warnings: Buf[string] = buf()
 
     page(f, "_index.md", "Home")
+    page(f, "a.md", "A", "", "date: 2026-01-01\n")
     sysl.fs.set_modified(file, sysl.time.Instant(1000000)).expect("a time")
     assert_eq(f.build(warnings = warnings), "built")
-    assert_eq(f.out("index.html"), "1970-01-01T00:00:01Z 1970-01-01")
+    has(f.out("index.html"), "[]")
+    has(f.out("index.html"), "Home;")
+    has(f.out("index.html"), "A+;")
     assert_eq(warnings.len(), 0)
 
-    page(f, "_index.md", "Home", "", "date: soon\n")
-    sysl.fs.set_modified(file, sysl.time.Instant(2000000)).expect("a time")
+    // Nor what is written where juicer's own forms of it go.
+    page(f, "_index.md", "Home", "", "date: soon\ndateLong: Some day\n")
     assert_eq(f.build(warnings = warnings), "built")
-    assert_eq(f.out("index.html"), "1970-01-01T00:00:02Z 1970-01-01")
+    has(f.out("index.html"), "[]")
     assert_eq(warnings.len(), 1)
     has(warnings[0], "_index.md:3: 'date' must be a date such as")
-end file_dates
+    has(warnings[0], "the page is taken to have none")
+end undated
 
 @test("a page dated in the future is left out, unless it is asked for or is an event")
 future_pages()

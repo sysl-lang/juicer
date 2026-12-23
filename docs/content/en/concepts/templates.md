@@ -98,7 +98,7 @@ Inside `.page`:
 - `.page.next`, `.page.prev` — sibling navigation (by section page order)
 - `.page.isSection` — `true` for `_index.md` pages
 - `.page.pages`, `.page.subsections` — children — populated only on `_index.md` pages
-- `.page.date`, `.page.dateISO`, `.page.dateLong`, `.page.dateShort` — set when frontmatter `date:` is present (or mtime fallback)
+- `.page.date`, `.page.dateISO`, `.page.dateLong`, `.page.dateShort` — set only when frontmatter `date:` is present
 - `.page.tags`, `.page.categories` — always lists (a single string in frontmatter is wrapped)
 - `.page.author`, `.page.authors` — resolved author registry records
 - `.page.wordCount`, `.page.readingTime` — auto-computed from the rendered body

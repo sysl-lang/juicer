@@ -44,7 +44,7 @@
       <article class="juicercook-section">
         <header class="juicercook-section-head">
           <h1 class="juicercook-section-title">#{{ .term.name }}</h1>
-          <p class="juicercook-section-summary">{{ .term.count }} recipes</p>
+          <p class="juicercook-section-summary">{{ if .term.count = 1 }}1 recipe{{ else }}{{ .term.count }} recipes{{ end }}</p>
         </header>
         {{ if .term.pages }}
         <section class="juicercook-cards">

@@ -947,7 +947,7 @@ end day_cell
 
 // ## Photos
 
-/** Every photo in the `photos` of a page's front matter, those of the newest page first and each page's
+/** Every photo in the `photos` of a page's record, those of the newest page first and each page's
  * in its own order: `{src, caption, alt, page}`. One is written as an address alone, or as a map with a
  * `src` and perhaps a `caption` and an `alt`, which is the caption where it is not given.
  */
@@ -972,7 +972,7 @@ private photos(newest: Buf[&Described], warnings: Buf[string]) -> squiggly.Value
                 photo.put("page", p.record)
                 out.push(photo)
 
-        p.parsed.front.get("photos").unwrap_or(squiggly.Null) match
+        p.record.get("photos").unwrap_or(squiggly.Null) match
             squiggly.Null -> ()
             squiggly.List(items) -> for v in items do take(v)
             v -> take(v)

@@ -88,7 +88,7 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 1. `grep dateArchives <src>/site.toml` returns `dateArchives = true`.
 2. The theme has the layouts: `ls <theme>/layouts/_default/date-*.html`.
-3. At least one post has `date: 2024-MM-DD` (or similar) in its frontmatter — pages whose date came from the filesystem mtime fallback are intentionally excluded.
+3. At least one post has `date: 2024-MM-DD` (or similar) in its frontmatter — a page without one is in no archive.
 
 ### Tag pages don't include a post that has the tag
 

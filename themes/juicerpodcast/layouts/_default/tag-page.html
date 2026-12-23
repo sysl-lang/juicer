@@ -44,7 +44,7 @@
       <article class="juicerpodcast-section">
         <header class="juicerpodcast-section-head">
           <h1 class="juicerpodcast-section-title">#{{ .term.name }}</h1>
-          <p class="juicerpodcast-section-summary">{{ .term.count }} episodes</p>
+          <p class="juicerpodcast-section-summary">{{ if .term.count = 1 }}1 episode{{ else }}{{ .term.count }} episodes{{ end }}</p>
         </header>
         {{ if .term.pages }}
         <section class="juicerpodcast-episodes">

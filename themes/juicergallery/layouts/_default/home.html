@@ -19,8 +19,9 @@
     </div>
   </section>
 
-  {{ // Reversed twice, so that galleries of one date keep the order that juicer gives them. }}
-  {{ galleries := .page.subsections | filter `.cover` | reverse | sortBy `.dateISO` | reverse }}
+  {{ // Reversed twice, so that galleries of one date keep the order that juicer gives them. Those without
+     // a date come last. }}
+  {{ galleries := .page.subsections | filter `.cover` | reverse | sortBy `.dateISO or ''` | reverse }}
   {{ if galleries }}
   <section class="juicergallery-cover-grid" aria-label="Galleries">
     {{ for g <- galleries }}

@@ -33,7 +33,7 @@
   "datePublished": "{{ jsonStr .page.dateISO }}"{{ end }}{{ if .page.summary }},
   "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.author }}{{ if .page.author.name }},
   "author": { "@type": "Person", "name": "{{ jsonStr .page.author.name }}" }{{ end }}{{ end }}{{ if .page.image }},
-  "image": "{{ jsonStr .page.image }}"{{ end }},
+  "image": "{{ jsonStr (absURL .page.image) }}"{{ end }},
   "mainEntityOfPage": "{{ jsonStr .page.permalink }}"
 }
 </script>

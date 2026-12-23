@@ -20,7 +20,7 @@
     <main class="juicerblog-main">
       <h1 class="juicerblog-archive-title">#{{ .term.name }}</h1>
       <p class="juicerblog-archive-sub">
-        {{ .term.count }} posts tagged "{{ .term.name }}".
+        {{ if .term.count = 1 }}1 post{{ else }}{{ .term.count }} posts{{ end }} tagged "{{ .term.name }}".
       </p>
       <ol class="juicerblog-postlist">
         {{ for p <- .term.pages }}

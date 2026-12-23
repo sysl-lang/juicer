@@ -167,7 +167,7 @@ asset_images()
 
     val html = f.out("index.html")
 
-    assert(html.starts_with("/p.") && html.contains(".png 16 /.image-cache/p-8w."), html)
+    assert(html.starts_with("/p.") && html.contains(".png 16 /juicer-images/p-8w."), html)
 end asset_images
 
 // ## Copies of images
@@ -189,7 +189,7 @@ copies_in_template()
     assert_eq(f.out("index.html"), "/img/p.png 16 6[8|webp|image/webp][12|webp|image/webp][16|webp|image/webp]" +
                                    "[8|original|image/png][12|original|image/png][16|original|image/png]")
 
-    val names = split(inside(f, ".image-cache"), " ")
+    val names = split(inside(f, "juicer-images"), " ")
 
     assert_eq(names.len, 6)
     assert_eq(names.iter().filter(n -> n.ends_with(".webp")).count(), 3)
@@ -205,7 +205,7 @@ copies_survive()
     place(f, "static/p.png", png_of(16, 16))
     assert_eq(warned(f), "")
 
-    val names = inside(f, ".image-cache")
+    val names = inside(f, "juicer-images")
     val urls = f.out("index.html")
     val file = join(f.destination(), first_of(urls).trim_start_matches("/"))
 
@@ -219,7 +219,7 @@ copies_survive()
     f.write("content/a.md", "Another page.\n")
     assert_eq(warned(f), "")
     assert_eq(f.out("a/index.html"), urls)
-    assert_eq(inside(f, ".image-cache"), names)
+    assert_eq(inside(f, "juicer-images"), names)
     assert(read_bytes(file).expect("the copy") == other.bytes(), "the copy was made again")
 end copies_survive
 
@@ -234,25 +234,47 @@ unused_copies_removed()
     f.write("layouts/_default/file.html", "{{ srcset '/q.png' 'webp' }}")
     f.write("content/a.md", "A")
     built(f)
-    assert(inside(f, ".image-cache").contains("q-8w."), "both have copies")
+    assert(inside(f, "juicer-images").contains("q-8w."), "both have copies")
     remove_file(join(f.dir, "content/a.md")).expect("removed")
 
     // What someone else put there is not juicer's to remove.
-    f.write("public/.image-cache/mine.txt", "mine")
+    f.write("public/juicer-images/mine.txt", "mine")
     built(f)
 
-    val left = inside(f, ".image-cache")
+    val left = inside(f, "juicer-images")
 
     assert(!left.contains("q-") && left.contains("p-8w.") && left.contains("mine.txt"), left)
 
     // The settings are part of what a copy is.
     f.write("zz.toml", COPIES + "quality = 30\n")
     built(f)
-    assert_eq(split(inside(f, ".image-cache"), " ").len, 3)
+    assert_eq(split(inside(f, "juicer-images"), " ").len, 3)
     f.write("zz.toml", "images = {}\n")
     built(f)
-    assert_eq(inside(f, ".image-cache"), "mine.txt")
+    assert_eq(inside(f, "juicer-images"), "mine.txt")
 end unused_copies_removed
+
+@test("copies are not in a hidden directory unless the site says so, and those of an earlier default are removed")
+copies_not_hidden()
+    val f = laid_out(COPIES + "cacheDir = \".image-cache\"\n", ONE_COPY)
+
+    defer f.remove()
+
+    place(f, "static/p.png", png_of(16, 16))
+    built(f)
+    assert(inside(f, ".image-cache").contains("p-8w."), "the site's own choice is kept")
+
+    val config = join(f.dir, "site.toml")
+
+    f.write("site.toml", sysl.fs.read_text(config).expect("the settings").replace_all("cacheDir = \".image-cache\"\n", ""))
+    built(f)
+    assert(!f.has(".image-cache"), "nothing is left there")
+
+    for name in entries(f.destination()).expect("a directory")
+        assert(!name.starts_with(".") || !exists(join(f.destination(), join(name, "."))), s"$name is a hidden directory")
+
+    assert(f.has(first_of(f.out("index.html")).trim_start_matches("/")), "the copy is where the page says")
+end copies_not_hidden
 
 @test("a build that fails keeps the copies it made for the next, which removes those it does not use")
 failed_build_keeps_copies()
@@ -266,11 +288,11 @@ failed_build_keeps_copies()
     // The home page is laid out before the page that stops the build.
     assert(f.build().starts_with("content/bad.md:3: "), "it fails")
     assert(!f.has("index.html"), "no site is written")
-    assert(inside(f, ".image-cache").contains("p-8w."), "the copy is there")
+    assert(inside(f, "juicer-images").contains("p-8w."), "the copy is there")
     remove_file(join(f.dir, "content/bad.md")).expect("removed")
     f.write("layouts/_default/folder.html", "no image")
     built(f)
-    assert(!f.has(".image-cache"), "nothing uses it")
+    assert(!f.has("juicer-images"), "nothing uses it")
 end failed_build_keeps_copies
 
 @test("a copy is still there when its image is renamed only in the case of its letters")
@@ -286,7 +308,7 @@ copies_renamed_in_case()
     f.write("layouts/_default/folder.html", "{{ srcset '/photo.png' 'webp' }}")
     built(f)
 
-    val names = split(inside(f, ".image-cache"), " ")
+    val names = split(inside(f, "juicer-images"), " ")
 
     assert_eq(names.len, 2)
 
@@ -404,8 +426,8 @@ bundle_image_address()
     val en = f.out("trip/a/index.html")
     val fr = f.out("fr/trip/a/index.html")
 
-    assert(en.starts_with("/docs/trip/my%20map.png 16 /docs/.image-cache/my%20map-8w."), en)
-    assert(fr.starts_with("/docs/fr/trip/my%20map.png 32 /docs/.image-cache/my%20map-8w."), fr)
+    assert(en.starts_with("/docs/trip/my%20map.png 16 /docs/juicer-images/my%20map-8w."), en)
+    assert(fr.starts_with("/docs/fr/trip/my%20map.png 32 /docs/juicer-images/my%20map-8w."), fr)
     assert(f.has("trip/my map.png") && f.has("fr/trip/my map.png"), "they are there")
 end bundle_image_address
 

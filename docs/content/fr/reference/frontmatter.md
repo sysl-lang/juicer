@@ -62,10 +62,10 @@ static: true
 [= note =]
 **La règle de `date` :** seules les pages avec un frontmatter `date:`
 **explicite** sont incluses dans `.site.posts`, `.site.pagesByYear` et la
-sortie de `dateArchives`. Quand `date:` est absente, juicer retombe sur la
-date de modification (mtime) du fichier source pour l'*ordre de tri* —
-c'est une séparation délibérée : trier silencieusement par mtime est
-pratique ; traiter silencieusement chaque page comme un article daté ne l'est pas.
+sortie de `dateArchives`, et elles seules ont une date dans les gabarits.
+Là où les pages sont triées par date, celles qui n'en ont pas viennent en
+dernier, selon leur chemin. La date de modification d'un fichier ne sert
+qu'à `:year`, `:month` et `:day` dans un modèle de permalien.
 [= /note =]
 
 ### Taxonomie

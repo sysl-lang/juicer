@@ -608,7 +608,7 @@ no_cause()
     assert(is_settled(r))
 
     for file in ["content/.a.md.swp", "content/4913", "content/a.md~", "layouts/#x.html#", ".git/index", ".DS_Store",
-                 "made/for/it/.image-cache/x.png", "public/other.html"]
+                 "made/for/it/juicer-images/x.png", "public/other.html"]
         f.write(file, "x")
 
     assert(is_settled(r))

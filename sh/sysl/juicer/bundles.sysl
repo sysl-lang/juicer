@@ -29,11 +29,21 @@ private[juicer] struct Bundles
     files: Buf[PlacedAsset]
     private by_section: Map[string, squiggly.Value]
 
+    // The address of each, by its path on disk.
+    private by_path: Map[string, string]
+
     /** The files of a section as templates see them, in `.page.assets` and `.section.assets`: a list of
      * `{name, url, ext}` by name, `ext` in small letters and without its dot.
      */
     listed(self, section: []const string) -> squiggly.Value =
         self.by_section.get(section.join("/")).unwrap_or(squiggly.new_list())
+
+    /** The address, without the path of `baseURL`, of the file that `name` is to a page in the directory
+     * `dir`. There is none for a name that begins with `/` or is a whole URL, and where no such file is published.
+     */
+    beside(self, dir: string, name: string) -> Option[string] =
+        if name == "" || name.starts_with("/") || names_its_place(name) then None
+        else self.by_path.get(normalize(join(dir, name)))
 end Bundles
 
 /** Place the files beside the pages that are published. Two in one place, or one at the address of a
@@ -45,6 +55,7 @@ private[juicer] place_assets(config: Config, assets: []const Asset, pages: Buf[&
     val taken: Map[string, string] = map()
     val files: Buf[PlacedAsset] = buf()
     val lists: Map[string, squiggly.Value] = map()
+    val urls: Map[string, string] = map()
 
     for p in pages
         val file = p.parsed.page.path
@@ -69,6 +80,8 @@ private[juicer] place_assets(config: Config, assets: []const Asset, pages: Buf[&
         // Where the pages of its section are.
         files.push(PlacedAsset(a, url, if a.section.len > 0 then normalize(join(config.html_dir, file)) else file))
 
+        urls.put(normalize(a.path), url)
+
         val key = a.section.join("/")
         val list = lists.get(key).unwrap_or(squiggly.new_list())
         val item = squiggly.new_obj()
@@ -80,5 +93,5 @@ private[juicer] place_assets(config: Config, assets: []const Asset, pages: Buf[&
         lists.put(key, list)
     end for
 
-    Ok(Bundles(files, lists))
+    Ok(Bundles(files, lists, urls))
 end place_assets

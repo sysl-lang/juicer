@@ -179,7 +179,7 @@ Frontmatter `date` is parsed into a real timestamp, not a passthrough string. Th
 | `2024-03-12T10:30:00`          | Local datetime — assumed UTC       |
 | `2024-03-12`                   | Plain date — midnight UTC          |
 
-If `date` is absent, juicer falls back to the source markdown file's filesystem mtime. That means a freshly-written post sorts correctly without you having to set `date` explicitly.
+If `date` is absent, the page has no date: templates see none, and where pages are ordered by date it comes after those that have one, by its path. The time at which its file was last changed is not used, since it differs from one copy of a site to another.
 
 ### Rendering
 
@@ -192,11 +192,13 @@ Three pre-formatted helpers ride alongside the parsed value, so templates don't 
 | `.page.dateLong`  | `March 12, 2024`              | Body copy         |
 | `.page.dateShort` | `2024-03-12`                  | Compact list pages|
 
-A standard post-meta line:
+A page without a `date` has none of the four, so a standard post-meta line asks first:
 
 ```squiggly
-<time datetime="{{ .page.dateISO }}">{{ .page.dateLong }}</time>
+{{ if .page.date }}<time datetime="{{ .page.dateISO }}">{{ .page.dateLong }}</time>{{ end }}
 ```
+
+A comparison with a date that is not there stops the build, so a filter asks first too: `.dateShort and .dateShort >= $.site.now.date`.
 
 [= note =]
 The long-form month names (`January`, `February`, …) are English whatever the page's language. For another, write your own helper using `.page.dateShort` plus your own month table.
@@ -305,7 +307,7 @@ has no `date:` frontmatter, juicer falls back to the source markdown
 file's filesystem mtime. That means a freshly written post gets the
 current date even when you forgot to set frontmatter — convenient for
 drafts, but worth being aware of when you `git mv` files and find the URL
-shifted.
+shifted. It is the one use of a file's time: templates still see no date for the page.
 [= /tip =]
 
 ### What happens on disk
@@ -342,8 +344,7 @@ archives; ship both for full month granularity; ship neither and
 
 [= note =]
 Only pages with **explicit** `date:` frontmatter make it into the
-archives. Pages whose `.page.date` came from the filesystem mtime
-fallback are excluded — otherwise a docs site that turns the feature
+archives — otherwise a docs site that turns the feature
 on would suddenly find every reference page in the current year's
 archive. The rule is "if you set a date, you're in; if you didn't,
 you're not."

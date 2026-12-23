@@ -458,7 +458,7 @@ names_of_copies()
     val hash = hash_text(content_hash(bytes().raw(source).text("webp 71 2").done()))
 
     // Changed with RECIPE, whenever the same image comes out as another file.
-    assert_eq(the(set, "webp", 64).url, s"/.image-cache/a-64w.$hash.webp")
+    assert_eq(the(set, "webp", 64).url, s"/juicer-images/a-64w.$hash.webp")
 
 // ## Making an image smaller
 

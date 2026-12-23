@@ -406,14 +406,14 @@ private feed_entry(p: Described, f: Finished, warnings: Buf[string]) -> FeedEntr
         updated = timestamp_text(from.date.at, from.date.offset),
         summary = f.summary.text,
         html = f.html,
-        enclosure = enclosure_of(*from, warnings))
+        enclosure = enclosure_of(*from, p.record, warnings))
 end feed_entry
 
-/** What `enclosure`, or else `audio`, names in a page's front matter, with `enclosureType` and
+/** What `enclosure`, or else `audio`, names in a page's record, with `enclosureType` and
  * `enclosureLength`, or else `audioType` and `audioLength`.
  */
-private enclosure_of(p: ParsedPage, warnings: Buf[string]) -> Option[Enclosure]
-    val url = front_text(*p.page, p.front, ["enclosure", "audio"], warnings)
+private enclosure_of(p: ParsedPage, record: squiggly.Value, warnings: Buf[string]) -> Option[Enclosure]
+    val url = front_text(*p.page, record, ["enclosure", "audio"], warnings)
 
     if url == "" then return None
 

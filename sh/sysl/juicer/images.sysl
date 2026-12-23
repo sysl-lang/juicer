@@ -293,11 +293,19 @@ images_for(site: Site, destination: string, assets: BuiltAssets) -> Result[Image
 
         if !places.has(f.from) then places.put(f.from, "/" + f.rel)
 
+    val encoded: Map[string, string] = map()
+
     for a in site.assets
         val dir = section_address(site.config, a.section)
 
+        val url = bundle_url(dir, a.name)
+
         published.put((dir + a.name).trim_start_matches("/"), a.path)
-        places.put(a.path, bundle_url(dir, a.name))
+        places.put(a.path, url)
+        encoded.put(url.trim_start_matches("/"), a.path)
+
+    // The address of a file beside a page is also asked for as a link has it, which is how templates get it.
+    for (url, file) in encoded do if !published.has(url) then published.put(url, file)
 
     Ok(Images(
         warnings = buf(),
@@ -347,6 +355,10 @@ private format_named(name: string) -> Option[ImageFormat] = name match
     "png" -> Some(ImageFormat(name, Some(ImageKind.Png)))
     _ -> None
 
+// Its name does not begin with a dot, since what uploads a site may leave such files out, as GitHub's
+// `upload-pages-artifact` does. It is one that a site is unlikely to have a directory of its own by.
+private const DEFAULT_CACHE_DIR = "juicer-images"
+
 /** The `[images]` table, with the usual value for each key it does not have. Without the table, or
  * with one that does not say `enabled = true`, no copies are made and the other keys are not read.
  */
@@ -360,7 +372,7 @@ image_settings(s: Settings) -> Result[ImageSettings, BuildError]
 
     val wrong = (part: toml.Node, message: string) -> s.wrong_at("images", part, message)
     var out = ImageSettings(false, [320, 640, 960, 1280], [ImageFormat("webp", Some(ImageKind.Webp)), ImageFormat("original", None)],
-                            80, ".image-cache")
+                            80, DEFAULT_CACHE_DIR)
 
     for f in fields
         if f.key == "enabled" then

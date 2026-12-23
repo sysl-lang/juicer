@@ -27,6 +27,9 @@ sortBy  = "date"
 # hideJuicerCredit = true
 repoURL = "https://github.com/example/tally"
 
+# The words above the trust bar's logos.
+trustLabel = "In production at"
+
 # Optional: Organization JSON-LD on the homepage. Drives Google's
 # Knowledge Panel for the brand. See the SEO section of the
 # juicerlanding configuration docs.
@@ -80,9 +83,9 @@ url   = "https://github.com/example/tally"
 
 # ============================================================
 # Trust bar — small monochrome logos. Heading text is optional;
-# defaults to "Trusted by teams at" if `trustLabel` is not set.
+# `trustLabel`, which is set above the first table, or else
+# "Trusted by teams at".
 # ============================================================
-trustLabel = "In production at"
 
 [[trust]]
 logo = "/img/logos/loomline.svg"

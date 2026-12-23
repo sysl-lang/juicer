@@ -5,7 +5,8 @@ import sh.sysl.squiggly
 import sysl.buf.{Buf, buf}
 import sysl.container.{Map, Set, map, set}
 import sysl.fs.metadata
-import sysl.path.is_absolute
+import sysl.path.{is_absolute, parent}
+import sysl.slices.contains
 import sysl.text.Search
 import sysl.time.{Instant, Offset, at_offset, date_text, day_of, from_offset, month_name, month_of, parse_date, parse_datetime, parse_offset, parse_timestamp, time, timestamp_text, year_of}
 
@@ -193,7 +194,9 @@ private parse_pages(host: Host, markup: Markup, future: bool, now: Instant,
     Ok(out)
 end parse_pages
 
-/** When a page is from: its front matter's `date`, or else when its file was last changed. */
+/** When a page is from: its front matter's `date`. One that has none has its file's, when that was last changed,
+ * which only the address of a page in `permalinks` with `:year`, `:month` or `:day` is made of.
+ */
 private[juicer] struct PageDate
     at: Instant
     offset: Offset
@@ -201,7 +204,7 @@ private[juicer] struct PageDate
     /** Whether the front matter says so. */
     given: bool
 
-/** A `date` that is not one is a warning, and the page has its file's. */
+/** A `date` that is not one is a warning, and the page is one without a date. */
 private page_date(page: Page, warnings: Buf[string]) -> PageDate
     page.front.get("date").unwrap_or(squiggly.Null) match
         squiggly.Null -> ()
@@ -209,7 +212,7 @@ private page_date(page: Page, warnings: Buf[string]) -> PageDate
             read_date(squiggly.text_of(v)) match
                 Some((at, offset)) -> return PageDate(at, offset, true)
                 None ->
-                    val why = "'date' must be a date such as 2026-01-31 or 2026-01-31T09:30:00+01:00; the file's is used"
+                    val why = "'date' must be a date such as 2026-01-31 or 2026-01-31T09:30:00+01:00; the page is taken to have none"
 
                     warnings.push(warning(page.places.wrong("date", why)))
 
@@ -280,6 +283,56 @@ private[juicer] struct Described
         self.put("contents", contents_data(f.contents))
 end Described
 
+/** The keys under which a record has its page's date. A page without one has none of them. */
+private val DATE_KEYS = ["date", "dateISO", "dateLong", "dateShort"]
+
+/** The settings of a page that name a file: a picture, several, or a recording. */
+private val FILE_KEYS = ["image", "ogImage", "cover", "hero", "heroImage", "photos", "gallery",
+                         "audio", "audioURL", "videoURL", "enclosure"]
+
+/** What a record has for this setting of a page. In one that names files, the name of a file beside the page is
+ * that file's address from the top of the site, so that it is found from any page that the record is shown on.
+ * One that the page inherits may be beside the index that passes it down. Any other name stays as it is.
+ */
+private with_addresses(page: Page, e: squiggly.Entry, bundles: Bundles) -> squiggly.Value
+    if !contains(FILE_KEYS, e.key) then return e.value
+
+    val own = parent(page.path).unwrap_or("")
+    val dirs: Buf[string] = buf()
+
+    dirs.push(own)
+
+    if !page.places.has(e.key) then
+        for _ in page.section do dirs.push(parent(dirs[dirs.len() - 1]).unwrap_or(""))
+
+    addressed(e.value, dirs, bundles)
+end with_addresses
+
+/** An address, a map with one as its `src`, or a list of either. */
+private addressed(v: squiggly.Value, dirs: Buf[string], bundles: Bundles) -> squiggly.Value = v match
+    squiggly.Str(name) ->
+        for d in dirs
+            bundles.beside(d, name.trim()) match
+                Some(url) -> return squiggly.Str(url)
+                None -> ()
+
+        v
+    squiggly.List(items) ->
+        val out = squiggly.new_list()
+
+        for x in items do out.push(addressed(x, dirs, bundles))
+
+        out
+    squiggly.Obj(entries) ->
+        // A new one, since every page that inherits it has the same.
+        val out = squiggly.new_obj()
+
+        for e in entries do out.put(e.key, if e.key == "src" then addressed(e.value, dirs, bundles) else e.value)
+
+        out
+    _ -> v
+end addressed
+
 /** Each page with its record, not yet connected to any other. The record has the front matter under its own keys, over
  * which come those that are juicer's. Until the page's deferred shortcodes have been expanded its
  * summary and its number of words are what they are without them, and it has no `content`.
@@ -295,7 +348,10 @@ private describe_pages(config: Config, markup: Markup, placed: Buf[&Placed],
         val record = squiggly.new_obj()
 
         p.front match
-            squiggly.Obj(entries) -> for e in entries do record.put(e.key, e.value)
+            squiggly.Obj(entries) ->
+                for e in entries
+                    // What is said of the date here is either put in below or is no date.
+                    if !contains(DATE_KEYS, e.key) then record.put(e.key, with_addresses(*p.page, e, bundles))
             _ -> ()
 
         val url = squiggly.Str(at.path_to(place.url))
@@ -309,12 +365,13 @@ private describe_pages(config: Config, markup: Markup, placed: Buf[&Placed],
         record.put("isSection", squiggly.Bool(p.page.is_index))
         record.put("draft", squiggly.Bool(p.page.is_draft()))
 
-        val iso = squiggly.Str(timestamp_text(p.date.at, p.date.offset))
+        if p.date.given then
+            val iso = squiggly.Str(timestamp_text(p.date.at, p.date.offset))
 
-        record.put("date", iso)
-        record.put("dateISO", iso)
-        record.put("dateLong", squiggly.Str(long_date(p.date.at, p.date.offset)))
-        record.put("dateShort", squiggly.Str(short_date(p.date.at, p.date.offset)))
+            record.put("date", iso)
+            record.put("dateISO", iso)
+            record.put("dateLong", squiggly.Str(long_date(p.date.at, p.date.offset)))
+            record.put("dateShort", squiggly.Str(short_date(p.date.at, p.date.offset)))
 
         val summary = markup.summary(p.front, p.doc)
         val text = page_text(p.doc)

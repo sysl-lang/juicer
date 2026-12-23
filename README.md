@@ -76,7 +76,7 @@ quality = 78
 ```
 
 `{{ srcset 'photo.jpg' 'webp' }}` is what goes into a `srcset`, `imageVariants` has every copy and
-`imageDims` the size. A bare name is of a file beside the page, or at the top of the site. The copies are kept in `.image-cache` in
+`imageDims` the size. A bare name is of a file beside the page, or at the top of the site. The copies are kept in `juicer-images` in
 the destination and made once; the next build that succeeds removes those that nothing uses any more.
 
 Copies are in sRGB, whatever colours the image is in, so a phone's Display P3 photo keeps its colours in them. An

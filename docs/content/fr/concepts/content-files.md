@@ -71,7 +71,7 @@ content/iceland-2024/
   skogafoss.jpg
 ```
 
-`hero.jpg` est copié dans le répertoire de sortie de la section et servi depuis `/iceland-2024/hero.jpg`. Les gabarits itèrent `.page.assets` pour rendre une galerie ou une liste de pièces jointes, et `imageVariants 'hero.jpg'` (sans barre oblique initiale) se résout relativement au lot — déplacez le lot, le balisage suit.
+`hero.jpg` est copié dans le répertoire de sortie de la section et servi depuis `/iceland-2024/hero.jpg`. Les gabarits itèrent `.page.assets` pour rendre une galerie ou une liste de pièces jointes, et `imageVariants 'hero.jpg'` (sans barre oblique initiale) se résout relativement au lot — déplacez le lot, le balisage suit. Il en va de même d'une image que nomme le frontmatter : `cover: hero.jpg` est trouvée depuis toute page qui la montre.
 
 Référence complète (forme de l'enregistrement, règles de résolution, quand NE PAS utiliser un lot) dans [Données de gabarit → Lots de page](/fr/reference/template-data/#paquets-de-page).
 
@@ -115,7 +115,7 @@ juicer serve -s docs -F
 `--future` et `--drafts` sont des drapeaux indépendants. Un article avec `draft: true` *et* une `date` future nécessite les deux drapeaux pour être rendu.
 
 [= note =]
-La règle d'exclusion des dates futures ne s'applique qu'aux pages ayant un `date:` **explicite** dans le frontmatter. Les pages reposant sur le repli sur le mtime du système de fichiers ne sont jamais exclues pour cause de date future — un `mtime` ne peut pas être dans le futur dans un flux de travail normal, mais la règle la plus sûre est « seul le fait de dater volontairement dans le futur compte ».
+La règle d'exclusion des dates futures ne s'applique qu'aux pages ayant un `date:` dans leur frontmatter. Une page qui n'en a pas n'est jamais exclue pour cause de date future, quelle que soit la date de modification de son fichier.
 [= /note =]
 
 ## Résumés

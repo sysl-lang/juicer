@@ -88,7 +88,7 @@ Cette page est organisée par **symptôme**, pas par fonctionnalité. Si quelque
 
 1. `grep dateArchives <src>/site.toml` renvoie `dateArchives = true`.
 2. Le thème a les gabarits : `ls <theme>/layouts/_default/date-*.html`.
-3. Au moins un article a `date: 2024-MM-DD` (ou similaire) dans son frontmatter — les pages dont la date provient du repli sur le mtime du système de fichiers sont volontairement exclues.
+3. Au moins un article a `date: 2024-MM-DD` (ou similaire) dans son frontmatter — une page qui n'en a pas n'est dans aucune archive.
 
 ### Les pages de mots-clés n'incluent pas un article qui porte le mot-clé
 

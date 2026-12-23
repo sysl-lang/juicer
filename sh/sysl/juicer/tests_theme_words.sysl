@@ -1,0 +1,231 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.path.join
+import sysl.text.Search
+
+// What the themes write of a page without a date, how they count, and what they do with pictures and code that a
+// site names, over small sites under `/sub/`; and that the demos have the files they name.
+
+private val THEMES = ["juicerapi", "juicerblog", "juicercafe", "juicerchurch", "juicercook", "juicerdocs", "juicergallery",
+                        "juicerlanding", "juicerpodcast", "juicerportfolio", "juicerstudy", "juicerwiki"]
+
+/** A site with this theme and these settings, and a home page. */
+private themed(theme: string, settings: string = "") -> Fixture
+    val f = empty_fixture()
+
+    f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x.org/sub/\"\n" +
+                         s"themeDir = \"${repository("themes")}\"\ntheme = \"$theme\"\n$settings\n")
+
+    // Some themes lay a home page out as any other section's.
+    val has_home = sysl.fs.is_file(repository(s"themes/$theme/layouts/_default/home.html"))
+
+    write_page(f, "_index.md", "Home", if has_home then "layout: home\n" else "")
+    f
+end themed
+
+private write_page(f: Fixture, rel: string, title: string, more: string = "") =
+    f.write(s"content/$rel", s"---\ntitle: $title\n$more---\n\nWords.\n")
+
+private built(f: Fixture) = assert_eq(f.build(), "built")
+
+private has(text: string, part: string) = assert(text.contains(part), s"'$part' is not in: $text")
+
+private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' is in: $text")
+
+/** Text with each run of spaces and ends of lines as one space. */
+private on_one_line(text: string) -> string
+    var out = sysl.text.str_builder()
+    var gap = false
+
+    for w in sysl.text.split(text.replace_all("\n", " "), " ")
+        if w == "" then continue
+        if gap then out.push(" ")
+
+        out.push(w)
+        gap = true
+
+    out.finish()
+
+// ## Dates
+
+@test("no theme writes a date for a page that has none, nor an empty one")
+undated_pages()
+    for theme in THEMES
+        val f = themed(theme, "[[authors]]\nid = \"ann\"\nname = \"Ann\"")
+
+        defer f.remove()
+
+        write_page(f, "more/_index.md", "More", "cover: /a.jpg\n")
+        write_page(f, "more/a.md", "A", "tags: [t]\nauthor: ann\nimage: /a.jpg\nsummary: Words\n")
+        built(f)
+
+        for file in ["index.html", "more/index.html", "more/a/index.html", "tags/t/index.html", "authors/ann/index.html"]
+            for part in ["<time", "datetime=", "\"datePublished\"", "\"dateCreated\""]
+                assert(!f.out(file).contains(part), s"$theme, $file: '$part' is in: ${f.out(file)}")
+    end for
+end undated_pages
+
+@test("a page with a date still has it in the data for search engines")
+dated_pages()
+    for (theme, key) in [("juicerblog", "datePublished"), ("juicerchurch", "datePublished"), ("juicercafe", "datePublished"),
+                         ("juicerportfolio", "dateCreated")]
+        val f = themed(theme)
+
+        defer f.remove()
+
+        write_page(f, "a.md", "A", "date: 2026-01-02\nimage: /a.jpg\n")
+        built(f)
+        has(f.out("a/index.html"), s"\"$key\": \"2026-01-02T00:00:00Z\"")
+
+@test("an event without a date is among the past ones, where its author sees it, unless it comes again")
+undated_events()
+    for theme in ["juicercafe", "juicerchurch"]
+        val f = themed(theme)
+
+        defer f.remove()
+
+        write_page(f, "events/_index.md", "Events", "layout: event-list\n")
+        write_page(f, "events/a.md", "Undated")
+        write_page(f, "events/b.md", "Weekly", "recurring: true\n")
+        write_page(f, "events/c.md", "Coming", "date: 2026-09-01\n")
+        write_page(f, "events/d.md", "Gone", "date: 2026-01-01\n")
+        built(f)
+
+        val html = f.out("events/index.html")
+        val past = html.index_of("event-group--past").expect("past events")
+
+        for (title, is_past) in [("Undated", true), ("Weekly", false), ("Coming", false), ("Gone", true)]
+            val at = html.index_of(s">$title</a>").expect(title)
+
+            assert_eq(at > past, is_past, s"$theme, $title")
+    end for
+end undated_events
+
+@test("the juicergallery home page has the galleries without a date last, by name")
+undated_galleries()
+    val f = themed("juicergallery")
+
+    defer f.remove()
+
+    for (name, date) in [("a", ""), ("b", "date: 2024-01-31\n"), ("c", ""), ("d", "date: 2024-06-02\n")]
+        write_page(f, s"$name/_index.md", name, s"cover: /img/$name.jpg\n$date")
+
+    built(f)
+
+    val home = f.out("index.html")
+    var seen = 0
+
+    for name in ["d", "b", "a", "c"]
+        val at = home.index_of(s"class=\"juicergallery-cover-card\" href=\"/sub/$name/\"").expect(s"$name on the home page")
+
+        assert(at > seen, name)
+        seen = at
+end undated_galleries
+
+// ## Counts
+
+@test("one of a thing is counted in the singular, and more in the plural")
+counts()
+    for (theme, one, more) in [("juicercook", "1 recipe<", "2 recipes<"), ("juicerpodcast", "1 episode<", "2 episodes<"),
+                               ("juicerblog", "1 post tagged", "2 posts tagged")]
+        val f = themed(theme)
+
+        defer f.remove()
+
+        write_page(f, "a.md", "A", "tags: [x]\n")
+        built(f)
+        has(on_one_line(f.out("tags/x/index.html")), one)
+        has(on_one_line(f.out("tags/index.html")), if theme == "juicerblog" then "1 tag across" else "1 tag<")
+        write_page(f, "b.md", "B", "tags: [x, y]\n")
+        built(f)
+        has(on_one_line(f.out("tags/x/index.html")), more)
+        has(on_one_line(f.out("tags/index.html")), if theme == "juicerblog" then "2 tags across" else "2 tags<")
+    end for
+end counts
+
+@test("a juicergallery counts its photos")
+photo_counts()
+    val f = themed("juicergallery")
+
+    defer f.remove()
+
+    write_page(f, "a/_index.md", "A", "photos: [/a.jpg]\n")
+    write_page(f, "b/_index.md", "B", "photos: [/a.jpg, /b.jpg]\n")
+    built(f)
+    has(f.out("a/index.html"), "<span>1 photo</span>")
+    has(f.out("b/index.html"), "<span>2 photos</span>")
+
+// ## Pictures and code
+
+@test("a card has the picture beside the page it is for")
+card_pictures()
+    for (theme, key, rel) in [("juicercook", "image", "x/a.md"), ("juicerpodcast", "image", "x/a.md"),
+                              ("juicergallery", "cover", "x/_index.md")]
+        val f = themed(theme)
+
+        defer f.remove()
+
+        write_page(f, rel, "A", s"$key: a.png\ndate: 2026-01-01\ntags: [t]\n")
+        place(f, "content/x/a.png", png_of(8, 8))
+        built(f)
+        has(f.out(if theme == "juicergallery" then "index.html" else "tags/t/index.html"), "src=\"/sub/x/a.png\"")
+    end for
+end card_pictures
+
+@test("a juicerdocs page gives search engines the whole address of its picture")
+docs_structured_picture()
+    val f = themed("juicerdocs")
+
+    defer f.remove()
+
+    write_page(f, "x/a.md", "A", "image: a.png\n")
+    f.write("content/x/a.png", "x")
+    built(f)
+    has(f.out("x/a/index.html"), "\"image\": \"http://x.org/sub/x/a.png\"")
+
+@test("the code in a juicerlanding page is shown as it is written")
+landing_code()
+    val f = themed("juicerlanding", "[hero]\ncodeSnippet = '<script src=\"a.js\">1 && 2</script>'\n[code]\nsnippet = 'if (a < b) \"c\"'")
+
+    defer f.remove()
+
+    built(f)
+
+    val html = f.out("index.html")
+
+    has(html, "<code>&lt;script src=&quot;a.js&quot;&gt;1 &amp;&amp; 2&lt;/script&gt;</code>")
+    has(html, "<code>if (a &lt; b) &quot;c&quot;</code>")
+    lacks(html, "a.js\">")
+end landing_code
+
+// ## The demos
+
+private demo(name: string) -> Config = load_config(repository(s"docs/demos/$name"), "standard") match
+    Ok(c) -> c
+    Err(e) -> panic(s"$e")
+
+@test("every author of a demo has the picture that its settings name")
+demo_avatars()
+    for name in ["juicerblog", "juicercafe", "juicerchurch"]
+        val config = demo(name)
+        var n = 0
+
+        for f in config.settings.node("authors").expect("authors").items
+            for x in f.fields
+                if x.key != "avatar" then continue
+
+                val at = x.node.value match
+                    sh.sysl.toml.Str(s) -> s
+                    _ -> ""
+
+                n += 1
+                assert(sysl.fs.is_file(join(config.source, "static" + at)), s"$name has no $at")
+
+        assert(n > 2, name)
+    end for
+end demo_avatars
+
+@test("the juicerlanding demo says what stands above its logos")
+demo_trust_label() =
+    assert(demo("juicerlanding").settings.node("trustLabel").is_some(), "it is a setting of the site and not of a button")
