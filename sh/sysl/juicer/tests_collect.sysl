@@ -215,6 +215,20 @@ rival_pages()
     layout(f, "tag-list", "x")
     assert_eq(f.build(), "the list of tags and 'content/tags/_index.md' both come out at 'tags/index.html'")
 
+@test("an alias at the address of a collection's page, or of a later page of a list, is an error")
+aliases_and_collections()
+    val f = site_of("{{ .section.paginator.current }}", "paginate = 1\nhtmlDir = \"html\"\n")
+
+    defer f.remove()
+
+    layout(f, "tag-page", "x")
+    page(f, "s/_index.md", "S")
+    page(f, "s/a.md", "A", "tags: [one]\naliases: /tags/one/\n")
+    page(f, "s/b.md", "B")
+    has(f.build(), "content/s/a.md:4: the alias '/tags/one/' is also the address of the page of the tag 'one'")
+    page(f, "s/a.md", "A", "tags: [one]\naliases: /s/page/2/\n")
+    has(f.build(), "content/s/a.md:4: the alias '/s/page/2/' is also the address of page 2 of 'content/s/_index.md'")
+
 @test("a link to a collection's page leads somewhere")
 links_to_collections()
     val f = site_of("x", "authorsPath = \"team\"\npaginate = 1\ndateArchives = true\n[[authors]]\nid = \"ed\"\n")

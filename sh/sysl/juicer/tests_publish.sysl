@@ -42,7 +42,7 @@ failure_keeps_site()
     f.write("content/z.md", "---\ntitle: z\nlayout: gone\n---\n")
     has_text(f.build(), "there is no layout 'gone'")
     assert_eq(f.out("index.html"), "home")
-    assert_eq(top_of(f), ".juicer-files index.html s.css")
+    assert_eq(top_of(f), ".juicer-files feed.xml index.html robots.txt s.css search.json sitemap.xml")
 end failure_keeps_site
 
 @test("a file that cannot be copied leaves the last site as it was, and nothing beside it")
@@ -61,7 +61,7 @@ copy_failure_keeps_site()
         Ok(_) -> "written"
         Err(e) -> e.seen_from(f.dir).to_string(), "static/gone.css: ")
     assert_eq(f.out("index.html"), "home")
-    assert_eq(top_of(f), ".juicer-files index.html s.css")
+    assert_eq(top_of(f), ".juicer-files feed.xml index.html robots.txt s.css search.json sitemap.xml")
 
     // One that was not there is not left empty.
     assert(publish(join(f.dir, "fresh"), files).is_err(), "it fails")
@@ -84,7 +84,7 @@ stale_files()
     remove_file(join(f.dir, "content/a/b/c.md")).expect("removed")
     remove_file(join(f.dir, "static/s.css")).expect("removed")
     assert_eq(f.build(), "built")
-    assert_eq(top_of(f), ".juicer-files index.html")
+    assert_eq(top_of(f), ".juicer-files feed.xml index.html robots.txt search.json sitemap.xml")
 end stale_files
 
 @test("what juicer did not write stays, whatever it is")
@@ -100,7 +100,7 @@ foreign_files()
     f.write("public/a/extra.txt", "extra")
     remove_file(join(f.dir, "content/a.md")).expect("removed")
     assert_eq(f.build(), "built")
-    assert_eq(top_of(f), ".git .juicer-files a index.html mine.txt s.css")
+    assert_eq(top_of(f), ".git .juicer-files a feed.xml index.html mine.txt robots.txt s.css search.json sitemap.xml")
     assert_eq(f.out("a/extra.txt"), "extra")
     assert(!f.has("a/index.html"), "the page is gone")
 end foreign_files

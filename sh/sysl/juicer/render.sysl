@@ -37,7 +37,8 @@ enum Made
     /** What is in this file. */
     Copy(path: string)
 
-/** Make every file of `site`: the static files, the pages, and the templates that are neither. A page
+/** Make every file of `site`: the static files, the pages, the templates that are neither, and the files
+ * generated from the whole, which have `now` where their format asks for a time and there is no other. A page
  * dated after `now` is left out unless `future` asks for it. Warnings are added to `warnings`, those
  * that reading the site gave not being repeated.
  */
@@ -90,7 +91,12 @@ render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Re
         data.put("site", whole)
         out.add(f.rel, Text(host.render(host.template(f.path)?, data)?), f.path)?
 
-    check_links(links, out.addresses(placed), warnings)
+    val generated = add_generated(host, out, graph, pages, finished, whole, now)?
+    val known = out.addresses(placed)
+
+    for url in generated do _ = known.add(bare(url))
+
+    check_links(links, known, warnings)
     Ok(out.files.into_view())
 end render_site
 
@@ -643,7 +649,7 @@ private[juicer] struct Origin
     url: Option[string]
 
     /** It in an error about another, its file being shown as `file`. */
-    private named(self, file: string) -> string = if self.file == "" then self.what else s"${self.what}'$file'"
+    private[juicer] named(self, file: string) -> string = if self.file == "" then self.what else s"${self.what}'$file'"
 
     private mistake(self, message: string) -> BuildError =
         if self.file == "" then mistake(message) else mistake_in(self.file, message)
