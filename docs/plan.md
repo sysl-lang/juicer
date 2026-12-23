@@ -86,7 +86,7 @@ Each is fixed in the repository named, not worked around here.
 
 What httpd owes: an importable module; a handler that receives the request (method, path, query) and
 answers a status, headers and body; a handler that may wait, for the long-poll; and an "address in
-use" error the caller can tell apart, so `serve` can try the next port.
+use" error the caller can tell apart, so `serve` can name the port and `--port`.
 
 Areas looked at and found not to be gaps:
 

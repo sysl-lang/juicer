@@ -1,5 +1,6 @@
 github.com/sysl-lang/highlighter v0.4.0 sha256:c1aefa9969cb48313caf778cbcd7499e5971ee62d7f590442668b399225e128d
 github.com/sysl-lang/highlighter v0.4.1 sha256:207cb5d4b799aab1de2a7cda7183a78bc08efd064d143885f4d7632f2dfa2025
+github.com/sysl-lang/httpd v0.2.0 sha256:fc3a8c479d60e1871049f3e8415268da6881b62a6f9e812ecee58234325be1a3
 github.com/sysl-lang/json v0.5.0 sha256:baef206d0a740543aa06ef3a0ba4bdbbdc2a6689191b261294f95a75e6c62622
 github.com/sysl-lang/kairos v0.1.21 sha256:e87eeb5e15a8876b5e593aff6b0b8e56a462645f49faa4ec9d0100c22d0655de
 github.com/sysl-lang/libuv v0.1.25 sha256:b25f1f0cb2ff0ca99a12f7a6bcf3bdad996b84b7eb1f89f60911c22c3b8c1b8f
