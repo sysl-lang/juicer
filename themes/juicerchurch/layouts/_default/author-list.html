@@ -31,7 +31,7 @@
           {{ hasArchive := false }}
           {{ for term <- $.authors }}{{ if term.id = aid }}{{ hasArchive := true }}{{ end }}{{ end }}
           <li class="juicerchurch-staff-card juicerchurch-staff-card--lg">
-            {{ if a.avatar }}<img class="juicerchurch-staff-avatar juicerchurch-staff-avatar--lg" src="{{ a.avatar }}" alt="{{ a.name }}">{{ end }}
+            {{ if a.avatar }}<img class="juicerchurch-staff-avatar juicerchurch-staff-avatar--lg" src="{{ relURL a.avatar }}" alt="{{ a.name }}">{{ end }}
             <div class="juicerchurch-staff-meta">
               <h2 class="juicerchurch-staff-name">
                 {{ if hasArchive }}<a href="{{ relURL $.site.authorsPath }}{{ a.id }}/">{{ if a.name }}{{ a.name }}{{ else }}{{ a.id }}{{ end }}</a>{{ else }}{{ if a.name }}{{ a.name }}{{ else }}{{ a.id }}{{ end }}{{ end }}

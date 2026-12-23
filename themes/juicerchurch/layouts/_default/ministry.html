@@ -30,7 +30,7 @@
       {{ for a <- .site.authorRegistry }}
         {{ if a.id = $.page.leader }}
         <aside class="juicerchurch-staff-card juicerchurch-ministry-leader" aria-label="Ministry leader">
-          {{ if a.avatar }}<img class="juicerchurch-staff-avatar" src="{{ a.avatar }}" alt="{{ a.name }}">{{ end }}
+          {{ if a.avatar }}<img class="juicerchurch-staff-avatar" src="{{ relURL a.avatar }}" alt="{{ a.name }}">{{ end }}
           <div class="juicerchurch-staff-meta">
             <p class="juicerchurch-staff-name">{{ if a.name }}{{ a.name }}{{ else }}{{ a.id }}{{ end }}</p>
             {{ if a.role }}<p class="juicerchurch-staff-role">{{ a.role }}</p>{{ end }}
@@ -53,7 +53,7 @@
     {{ end }}
 
     <p class="juicerchurch-ministry-back">
-      <a href="{{ relURL '/ministries/' }}">← All ministries</a>
+      <a href="{{ relLangURL '/ministries/' }}">← All ministries</a>
     </p>
   </article>
 {{ end }}
