@@ -103,7 +103,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        runner: [macos-15, macos-26, ubuntu-24.04-arm, ubuntu-26.04-arm]
+        # The package has been tried with Homebrew's libraries on macOS 15 already, where it was built, and
+        # GitHub has few machines for macOS.
+        runner: [macos-26, ubuntu-24.04-arm, ubuntu-26.04-arm]
     env:
       HOMEBREW_NO_AUTO_UPDATE: 1
       HOMEBREW_NO_INSTALL_CLEANUP: 1
