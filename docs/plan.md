@@ -244,9 +244,11 @@ sh/sysl/juicer/
     markup.sysl           markdown options, headings, contents, links, highlighting
     shortcode.sysl        both shortcode passes
     host.sysl             the functions templates call
-    graph.sysl            cascade, permalinks, sections, links between pages; later languages
+    graph.sysl            cascade, permalinks, sections, links between pages
+    languages.sysl        languages: their settings, places, translations, and `.site` in each
+    bundles.sysl          the files beside pages
     collect.sysl          taxonomies, authors, series, archives, events, photos
-    render.sysl           pages: parsed, placed, finished and laid out; later archives, bundle assets
+    render.sysl           pages: parsed, placed, finished and laid out; later archives
     publish.sysl          the finished site put in its destination
     outputs.sysl          feeds, sitemap, robots, search, aliases, 404
     assets.sysl           Sass, esbuild, fingerprints
@@ -265,7 +267,9 @@ themes/                   the official themes, decision 5
 | `Page` | path, cleaned section and name, front matter with what its sections pass down, Markdown body and the line it begins on |
 | `ParsedPage`, `Placed`, `Described` | a page with its date and `Doc`; then with its address, file and weight; then with its contents, summary and template records |
 | `Section` | a directory of the content: its index page if it has one, its pages, the directories in it, and `.section` |
-| `Graph` | the tree of sections and the reading order; later translations |
+| `Graph` | the tree of sections and the reading order |
+| `Sites` | `.site` as the pages of each language see it, and the whole of it |
+| `Bundles` | the published files that stand beside pages, with their addresses |
 | `SiteLink` | a link from a page to somewhere in the site: its line, what was written, and the address it leads to |
 | `BuildError` | a message and, where known, a file, line and column |
 
@@ -393,6 +397,29 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 
 <!-- numbers -->
 | N1 | A `draft` that is not true or false, an empty one included, is an error at its line, in a page and in a `cascade`, whether or not drafts are asked for | `draft: yes` and `draft: "true"` are text in YAML 1.2, and such a page was published without a word | A warning, which still publishes the page; reading `yes` as true |
+
+<!-- languages -->
+
+| # | Decision | Why | Rejected |
+|---|---|---|---|
+| L1 | A link from the top of the site, `/guide/`, is to the page with that address in the page's own language, then to what is at the address itself, then to the default language's. A relative link that finds nothing looks in the same languages | A translated page can keep the links of the original, and a page not yet translated is linked to instead of being broken. To link to another language on purpose, name its file: `../en/guide.md` | The Scala juicer's rule, the address as written alone |
+| L2 | What a language has of its own is set in `[languageSettings.<code>]`, over the site's settings in `.site` on its pages, a table a key at a time, and its `nav` too. A setting that places or reads the whole site is an error there | The Scala juicer has none. `languages` is already a list, so it cannot also be a table | `[language.<code>]`, too near to `languages` |
+| L3 | `.site.pages`, `.site.root` and `.site.toc` are those of the page's language; `.site.pagesByPath` has every page. A page in no language, and a template that is not a page's, see every language, with the default one's home as `root` | An address belongs to one language already. A sitemap needs all pages | The Scala juicer's `.site.pages`, of every language |
+| L4 | `i18n`, `relLangURL` and `absLangURL` may leave out the language, which is then that of the page being rendered, in a partial and a shortcode too | A shortcode has no `.page` to ask | – |
+| L5 | A code that is not one of `languages` adds nothing to an address | On a site with one language `relLangURL .site.defaultLanguage` led to `/en/`, where there is nothing | The Scala juicer adds any code |
+| L6 | Translations are matched by their names as addresses have them, not as the disk does: `en/01-guide/a.md` and `fr/guide/a.md`. A page outside the languages is no translation | A leading number is only for ordering | The path on disk |
+| L7 | A language with no home page is changed to at its first page, and one with no pages is not offered, with a warning | The Scala juicer sends both to `/` | – |
+| L8 | A language's home has no parent, even with a page above it | Sections stay in a language | – |
+| L9 | A layout for a section, `layouts/guide/`, is for it in every language, and `layouts/fr/guide/` is nearer. A `permalinks` pattern is by the section in the language too, and the language's part of the address stays before it | They would otherwise be written once for each language | The Scala juicer's rule, where the first directory is the language |
+| L10 | A code that cannot be in an address, two that differ only in case, and a `defaultLanguage` that is not one of `languages` are errors | – | – |
+| L11 | The files beside pages are published if any page of their directory is | A file belongs to a directory and not to one page, so one used only by a draft among published pages is published | Leaving out what only a draft links to, which a gallery of `.page.assets` could still want |
+| L12 | A hidden file, such as `.DS_Store`, is not published from beside a page. Where the content directory is the site itself, neither is a kind of file that is not static, such as `.conf` | They would be in galleries, and settings would be public | The Scala juicer publishes them |
+| L13 | Two files beside pages in one place, or one at the address of a page, are an error naming both. One over a static file is a warning | As for pages (24) | – |
+| L14 | `.page.assets` has addresses encoded, `Photo%201.JPG` | They go into `href` as they are | The Scala juicer writes the space |
+| L15 | A language's home has a feed of all its pages, and the site's own feed is the default language's where that is at the top, else of every language. Titles are those of `languageSettings` | A reader of one language should not be sent another | The Scala juicer's one feed of all, and `/fr/feed.xml` with only the pages at the top of the language |
+| L16 | `search.json` has each page's `lang` where it has one | So that a theme's search can keep to the reader's language | – |
+| L17 | The sitemap leaves out a translation that is `noindex` | An alternate should be a page that may be indexed | – |
+
 <!-- outputs -->
 | O1 | A static file or a template of the site's or a theme's at the place of a generated file is used instead of it, in silence | It was put there on purpose | The Scala juicer writes its own over it, except `robots.txt` with `robots = false` |
 | O2 | `noindex: true` keeps a page out of the sitemap, and not out of the search index or the feeds. One that is neither true nor false hides the page too, with a warning | As the Scala juicer has it; a site's own search is not a search engine. Themes write the `noindex` tag for any value | Listing the page, which its author wanted hidden |

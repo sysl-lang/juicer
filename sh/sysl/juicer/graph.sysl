@@ -90,7 +90,7 @@ private[juicer] struct Place
     /** Its file in the destination: `guide/start/index.html`, under `htmlDir` if it is in a section. */
     file: string
 
-    /** The last part of its address, empty for the home page. */
+    /** The last part of its address, empty for a home page. */
     slug: string
 
 /** A page that has its place. */
@@ -129,22 +129,23 @@ end place_pages
 
 private place_of(config: Config, permalinks: Map[string, string], p: ParsedPage) -> Place
     val page = p.page
+    val folders = page.folders()
     var parts: Buf[string] = buf()
 
-    parts.extend(page.section)
+    parts.extend(folders)
 
     if !page.is_index then
         parts.push(page.name)
 
-        if page.section.len > 0 then
-            permalinks.get(page.section[0]) match
+        if folders.len > 0 then
+            permalinks.get(folders[0]) match
                 Some(pattern) -> parts = permalink(pattern, p)
                 None -> ()
 
-    val dir = parts.join("/")
-    val file = join(dir, "index.html")
+    val url = address_in(config, page.language, parts.view())
+    val file = join(url.trim_matches("/"), "index.html")
 
-    Place(if dir == "" then "/" else s"/$dir/",
+    Place(url,
           if page.section.len > 0 then normalize(join(config.html_dir, file)) else file,
           if parts.is_empty() then "" else parts[parts.len() - 1])
 end place_of
@@ -170,7 +171,8 @@ private is_token(name: string) -> bool
     false
 
 /** The configuration's `permalinks`: for a section at the top of the site, the pattern of the
- * addresses of the pages in it and in the sections under it. An index page keeps its section's address.
+ * addresses of the pages in it and in the sections under it, in every language. An index page keeps
+ * its section's address.
  */
 private read_permalinks(config: Config) -> Result[Map[string, string], BuildError]
     val out: Map[string, string] = map()
@@ -199,7 +201,8 @@ private read_permalinks(config: Config) -> Result[Map[string, string], BuildErro
 end read_permalinks
 
 /** A page's address by a pattern, in parts. The date is the page's as it was written, `:slug` the
- * page's name, `:title` its title as a slug or else its name, and `:section` the section at the top that it is in.
+ * page's name, `:title` its title as a slug or else its name, and `:section` the section at the top of
+ * its language that it is in. The language's own part of the address is not in it.
  */
 private permalink(pattern: string, p: ParsedPage) -> Buf[string]
     val day = at_offset(p.date.at, p.date.offset).date
@@ -213,7 +216,7 @@ private permalink(pattern: string, p: ParsedPage) -> Buf[string]
 
             // What a title without a Latin letter or a digit comes to.
             if slug == "-" then page.name else slug
-        "section" -> page.section[0]
+        "section" -> page.folders()[0]
         _ -> page.name)).unwrap_or("")
     val out: Buf[string] = buf()
 
@@ -301,13 +304,13 @@ private[juicer] struct Graph
     section_of(self, p: Placed) -> &Section =
         self.by_key.get(section_key(p.parsed.page.section)).expect("a page's section")
 
-    /** The index pages of the sections that a page is in, from the top of the site down. */
+    /** The index pages of the sections that a page is in, from the home page of its language down. */
     ancestors(self, p: Placed) -> Buf[&Placed]
         val page = p.parsed.page
         val above = if page.is_index then page.section.len else page.section.len + 1
         val out: Buf[&Placed] = buf()
 
-        for n in 0..<above
+        for n in (if page.language == "" then 0usize else 1usize)..<above
             self.by_key.get(section_key(page.section[0..<n])).expect("a section above a page").index match
                 Some(i) -> out.push(i)
                 None -> ()
@@ -392,15 +395,20 @@ private[juicer] struct SiteLink
  * directory of the content becomes the section's, and any other file is looked for at the address of
  * its directory. A link from the top of the site is given the path of `baseURL`. The query and the
  * fragment stay as they are written, and so does a link to another site, or within the page.
+ *
+ * A link from the top of the site is to the page, or the file beside one, that has that address in the
+ * page's own language; or else to what is at the address itself; or else to what has it in the default
+ * language. A relative one that arrives at nothing is looked for in those languages in the same way, so
+ * a page not yet translated is linked to in the default language.
  */
-private[juicer] resolve_links(config: Config, pages: Buf[&Placed]) -> Buf[SiteLink]
-    val r = resolver(address(config.base_url), pages)
+private[juicer] resolve_links(config: Config, pages: Buf[&Placed], assets: Buf[PlacedAsset]) -> Buf[SiteLink]
+    val r = resolver(config, pages, assets)
     val out: Buf[SiteLink] = buf()
 
     for p in pages
         val text = p.parsed.text
 
-        rewrite_links(p.parsed.doc, link -> r.resolve(p.parsed.page.rel, link.written) match
+        rewrite_links(p.parsed.doc, link -> r.resolve(*p.parsed.page, link.written) match
             None -> link.written
             Some(t) ->
                 out.push(SiteLink(p, text.line_at(link.at), link.written, link.image, t.address))
@@ -414,36 +422,84 @@ private struct Target
     address: string
 
 private struct Resolver
+    config: Config
     at: Address
 
-    /** The addresses of the pages by their files under the content directory. */
+    /** The addresses of the pages, and of the files beside them, by their files under the content
+     * directory.
+     */
     files: Map[string, string]
 
     /** The same of the directories there. */
     dirs: Map[string, string]
 
-    /** The address of each page by that address as `bare` has it. */
+    /** The address of each of them by that address as `bare` has it. */
     urls: Map[string, string]
 
-    /** What becomes of a link written in the content file `rel`; nothing, if it does not lead anywhere
+    /** The directory of each language under the content directory. */
+    languages: Map[string, string]
+
+    /** What becomes of a link written in `page`; nothing, if it does not lead anywhere
      * in the site or if a deferred shortcode has yet to say where.
      */
-    resolve(self, rel: string, written: string) -> Option[Target]
+    resolve(self, page: Page, written: string) -> Option[Target]
         val dest = written.trim()
         val (place, suffix) = divided_link(dest)
 
         if place == "" || names_its_place(dest) || without_marks(dest) != dest then return None
-        if place.starts_with("/") then return Some(Target(self.at.path_to(dest), decoded(place)))
+        if place.starts_with("/") then
+            val there = self.from_top(page.language, place)
 
-        val found = climbed(parent(rel).unwrap_or(""), place)
-        val key = decoded(found)
-        val url = self.files.get(key).or_else(() -> self.dirs.get(key)).unwrap_or(self.beside(found, place.ends_with("/")))
+            return Some(Target(self.at.path_to(there + suffix), decoded(there)))
 
-        // Written as an address, without its last slash perhaps.
-        val known = self.urls.get(bare(decoded(url))).unwrap_or(url)
+        val slash = place.ends_with("/")
+        val found = climbed(parent(page.rel).unwrap_or(""), place)
+        val known = self.known(found, slash)
+            .or_else(() -> self.elsewhere(page.language, found, slash))
+            .unwrap_or(self.url_of(found, slash))
 
         Some(Target(self.at.path_to(known) + suffix, decoded(known)))
     end resolve
+
+    /** The address that one written from the top of the site is for. */
+    private from_top(self, language: string, place: string) -> string
+        val has = (url: string) -> self.urls.has(bare(decoded(url)))
+        val own = in_language(self.config, language, place)
+
+        if has(own) then return own
+        if has(place) then return place
+
+        val default = in_language(self.config, self.config.default_language, place)
+
+        if has(default) then default else place
+    end from_top
+
+    /** The address of what is in the same place as `found` in the languages there are to look in. */
+    private elsewhere(self, language: string, found: string, slash: bool) -> Option[string]
+        val own = self.languages.get(language).unwrap_or("")
+        val inside =
+            if own != "" && found == own then ""
+            elif own != "" && found.starts_with(own + "/") then found[own.len + 1..<found.len]
+            else found
+
+        for l in languages_from(self.config, language)
+            self.languages.get(l).and_then(dir -> self.known(join(dir, inside), slash)) match
+                Some(url) -> return Some(url)
+                None -> ()
+
+        None
+    end elsewhere
+
+    /** The address of the page or the file that is at `found` under the content directory. It may be
+     * written as an address, without its last slash perhaps.
+     */
+    private known(self, found: string, slash: bool) -> Option[string] =
+        self.urls.get(bare(decoded(self.url_of(found, slash))))
+
+    private url_of(self, found: string, slash: bool) -> string
+        val key = decoded(found)
+
+        self.files.get(key).or_else(() -> self.dirs.get(key)).unwrap_or(self.beside(found, slash))
 
     private beside(self, found: string, slash: bool) -> string
         val name_at = found.last_index_of_byte(u8('/')).map(i -> i + 1).unwrap_or(0)
@@ -454,8 +510,8 @@ private struct Resolver
     end beside
 end Resolver
 
-private resolver(at: Address, pages: Buf[&Placed]) -> Resolver
-    val r = Resolver(at, map(), map(), map())
+private resolver(config: Config, pages: Buf[&Placed], assets: Buf[PlacedAsset]) -> Resolver
+    val r = Resolver(config, address(config.base_url), map(), map(), map(), map())
 
     r.dirs.put("", "/")
 
@@ -467,8 +523,18 @@ private resolver(at: Address, pages: Buf[&Placed]) -> Resolver
         r.urls.put(bare(p.place.url), p.place.url)
 
         for i in 0..<page.section.len
-            r.dirs.put(dir, "/" + page.section[0..<page.section.len - i].join("/") + "/")
+            r.dirs.put(dir, section_address(config, page.section[0..<page.section.len - i]))
+
+            if page.language != "" && i + 1 == page.section.len then r.languages.put(page.language, dir)
+
             dir = parent(dir).unwrap_or("")
+    end for
+
+    val content = config.at(config.content_dir)
+
+    for a in assets
+        r.files.put(path_from(content, a.asset.path), a.url)
+        r.urls.put(bare(decoded(a.url)), a.url)
 
     r
 end resolver
@@ -494,7 +560,7 @@ private climbed(dir: string, place: string) -> string
     out.join("/")
 end climbed
 
-private decoded(place: string) -> string =
+private[juicer] decoded(place: string) -> string =
     percent_decode_string(place.bytes, Percent.Component).unwrap_or(place)
 
 /** An address without what a server supplies: a last slash, or `index.html`. */

@@ -35,14 +35,27 @@ struct Host
     // here when the engine asks for the file, and taken in place of the engine's own error.
     private unread: Buf[BuildError]
 
-    /** `t` rendered against `data`. */
-    render(self, t: squiggly.Template, data: squiggly.Value) -> Result[string, BuildError] =
+    // The language of the page being rendered, in one element. It is kept here because a partial sees only
+    // what it is given, which may be no more than a title.
+    private speaking: Buf[string]
+
+    // The directory of the page being rendered, or "", in the same way.
+    private beside: Buf[string]
+
+    /** `t` rendered against `data`, whose `__lang` is the language of `i18n` and `relLangURL` where they are
+     * not told one, and the default language where it is absent. Its `__bundleSrc` is the directory in
+     * which `imageDims`, `imageVariants` and `srcset` look first.
+     */
+    render(self, t: squiggly.Template, data: squiggly.Value) -> Result[string, BuildError]
+        self.speak(data)
         self.outcome(self.engine.render(t, data))
 
     /** A page rendered: the page's own layout, inside the base layout where there are both. The base
      * layout's blocks are then those the page's layout defines.
      */
-    render_page(self, layout: PageLayout, data: squiggly.Value) -> Result[string, BuildError] =
+    render_page(self, layout: PageLayout, data: squiggly.Value) -> Result[string, BuildError]
+        self.speak(data)
+
         (layout.base, layout.own) match
             (Some(b), Some(o)) -> self.outcome(self.engine.render_layout(b, o, data))
             (Some(t), None) -> self.render(t, data)
@@ -54,7 +67,8 @@ struct Host
 
     /** The layout called `name` for something in the section `folders`: the nearest one, looking in
      * the section's directory under the layout directory, then in each above it, then in the default
-     * one. Where the site and its themes both have a layout at a place, `Site` holds the winner.
+     * one. Where the site and its themes both have a layout at a place, `Site` holds the winner. In
+     * a language's section, each place is looked in under the language's directory and then without it.
      */
     layout(self, folders: []const string, name: string) -> Result[Option[squiggly.Template], BuildError]
         for place in self.places(folders, name)
@@ -103,25 +117,38 @@ struct Host
 
     /** What a template sees as `.site` before any page is known: every setting under its own key, so a
      * theme's table such as `[comments]` is `.site.comments`; the data files as `.site.data`; and
-     * `i18n` and `defaultLanguage`. Each call answers a map of its own, for the caller to add to.
+     * `i18n`, `languages` and `defaultLanguage`. Each call answers a map of its own, for the caller to add to.
      */
     site_data(self) -> squiggly.Value
         val out = squiggly.new_obj()
 
         for e in self.site.config.settings.for_templates() do out.put(e.key, e.value)
 
+        val languages = squiggly.new_list()
+
+        for l in self.site.config.languages do languages.push(squiggly.Str(l))
+
+        out.put("languages", languages)
         out.put("defaultLanguage", squiggly.Str(self.site.config.default_language))
         out.put("i18n", self.strings)
         out.put("data", self.site.data)
         out
 
+    private speak(self, data: squiggly.Value)
+        self.speaking[0] = data.get("__lang").map(v -> squiggly.text_of(v)).unwrap_or(self.site.config.default_language)
+        self.beside[0] = data.get("__bundleSrc").map(v -> squiggly.text_of(v)).unwrap_or("")
+
     // Where a layout may be, nearest first, as keys of `Site.layouts`.
     private places(self, folders: []const string, name: string) -> []string
         val out: Buf[string] = buf()
+        val by_language = folders.len > 0 && self.site.config.languages.contains(folders[0])
         var n = folders.len
 
         while n > 0
             out.push(folders[0..<n].join("/") + "/" + name)
+
+            if by_language && n > 1 then out.push(folders[1..<n].join("/") + "/" + name)
+
             n -= 1
 
         out.push(name)
@@ -149,6 +176,14 @@ host_for(site: Site, markdown: Markdown, destination: string, assets: BuiltAsset
     val images = images_for(site, destination, assets)?
     val parsed: Map[string, squiggly.Template] = map()
     val unread: Buf[BuildError] = buf()
+    val speaking: Buf[string] = buf()
+
+    speaking.push(site.config.default_language)
+
+    val beside: Buf[string] = buf()
+
+    beside.push("")
+
     val partials = site.partials
     var e = squiggly.engine()
 
@@ -160,10 +195,10 @@ host_for(site: Site, markdown: Markdown, destination: string, assets: BuiltAsset
                 unread.push(why)
                 Some(Err(unreadable(t.path))))
 
-    define_functions(e, site.config, strings, markdown)
+    define_functions(e, site.config, strings, speaking, markdown)
     define_asset(e, assets.urls)
-    define_images(e, images, unread)
-    Ok(Host(site, strings, images, e, parsed, unread))
+    define_images(e, images, beside, unread)
+    Ok(Host(site, strings, images, e, parsed, unread, speaking, beside))
 end host_for
 
 /** The error for a template that does not parse or will not render, where the mistake is. */
@@ -238,25 +273,32 @@ end add_strings
 
 // ## Functions
 
-private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.Value, markdown: Markdown)
+private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.Value, speaking: Buf[string],
+                         markdown: Markdown)
     val at = address(config.base_url)
     val default = config.default_language
-    val in_root = config.default_language_in_root
+
+    // The language and the other argument of a function whose language may be left out, being then that of
+    // the page the template is for.
+    val in_page = (a: Buf[squiggly.Value]) -> spoken(a, speaking[0], default)
 
     e.define("relURL", 1, 1, (_, a) -> Ok(squiggly.Str(at.path_to(text_arg(a[0])?))))
     e.define("absURL", 1, 1, (_, a) -> Ok(squiggly.Str(at.url_of(text_arg(a[0])?))))
 
-    e.define("relLangURL", 2, 2, (_, a) ->
-        Ok(squiggly.Str(at.path_to(in_language(language_arg(a[0], default)?, text_arg(a[1])?, default, in_root)))))
+    e.define("relLangURL", 1, 2, (_, a) ->
+        val (language, url) = in_page(a)?
 
-    e.define("absLangURL", 2, 2, (_, a) ->
-        Ok(squiggly.Str(at.url_of(in_language(language_arg(a[0], default)?, text_arg(a[1])?, default, in_root)))))
+        Ok(squiggly.Str(at.path_to(in_language(config, language, url)))))
+
+    e.define("absLangURL", 1, 2, (_, a) ->
+        val (language, url) = in_page(a)?
+
+        Ok(squiggly.Str(at.url_of(in_language(config, language, url)))))
 
     e.define("markdownify", 1, 1, (_, a) -> Ok(squiggly.Str(markdown(text_arg(a[0])?).trim())))
 
-    e.define("i18n", 2, 2, (_, a) ->
-        val language = language_arg(a[0], default)?
-        val key = text_arg(a[1])?
+    e.define("i18n", 1, 2, (_, a) ->
+        val (language, key) = in_page(a)?
 
         Ok(word(strings, language, key).or_else(() -> word(strings, default, key)).unwrap_or(squiggly.Str(key))))
 
@@ -281,6 +323,10 @@ private[juicer] text_arg(v: squiggly.Value) -> Result[string, squiggly.Fail] = v
 private language_arg(v: squiggly.Value, default: string) -> Result[string, squiggly.Fail] = v match
     squiggly.Null -> Ok(default)
     _ -> text_arg(v)
+
+private spoken(a: Buf[squiggly.Value], own: string, default: string) -> Result[(string, string), squiggly.Fail] =
+    if a.len() > 1 then Ok((language_arg(a[0], default)?, text_arg(a[1])?))
+    else Ok((own, text_arg(a[0])?))
 
 private word(strings: squiggly.Value, language: string, key: string) -> Option[squiggly.Value] =
     strings.get(language) match
@@ -327,12 +373,6 @@ private[juicer] names_its_place(url: string) -> bool
 
     false
 end names_its_place
-
-// A path as that language's pages have it: under the language's name, except the default language's
-// where it is published at the top.
-private in_language(language: string, url: string, default: string, default_in_root: bool) -> string =
-    if names_its_place(url) || language == "" || language == default && default_in_root then url
-    else "/" + language + rooted(url)
 
 /** The Open Graph and Twitter `<meta>` elements for a page, one to a line, leaving out those there is
  * nothing to put in.

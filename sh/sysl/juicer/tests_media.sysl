@@ -1,0 +1,401 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.fs.{entries, exists, read_bytes, remove_file, write_bytes}
+import sysl.path.join
+import sysl.text.{Search, split}
+
+// Assets and copies of images as a whole build publishes them, beside everything else in the destination.
+
+private val ASSET = "[assets]\nenabled = true\ncopy = { input = \"src/a.txt\", output = \"/x/a.txt\" }\n"
+
+private val COPIES = "[images]\nenabled = true\nwidths = [8]\nformats = [\"webp\"]\n"
+
+/** A site whose pages are laid out by `layout`. */
+private laid_out(settings: string, layout: string) -> Fixture
+    val f = fixture(settings)
+
+    f.write("layouts/_default/folder.html", layout)
+    f.write("layouts/_default/file.html", layout)
+    f
+
+private built(f: Fixture) = assert_eq(f.build(), "built")
+
+private warned(f: Fixture) -> string
+    val warnings: Buf[string] = buf()
+
+    assert_eq(f.build(warnings = warnings), "built")
+    warnings.join("\n")
+
+/** What is in a directory of the destination, by name. */
+private inside(f: Fixture, dir: string) -> string
+    if !f.has(dir) then return "nothing"
+
+    val names = entries(join(f.destination(), dir)).expect("a directory")
+
+    names.sort_stable()
+    names.join(" ")
+
+/** The first address in a `srcset`. */
+private first_of(srcset: string) -> string = split(srcset, " ")[0]
+
+// ## Assets
+
+@test("a build writes its assets once each, with the hash that the template is told, and removes the old one")
+build_writes_assets()
+    val f = laid_out("[assets]\nenabled = true\nfingerprint = true\ncopy = { input = \"src/a.txt\", output = \"/x/a.txt\" }\n",
+                     "{{ relURL (asset 'a.txt') }} {{ asset 'a.txt' }}")
+
+    defer f.remove()
+
+    f.write("src/a.txt", "a")
+    assert_eq(warned(f), "")
+    assert_eq(f.out("index.html"), "/x/a.af63dc4c8601ec8c.txt /x/a.af63dc4c8601ec8c.txt")
+    assert_eq(f.out("x/a.af63dc4c8601ec8c.txt"), "a")
+    f.write("src/a.txt", "b")
+    built(f)
+    assert_eq(inside(f, "x"), "a.af63df4c8601f1a5.txt")
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x\"\n")
+    built(f)
+    assert(!f.has("x"), "nothing asks for it now")
+end build_writes_assets
+
+@test("a build that fails leaves the assets of the last one")
+failed_build_keeps_assets()
+    val f = laid_out(ASSET, "{{ asset 'a.txt' }}")
+
+    defer f.remove()
+
+    f.write("src/a.txt", "old")
+    built(f)
+    f.write("src/a.txt", "new")
+    f.write("content/bad.md", "---\ntitle: Bad\nlayout: gone\n---\n")
+    assert(f.build().starts_with("content/bad.md:3: "), "it fails")
+    assert_eq(f.out("x/a.txt"), "old")
+
+    // As it does where the mistake is in the asset itself.
+    remove_file(join(f.dir, "src/a.txt")).expect("removed")
+    remove_file(join(f.dir, "content/bad.md")).expect("removed")
+    assert(f.build().starts_with("site.toml:5: there is no file 'src/a.txt'"), "it fails")
+    assert_eq(f.out("x/a.txt"), "old")
+end failed_build_keeps_assets
+
+@test("a link to an asset resolves")
+asset_links_resolve()
+    val f = laid_out(ASSET, "{{ .content }}")
+
+    defer f.remove()
+
+    f.write("src/a.txt", "a")
+    f.write("content/_index.md", "[there](/x/a.txt)\n\n[gone](/x/b.txt)\n")
+
+    val said = warned(f)
+
+    assert(said.contains("'/x/b.txt'") && !said.contains("'/x/a.txt'"), said)
+
+@test("an asset replaces a theme's ready-made file in silence, and one of the site's own with a warning")
+assets_over_static()
+    val f = laid_out("theme = \"t\"\n" + ASSET, "x")
+
+    defer f.remove()
+
+    f.write("src/a.txt", "built")
+    f.write("themes/t/static/x/a.txt", "ready-made")
+    assert_eq(warned(f), "")
+    assert_eq(f.out("x/a.txt"), "built")
+    f.write("static/x/a.txt", "own")
+    assert_eq(warned(f), s"${f.named("src/a.txt")}: this and '${f.named("static/x/a.txt")}' both come out at 'x/a.txt'; this is used")
+    assert_eq(f.out("x/a.txt"), "built")
+end assets_over_static
+
+@test("an asset at the place of the static file it is made from is used instead of it")
+asset_from_static()
+    val f = laid_out("[assets]\nenabled = true\nesbuild = { input = \"static/a.js\", output = \"/a.js\", minify = true }\n", "x")
+
+    defer f.remove()
+
+    f.write("static/a.js", "const  long = 1;\nconsole.log( long );\n")
+
+    val site = f.site()
+    val shouts = empty_fixture()
+
+    defer shouts.remove()
+
+    shouts.write("esbuild", "#!/bin/sh\necho made\n")
+    sysl.fs.set_permissions(join(shouts.dir, "esbuild"), 0o755).expect("a program")
+
+    val made = build_assets(site, AssetTools("sass", join(shouts.dir, "esbuild"))).expect("the assets")
+    val out = Outputs(site.config, buf(), buf(), sysl.container.map(), sysl.container.set(), buf())
+
+    for s in site.static_files do out.add(s.rel, Copy(s.path), s.path).expect("a place")
+    for a in made.files do out.add_asset(a, site.themes).expect("a place")
+
+    assert_eq(out.files.len(), 1)
+    assert(out.files[0].made is Bytes(_), "what was built")
+    assert_eq(out.warnings.join("\n"), "")
+end asset_from_static
+
+@test("an asset at the place of a page is an error that names both")
+asset_at_a_page()
+    val f = laid_out("[assets]\nenabled = true\ncopy = { input = \"src/a.html\", output = \"/a/index.html\" }\n", "x")
+
+    defer f.remove()
+
+    f.write("src/a.html", "asset")
+    f.write("content/a.md", "page")
+    assert_eq(f.build(), s"content/a.md: this page and '${f.named("src/a.html")}' both come out at 'a/index.html'")
+
+@test("an image that is an asset has a size and copies")
+asset_images()
+    val f = laid_out(COPIES + "[assets]\nenabled = true\nfingerprint = true\ncopy = { input = \"art/p.png\", output = \"/p.png\" }\n",
+                     "{{ v := imageVariants (asset 'p.png') }}{{ v.original }} {{ v.originalWidth }} {{ srcset (asset 'p.png') 'webp' }}")
+
+    defer f.remove()
+
+    place(f, "art/p.png", png_of(16, 16))
+    assert_eq(warned(f), "")
+
+    val html = f.out("index.html")
+
+    assert(html.starts_with("/p.") && html.contains(".png 16 /.image-cache/p-8w."), html)
+end asset_images
+
+// ## Copies of images
+
+private const ONE_COPY = "{{ srcset '/p.png' 'webp' }}"
+
+@test("a build keeps the copies it made, and makes them once")
+copies_survive()
+    val f = laid_out(COPIES, ONE_COPY)
+
+    defer f.remove()
+
+    place(f, "static/p.png", png_of(16, 16))
+    assert_eq(warned(f), "")
+
+    val names = inside(f, ".image-cache")
+    val urls = f.out("index.html")
+    val file = join(f.destination(), first_of(urls).trim_start_matches("/"))
+
+    assert(names.contains("p-8w.") && names.contains("p-16w."), names)
+
+    // Another whole image of that size in its place, to see that it is not made again.
+    val blank: []const u8 = [0; 8 * 8 * 3]
+    val other = sh.sysl.libwebp.encode_rgb(blank, 8, 8).unwrap()
+
+    write_bytes(file, other.bytes()).expect("written")
+    f.write("content/a.md", "Another page.\n")
+    assert_eq(warned(f), "")
+    assert_eq(f.out("a/index.html"), urls)
+    assert_eq(inside(f, ".image-cache"), names)
+    assert(read_bytes(file).expect("the copy") == other.bytes(), "the copy was made again")
+end copies_survive
+
+@test("a copy that no page uses any more is removed by the next build that succeeds")
+unused_copies_removed()
+    val f = laid_out(COPIES, ONE_COPY)
+
+    defer f.remove()
+
+    place(f, "static/p.png", png_of(16, 16))
+    place(f, "static/q.png", png_of(12, 12))
+    f.write("layouts/_default/file.html", "{{ srcset '/q.png' 'webp' }}")
+    f.write("content/a.md", "A")
+    built(f)
+    assert(inside(f, ".image-cache").contains("q-8w."), "both have copies")
+    remove_file(join(f.dir, "content/a.md")).expect("removed")
+
+    // What someone else put there is not juicer's to remove.
+    f.write("public/.image-cache/mine.txt", "mine")
+    built(f)
+
+    val left = inside(f, ".image-cache")
+
+    assert(!left.contains("q-") && left.contains("p-8w.") && left.contains("mine.txt"), left)
+
+    // The settings are part of what a copy is.
+    f.write("zz.toml", COPIES + "quality = 30\n")
+    built(f)
+    assert_eq(split(inside(f, ".image-cache"), " ").len, 3)
+    f.write("zz.toml", "images = {}\n")
+    built(f)
+    assert_eq(inside(f, ".image-cache"), "mine.txt")
+end unused_copies_removed
+
+@test("a build that fails keeps the copies it made for the next, which removes those it does not use")
+failed_build_keeps_copies()
+    val f = laid_out(COPIES, ONE_COPY)
+
+    defer f.remove()
+
+    place(f, "static/p.png", png_of(16, 16))
+    f.write("content/bad.md", "---\ntitle: Bad\nlayout: gone\n---\n")
+
+    // The home page is laid out before the page that stops the build.
+    assert(f.build().starts_with("content/bad.md:3: "), "it fails")
+    assert(!f.has("index.html"), "no site is written")
+    assert(inside(f, ".image-cache").contains("p-8w."), "the copy is there")
+    remove_file(join(f.dir, "content/bad.md")).expect("removed")
+    f.write("layouts/_default/folder.html", "no image")
+    built(f)
+    assert(!f.has(".image-cache"), "nothing uses it")
+end failed_build_keeps_copies
+
+@test("a copy is still there when its image is renamed only in the case of its letters")
+copies_renamed_in_case()
+    val f = laid_out(COPIES, "{{ srcset '/Photo.png' 'webp' }}")
+
+    defer f.remove()
+
+    place(f, "static/Photo.png", png_of(16, 16))
+    built(f)
+    remove_file(join(f.dir, "static/Photo.png")).expect("removed")
+    place(f, "static/photo.png", png_of(16, 16))
+    f.write("layouts/_default/folder.html", "{{ srcset '/photo.png' 'webp' }}")
+    built(f)
+
+    val names = split(inside(f, ".image-cache"), " ")
+
+    assert_eq(names.len, 2)
+
+    for n in names do assert(n.starts_with("photo-"), n)
+end copies_renamed_in_case
+
+@test("a link to a copy resolves, in a directory whose name an address has to encode")
+copy_links_resolve()
+    val f = laid_out(COPIES + "cacheDir = \"my images\"\n", ONE_COPY + "{{ .content }}")
+
+    defer f.remove()
+
+    place(f, "static/p.png", png_of(16, 16))
+    built(f)
+
+    val url = first_of(f.out("index.html"))
+
+    assert(url.starts_with("/my%20images/p-8w."), url)
+    f.write("content/_index.md", s"[small]($url)\n")
+    assert_eq(warned(f), "")
+end copy_links_resolve
+
+@test("an image that only the template of the page for a missing address shows has its copies published")
+copies_for_404()
+    val f = laid_out(COPIES, "x")
+
+    defer f.remove()
+
+    place(f, "static/p.png", png_of(16, 16))
+    f.write("layouts/404.html", ONE_COPY)
+    built(f)
+    built(f)
+    assert(f.has(first_of(f.out("404.html")).trim_start_matches("/")), "the copy is there")
+
+@test("the copies go where the site is built, and not where it is configured to be")
+copies_at_destination()
+    val f = laid_out(COPIES, ONE_COPY)
+    val other = empty_fixture()
+
+    defer f.remove()
+    defer other.remove()
+
+    place(f, "static/p.png", png_of(16, 16))
+    assert_eq(run(["juicer", "build", "-s", f.dir, "-d", join(other.dir, "site")]), 0)
+    assert(!exists(f.destination()), "nothing is in the configured one")
+
+    val html = sysl.fs.read_text(join(other.dir, "site/index.html")).expect("a page")
+
+    assert(exists(join(other.dir, "site" + first_of(html))), html)
+end copies_at_destination
+
+@test("what is to be said of an image is among the build's warnings, once, and also where the build fails")
+image_warnings()
+    val f = laid_out(COPIES, "{{ srcset '/c.avif' 'webp' }}")
+
+    defer f.remove()
+
+    place(f, "static/c.avif", sample("cropped.avif"))
+    f.write("content/a.md", "A")
+
+    val want = s"${f.named("static/c.avif")}: the image is cropped, which cannot be read yet, so it has no size and no copies"
+
+    assert_eq(warned(f), want)
+    f.write("content/bad.md", "---\ntitle: Bad\nlayout: gone\n---\n")
+
+    val warnings: Buf[string] = buf()
+
+    assert(f.build(warnings = warnings).starts_with("content/bad.md:3: "), "it fails")
+    assert_eq(warnings.join("\n"), want)
+end image_warnings
+
+// ## Images beside pages
+
+@test("resolve bare imageVariants paths against the page's bundle dir")
+bundle_image_variants()
+    val f = laid_out("", "w={{ (imageVariants 'photo.png').originalWidth }}")
+
+    defer f.remove()
+
+    f.write("content/trip/_index.md", "---\ntitle: Trip\n---\n\n.\n")
+    place(f, "content/trip/photo.png", png_start(800, 600))
+    built(f)
+    assert_eq(f.out("trip/index.html"), "w=800")
+    assert_eq(f.out("index.html"), "w=0")
+
+@test("resolve bare imageDims paths against the page's bundle dir")
+bundle_image_dims()
+    val f = laid_out("", "d={{ (imageDims 'photo.png').width }}x{{ (imageDims 'photo.png').height }}")
+
+    defer f.remove()
+
+    f.write("content/_index.md", "---\ntitle: Home\nlayout: home\n---\n")
+    f.write("layouts/_default/home.html", "x")
+    f.write("content/trip/_index.md", "---\ntitle: Trip\n---\n\n.\n")
+    place(f, "content/trip/photo.png", png_start(800, 600))
+    built(f)
+    assert_eq(f.out("trip/index.html"), "d=800x600")
+
+@test("an image beside a page has the address it is published at, with its language, and copies")
+bundle_image_address()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x/docs\"\nlanguages = [\"en\", \"fr\"]\n" +
+                         "defaultLanguageInRoot = true\n" + COPIES)
+    f.write("layouts/_default/file.html", "{{ v := imageVariants 'my map.png' }}{{ v.original }} {{ v.originalWidth }} {{ srcset 'my map.png' 'webp' }}")
+
+    for (language, width) in [("en", 16), ("fr", 32)]
+        f.write(s"content/$language/01-trip/a.md", "A")
+        place(f, s"content/$language/01-trip/my map.png", png_of(width, 16))
+
+    assert_eq(warned(f), "")
+
+    val en = f.out("trip/a/index.html")
+    val fr = f.out("fr/trip/a/index.html")
+
+    assert(en.starts_with("/docs/trip/my%20map.png 16 /docs/.image-cache/my%20map-8w."), en)
+    assert(fr.starts_with("/docs/fr/trip/my%20map.png 32 /docs/.image-cache/my%20map-8w."), fr)
+    assert(f.has("trip/my map.png") && f.has("fr/trip/my map.png"), "they are there")
+end bundle_image_address
+
+@test("a partial that is given no more than a name, and a shortcode, look beside the page too")
+bundle_image_in_partial()
+    val f = laid_out("", "{{ partial 'pic' .page.title }}|{{ .content }}")
+
+    defer f.remove()
+
+    f.write("partials/pic.html", "{{ (imageDims 'photo.png').width }}")
+    f.write("shortcodes/pic.html", "{{ (imageDims 'photo.png').width }}")
+    f.write("content/_index.md", "---\ntitle: Home\nlayout: home\n---\n")
+    f.write("layouts/_default/home.html", "x")
+    f.write("content/a/one.md", "---\ntitle: One\n---\n\n[= pic /=]\n\n[~ pic /~]\n")
+    f.write("content/b/two.md", "---\ntitle: Two\n---\n\n[= pic /=]\n\n[~ pic /~]\n")
+    place(f, "content/a/photo.png", png_start(10, 1))
+    place(f, "content/b/photo.png", png_start(20, 1))
+    built(f)
+
+    for (rel, width) in [("a/one", "10"), ("b/two", "20")]
+        val html = f.out(rel + "/index.html")
+
+        assert(html.starts_with(s"$width|<p>$width</p>\n$width"), html)
+end bundle_image_in_partial

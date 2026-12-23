@@ -260,6 +260,7 @@ private render_call(host: Host, call: Call, content: Option[string],
                     around: Option[(squiggly.Value, squiggly.Value)]) -> Result[string, BuildError]
     val data = squiggly.new_obj()
 
+    put_whereabouts(data, host.site.config, call.file)
     data.put("args", squiggly.list_of(call.args.view()))
 
     for e in call.named do data.put(e.key, e.value)

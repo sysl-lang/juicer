@@ -2,7 +2,7 @@ module sh.sysl.juicer
 @tests
 
 import sh.sysl.squiggly
-import sysl.fs.{entries, exists, make_dir_all, read_text, remove_dir_all, set_permissions, symlink, temp_dir}
+import sysl.fs.{exists, make_dir_all, read_text, remove_dir_all, set_permissions, symlink, temp_dir}
 import sysl.path.join
 import sysl.process.capture
 import sysl.testing.skip
@@ -97,7 +97,8 @@ assets_not_enabled()
     val b = s.built()
 
     assert_eq(b.files.len, 0)
-    assert_eq(b.warnings.join("|"), "no assets were built: [assets] does not say 'enabled = true'")
+    assert_eq(b.warnings.join("|"),
+              s"${s.f.named("site.toml")}:3: no assets were built: [assets] does not say 'enabled = true'")
 
 @test("an asset is one table or one of an array, and takes its name from its output unless it is given one")
 assets_names()
@@ -119,30 +120,32 @@ assets_names()
     assert_eq(url(b, "app.js"), "absent")
 end assets_names
 
-@test("a mistake in [assets] is reported against the file that holds it")
+@test("a mistake in [assets] is reported at the line that holds it")
 assets_settings_mistakes()
+    // The settings begin on the file's third line.
     val cases = [
-        ("assets = 1", "'assets' must be a table"),
-        ("[assets]\nenabled = \"yes\"", "'assets.enabled' must be true or false"),
-        ("[assets]\nfingerprint = 1", "'assets.fingerprint' must be true or false"),
-        ("[assets]\nsass = \"a.scss\"", "'assets.sass' must be a table or an array of tables"),
-        ("[assets]\nsass = [\"a.scss\"]", "'assets.sass' must be a table or an array of tables"),
-        ("[assets]\nsass = { output = \"a.css\" }", "'assets.sass' needs an 'input', the file it is made from"),
-        ("[assets]\nsass = { input = \"a.scss\" }", "'assets.sass' needs an 'output', the path it is published at"),
-        ("[assets]\nsass = { input = 1, output = \"a.css\" }", "'assets.sass.input' must be a string"),
-        ("[assets]\nsass = { input = \"a\", output = \"b\", minify = 1 }", "'assets.sass.minify' must be true or false"),
-        ("[assets]\nsass = { input = \"a\", output = \"b\", minfy = true }", "'assets.sass' has no setting 'minfy'"),
-        ("[assets]\nenabled = true\ncopy = [{ input = \"a\", output = \"x/b\" }, { input = \"a\", output = \"y/b\" }]",
+        (3, "assets = 1", "'assets' must be a table"),
+        (4, "[assets]\nenabled = \"yes\"", "'assets.enabled' must be true or false"),
+        (4, "[assets]\nfingerprint = 1", "'assets.fingerprint' must be true or false"),
+        (4, "[assets]\nsass = \"a.scss\"", "'assets.sass' must be a table or an array of tables"),
+        (6, "[assets]\nsass = [\n  { input = \"a\", output = \"b\" },\n  \"a.scss\"]",
+         "'assets.sass' must be a table or an array of tables"),
+        (4, "[assets]\nsass = { output = \"a.css\" }", "'assets.sass' needs an 'input', the file it is made from"),
+        (4, "[assets]\nsass = { input = \"a.scss\" }", "'assets.sass' needs an 'output', the path it is published at"),
+        (5, "[assets.sass]\noutput = \"a.css\"\ninput = 1", "'assets.sass.input' must be a string"),
+        (6, "[assets.sass]\ninput = \"a\"\noutput = \"b\"\nminify = 1", "'assets.sass.minify' must be true or false"),
+        (4, "[assets]\nsass = { input = \"a\", output = \"b\", minfy = true }", "'assets.sass' has no setting 'minfy'"),
+        (6, "[assets]\nenabled = true\ncopy = [{ input = \"a\", output = \"x/b\" },\n  { input = \"a\", output = \"y/b\" }]",
          "two assets are called 'b'; give one of them another name with 'logical'"),
-        ("[assets]\nenabled = true\ncopy = [{ input = \"a\", output = \"b\" }, { input = \"a\", output = \"/./b\", logical = \"c\" }]",
+        (6, "[assets]\nenabled = true\ncopy = [{ input = \"a\", output = \"b\" },\n  { input = \"a\", output = \"/./b\", logical = \"c\" }]",
          "two assets have the output '/b'")]
 
-    for (settings, want) in cases
+    for (line, settings, want) in cases
         val f = fixture(settings + "\n")
 
         defer f.remove()
 
-        assert_eq(asset_complaint(f, missing()), s"site.toml: $want", settings)
+        assert_eq(asset_complaint(f, missing()), s"site.toml:$line: $want", settings)
 end assets_settings_mistakes
 
 @test("an output that is not a file in the site is refused")
@@ -153,7 +156,7 @@ assets_output_escapes()
         defer f.remove()
 
         assert_eq(asset_complaint(f, missing()),
-                  s"site.toml: 'assets.copy' has the output '$output', which is not a file in the site")
+                  s"site.toml:5: 'assets.copy' has the output '$output', which is not a file in the site")
 
 @test("a table that is no kind of asset is a warning")
 assets_unknown_kind()
@@ -161,7 +164,8 @@ assets_unknown_kind()
 
     defer f.remove()
 
-    assert_eq(built_by(f, missing()).warnings.join("|"), "'assets.scss' is not a setting, and is ignored")
+    assert_eq(built_by(f, missing()).warnings.join("|"),
+              s"${f.named("site.toml")}:5: 'assets.scss' is not a setting, and is ignored")
 
 // ## Building
 
@@ -231,7 +235,7 @@ assets_no_source()
     defer s.remove()
 
     assert_eq(asset_complaint(s.f, s.tools()),
-              "site.toml: there is no file 'src/site.scss' in the site, which '/css/site.css' is made from")
+              "site.toml:5: there is no file 'src/site.scss' in the site, which '/css/site.css' is made from")
 
     val t = shop("theme = \"t\"\n" + ONE_SHEET)
 
@@ -240,7 +244,7 @@ assets_no_source()
     t.f.write("themes/t/theme.toml", "")
     make_dir_all(join(t.f.dir, "src/site.scss")).expect("a directory of that name")
     assert_eq(asset_complaint(t.f, t.tools()),
-              "site.toml: there is no file 'src/site.scss' in the site or its themes, which '/css/site.css' is made from")
+              "site.toml:6: there is no file 'src/site.scss' in the site or its themes, which '/css/site.css' is made from")
 end assets_no_source
 
 @test("a source is the site's, else the first theme's that has it, inherited ones included")
@@ -301,11 +305,14 @@ assets_without_sass()
 
     assert_eq(url(b, "site.css"), "/css/site.css")
     assert_eq(b.files.len, 0)
-    assert_eq(b.warnings.join("|"), s"'$GONE' was not found, so src/site.scss was not compiled: " +
+
+    val sheet = s.f.named("src/site.scss")
+
+    assert_eq(b.warnings.join("|"), s"'$GONE' was not found, so $sheet was not compiled: " +
         "nothing was made for /css/site.css, and pages that use it will not find it")
 
     s.f.write("static/css/site.css", "ready")
-    assert_eq(built_by(s.f, missing()).warnings.join("|"), s"'$GONE' was not found, so src/site.scss was not compiled: " +
+    assert_eq(built_by(s.f, missing()).warnings.join("|"), s"'$GONE' was not found, so $sheet was not compiled: " +
         "/css/site.css is the ready-made file from a static directory")
 end assets_without_sass
 
@@ -321,7 +328,7 @@ assets_without_esbuild()
 
     assert_eq(url(b, "main.js"), "/js/main.js")
     assert_eq(text_of_file(b, 0), "console.log('hi');\n")
-    assert_eq(b.warnings.join("|"), s"'$GONE' was not found, so src/main.js was copied to /js/main.js as it is: " +
+    assert_eq(b.warnings.join("|"), s"'$GONE' was not found, so ${s.f.named("src/main.js")} was copied to /js/main.js as it is: " +
         "it is not minified, and anything it imports is missing")
 end assets_without_esbuild
 
@@ -337,7 +344,7 @@ assets_typescript_without_esbuild()
 
     assert_eq(b.files.len, 0)
     assert_eq(url(b, "main.js"), "/main.js")
-    assert_eq(b.warnings.join("|"), s"'$GONE' was not found, so main.ts was not compiled: " +
+    assert_eq(b.warnings.join("|"), s"'$GONE' was not found, so ${f.named("main.ts")} was not compiled: " +
         "nothing was made for /main.js, and pages that use it will not find it")
 
 @test("a program that is there and cannot be run is an error")
@@ -430,7 +437,10 @@ assets_sass_warning()
     val b = built_by(s.f, AssetTools(sass, GONE))
 
     assert_eq(text_of_file(b, 0), "ok\n")
-    assert_eq(b.warnings.join("|"), "sass, compiling src/site.scss: WARNING: careful\n    src/site.scss 1:1  root stylesheet")
+
+    val sheet = s.f.named("src/site.scss")
+
+    assert_eq(b.warnings.join("|"), s"sass, compiling $sheet: WARNING: careful\n    $sheet 1:1  root stylesheet")
 
 @test("nothing is left behind in the temporary directory, whether sass succeeds or fails")
 assets_leave_nothing()
@@ -484,40 +494,10 @@ assets_fingerprint_stable()
     assert_ne(url(b.built(), "site.css"), first)
 end assets_fingerprint_stable
 
-// ## Writing
-
-@test("the files are written where their URLs say, over what was there")
-assets_written()
-    val s = shop(ONE_SHEET)
-
-    defer s.remove()
-
-    s.f.write("src/site.scss", "new")
-    s.f.write("out/css/site.css", "a longer old one")
-
-    val out = join(s.f.dir, "out")
-
-    s.built().write(out).expect("written")
-    assert_eq(read_text(join(out, "css/site.css")).expect("a file"), "NEW")
-    assert_eq(entries(join(out, "css")).expect("a directory").len(), 1)
-
-@test("a file that cannot be written is an error that names it")
-assets_unwritable()
-    val s = shop(ONE_SHEET)
-
-    defer s.remove()
-
-    s.f.write("src/site.scss", "new")
-    s.f.write("out/css", "a file where the directory would be")
-
-    s.built().write(join(s.f.dir, "out")) match
-        Err(e) -> assert_eq(e.seen_from(s.f.dir).file, Some("out/css/site.css"))
-        Ok(_) -> panic("an error")
-
 // ## The function
 
-private asset_in(f: Fixture, urls: BuiltAssets, text: string) -> string
-    val host = host_for(f.site(), s -> s, urls.urls).expect("a host")
+private asset_in(f: Fixture, built: BuiltAssets, text: string) -> string
+    val host = host_for(f.site(), s -> s, f.destination(), built).expect("a host")
 
     host.render(squiggly.parse("t", text).unwrap(), squiggly.new_obj()) match
         Ok(s) -> s

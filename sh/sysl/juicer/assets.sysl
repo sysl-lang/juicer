@@ -5,7 +5,7 @@ import sysl.buf.{Buf, buf}
 import sysl.container.{Map, map}
 import sysl.fs.{IoError, canonicalize, entries, is_dir, is_file, make_dir, read_bytes, remove_dir_all, remove_file, symlink, temp_dir}
 import sysl.path.{extension, file_name, join, normalize, parent, relative_to, stem}
-import sysl.process.{Output, capture}
+import sysl.process.capture
 import sysl.text.{Search, lines, split}
 
 // The files that `[assets]` in the site's configuration asks for: style sheets compiled by `sass`,

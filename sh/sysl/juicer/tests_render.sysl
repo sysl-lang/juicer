@@ -344,12 +344,12 @@ root_scope()
     assert_eq(home("{{ for p <- .site.pages }}{{ $.site.title }}{{ p.title }}{{ end }}", ""), "SHome")
     has(home("{{ for p <- .site.pages }}{{ relURL .site.title }}{{ end }}", ""), "layouts/_default/folder.html:1: ")
 
-@test("a function that is not there yet is an error naming it, at the call")
+@test("a function that there is not is an error naming it, at the call")
 missing_function()
-    val said = home("a\n{{ asset 'main.scss' }}", "")
+    val said = home("a\n{{ assett 'main.scss' }}", "")
 
     has(said, "layouts/_default/folder.html:2: ")
-    has(said, "asset")
+    has(said, "assett")
 
 // ## Shortcodes
 
@@ -483,7 +483,8 @@ static_and_pages()
     assert_eq(f.out("index.html"), "page")
     assert_eq(f.out("deep/x.txt"), "{{ not a template")
     assert_eq(warnings.len(), 1)
-    has(warnings[0], "content/_index.md: this and 'static/index.html' both come out at 'index.html'; this is used")
+    assert_eq(warnings[0], s"${f.named("content/_index.md")}: this and '${f.named("static/index.html")}' both come out at " +
+                           "'index.html'; this is used")
 end static_and_pages
 
 @test("markdownify writes Markdown as the pages have it")

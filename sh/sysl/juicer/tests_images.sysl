@@ -61,7 +61,7 @@ private quarters(width: int, height: int, channels: usize = 3, alpha: u8 = 255) 
     out.into_view()
 end quarters
 
-private png_of(width: int, height: int, channels: int = 3, alpha: u8 = 255) -> []const u8 =
+private[juicer] png_of(width: int, height: int, channels: int = 3, alpha: u8 = 255) -> []const u8 =
     kept(stb.encode_png(quarters(width, height, usize(channels), alpha), width, height, channels).unwrap().bytes())
 
 private jpeg_of(width: int, height: int) -> []const u8 =
@@ -70,7 +70,7 @@ private jpeg_of(width: int, height: int) -> []const u8 =
 private kept(b: []const u8) -> []const u8 = bytes().raw(b).done()
 
 /** The header of a PNG and nothing after it. */
-private png_start(width: usize, height: usize) -> []const u8 =
+private[juicer] png_start(width: usize, height: usize) -> []const u8 =
     bytes().be(0x89504E470D0A1A0A, 8).be(13, 4).text("IHDR").be(width, 4).be(height, 4).be(0x0802000000, 5).done()
 
 /** `png` with a chunk of its own after the header. */
@@ -126,7 +126,7 @@ private srgb_profile() -> []const u8 = profile("mine", SRGB_PRIMARIES, srgb_curv
 
 private icc_chunk(p: []const u8) -> []const u8 = bytes().text("icc\0\0").raw(deflate.zlib(p).into_view()).done()
 
-private place(f: Fixture, rel: string, b: []const u8)
+private[juicer] place(f: Fixture, rel: string, b: []const u8)
     val file = join(f.dir, rel)
 
     make_dir_all(parent(file).expect("a file in a directory")).expect("a directory")
@@ -138,7 +138,7 @@ private testdata(rel: string) -> string
 
     here[0..<here.last_index_of("/sh/sysl/juicer/").expect("this file sits under sh/sysl/juicer")] + "/testdata/" + rel
 
-private sample(name: string) -> []const u8 = read_bytes(testdata("images/" + name)).expect(s"the sample $name")
+private[juicer] sample(name: string) -> []const u8 = read_bytes(testdata("images/" + name)).expect(s"the sample $name")
 
 private val ON = "[images]\nenabled = true\n"
 
@@ -380,11 +380,16 @@ settings_set()
     assert_eq(described(ON + "widths = [800, 400, 800]\nformats = [\"WebP\", \"avif\", \"webp\"]\nquality = 75\ncacheDir = \"img/made/\"\n"),
               "true [400, 800] webp avif 75 img/made")
     assert_eq(described(ON + "widths = []\nformats = []\n"), "true [320, 640, 960, 1280] webp original 80 .image-cache")
+    assert_eq(described(ON + "formats = \"avif\"\n"), "true [320, 640, 960, 1280] avif 80 .image-cache")
 
-@test("a setting that makes no sense is an error in the file that has it")
+@test("a setting that makes no sense is an error at its line")
 settings_wrong()
-    assert_eq(described("images = 3"), "site.toml: 'images' must be a table")
-    assert_eq(described("[images]\nenabled = \"yes\""), "site.toml: 'enabled' in [images] must be true or false")
+    assert_eq(described("images = 3"), "site.toml:3: 'images' must be a table")
+    assert_eq(described("[images]\nenabled = \"yes\""), "site.toml:4: 'enabled' in [images] must be true or false")
+    assert_eq(described(ON + "widths = [\n  320,\n  -5]"),
+              "site.toml:7: 'widths' in [images] must be an array of whole numbers above 0")
+    assert_eq(described(ON + "formats = [\"webp\",\n  \"bogus\"]"),
+              "site.toml:6: there is no image format 'bogus' for 'formats' in [images]: it takes original, webp, avif, jpeg or png")
 
     for (line, key) in [("widths = [320, -5]", "widths"), ("widths = [0]", "widths"), ("widths = [\"320\"]", "widths"),
                         ("formats = [1]", "formats"), ("formats = [\"bogus\"]", "bogus"), ("quality = 0", "quality"),
@@ -392,7 +397,7 @@ settings_wrong()
                         ("cacheDir = \"/x\"", "cacheDir"), ("cacheDir = \"\"", "cacheDir"), ("cacheDir = \"a/..\"", "cacheDir")]
         val said = described(ON + line)
 
-        assert(said.starts_with("site.toml: ") && said.contains(key), s"$line: $said")
+        assert(said.starts_with("site.toml:5: ") && said.contains(key), s"$line: $said")
 end settings_wrong
 
 // ## Copies
@@ -786,7 +791,9 @@ template_places()
     assert_eq(ask("photo.png", obj([])), "/photo.png 20")
     assert_eq(ask("/trip/photo.png", obj([])), "/trip/photo.png 10")
     assert_eq(ask("logo.png", page), "/logo.png 40")
-    assert_eq(ask("/made.png", obj([])), "/made.png 50")
+
+    // What an earlier build left there is not of this site.
+    assert_eq(ask("/made.png", obj([])), "/made.png 0")
     assert_eq(ask("/extra/raw.png", obj([])), "/extra/raw.png 60")
     assert_eq(ask("https://x.org/a.png", page), "https://x.org/a.png 0")
 end template_places

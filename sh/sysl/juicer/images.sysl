@@ -214,7 +214,8 @@ struct Images
     private copy_of(self, work: Work, name: string) -> string
         val rel = join(self.settings.cache_dir, name)
 
-        self.copies.put(rel, work.file)
+        if !self.copies.has(rel) then self.copies.put(rel, work.file)
+
         rel
 
     private warn(self, file: string, message: string) = self.warnings.push(warning(mistake_in(file, message)))
@@ -252,12 +253,7 @@ images_for(site: Site, destination: string, assets: BuiltAssets) -> Result[Image
     val published: Map[string, string] = map()
     val places: Map[string, string] = map()
 
-    for a in site.assets
-        val rel = if a.section.len == 0 then a.name else a.section.join("/") + "/" + a.name
-
-        published.put(rel, a.path)
-        places.put(a.path, "/" + rel)
-
+    // Where two are published at one place, the later of these is what is there.
     for f in site.static_files
         published.put(f.rel, f.path)
         places.put(f.path, "/" + f.rel)
@@ -266,6 +262,12 @@ images_for(site: Site, destination: string, assets: BuiltAssets) -> Result[Image
         published.put(f.rel, f.from)
 
         if !places.has(f.from) then places.put(f.from, "/" + f.rel)
+
+    for a in site.assets
+        val dir = section_address(site.config, a.section)
+
+        published.put((dir + a.name).trim_start_matches("/"), a.path)
+        places.put(a.path, bundle_url(dir, a.name))
 
     Ok(Images(
         warnings = buf(),
@@ -612,15 +614,16 @@ private scaled(side: int, to: int, from: int) -> int =
 
 // ## Functions for templates
 
-/** Define `imageDims`, `imageVariants` and `srcset`. A mistake in an image is put in `unread`, since it
- * belongs to the image's file and not to the template.
+/** Define `imageDims`, `imageVariants` and `srcset`. `beside` holds the directory of the page being rendered,
+ * where they look first. A mistake in an image is put in `unread`, since it belongs to the image's file and
+ * not to the template.
  */
-private[juicer] define_images(e: squiggly.Engine, images: Images, unread: Buf[BuildError])
+private[juicer] define_images(e: squiggly.Engine, images: Images, beside: Buf[string], unread: Buf[BuildError])
     val failed = (why: BuildError) ->
         unread.push(why)
         squiggly.fail(why.message)
 
-    e.define("imageDims", 1, 1, (c, a) -> images.size(text_arg(a[0])?, bundle_of(c.root_value())) match
+    e.define("imageDims", 1, 1, (_, a) -> images.size(text_arg(a[0])?, beside[0]) match
         Ok(size) ->
             val out = squiggly.new_obj()
 
@@ -633,19 +636,14 @@ private[juicer] define_images(e: squiggly.Engine, images: Images, unread: Buf[Bu
             Ok(out)
         Err(why) -> failed(why))
 
-    e.define("imageVariants", 1, 1, (c, a) -> images.variants(text_arg(a[0])?, bundle_of(c.root_value())) match
+    e.define("imageVariants", 1, 1, (_, a) -> images.variants(text_arg(a[0])?, beside[0]) match
         Ok(set) -> Ok(set_value(set))
         Err(why) -> failed(why))
 
-    e.define("srcset", 2, 2, (c, a) -> images.srcset(text_arg(a[0])?, text_arg(a[1])?, bundle_of(c.root_value())) match
+    e.define("srcset", 2, 2, (_, a) -> images.srcset(text_arg(a[0])?, text_arg(a[1])?, beside[0]) match
         Ok(s) -> Ok(squiggly.Str(s))
         Err(why) -> failed(why))
 end define_images
-
-// The directory of the page being rendered, which the page's data has under this name.
-private bundle_of(root: squiggly.Value) -> string = root.get("__bundleSrc") match
-    Some(squiggly.Str(s)) -> s
-    _ -> ""
 
 private set_value(set: ImageSet) -> squiggly.Value
     val out = squiggly.new_obj()

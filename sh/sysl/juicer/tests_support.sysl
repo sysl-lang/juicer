@@ -36,6 +36,9 @@ struct Fixture
         Ok(_) -> "nothing"
         Err(e) -> e.seen_from(self.config().map(_.source).unwrap_or(self.dir)).to_string()
 
+    /** A file of the site, as a warning names it. */
+    named(self, rel: string) -> string = path_here(join(self.config().expect("a configuration").source, rel))
+
     /** Where `build` puts the site. */
     destination(self) -> string = join(self.dir, "public")
 

@@ -1,0 +1,262 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.text.Search
+
+private val LISTED = "{{ for a <- .page.assets }}{{ a.name }}={{ a.url }}={{ a.ext }};{{ end }}"
+
+// A site laid out by these, with a home page.
+private site_of(folder: string, file: string, settings: string = "") -> Fixture
+    val f = fixture()
+
+    f.write("zz.toml", settings)
+    f.write("layouts/_default/folder.html", folder)
+    f.write("layouts/_default/file.html", file)
+    f
+
+private page(f: Fixture, rel: string, title: string, more: string = "", body: string = "") =
+    f.write(s"content/$rel", s"---\ntitle: $title\n$more---\n\n$body\n")
+
+private built(f: Fixture) = assert_eq(f.build(), "built")
+
+private warned(f: Fixture) -> string
+    val warnings: Buf[string] = buf()
+
+    assert_eq(f.build(warnings = warnings), "built")
+    warnings.join("\n")
+
+@test("the files beside a section's pages are at its address as they are, by name, on each of its pages")
+bundle_files()
+    val f = site_of(LISTED, LISTED + "{{ for a <- .section.assets }}{{ a.url }};{{ end }}")
+
+    defer f.remove()
+
+    page(f, "02-trip/_index.md", "Trip")
+    page(f, "02-trip/day1.md", "Day 1")
+    f.write("content/02-trip/zebra.jpg", "z")
+    f.write("content/02-trip/Photo 1.JPG", "p")
+    f.write("content/02-trip/map", "m")
+    built(f)
+    assert_eq(f.out("trip/zebra.jpg"), "z")
+    assert_eq(f.out("trip/Photo 1.JPG"), "p")
+
+    val listed = "Photo 1.JPG=/trip/Photo%201.JPG=jpg;map=/trip/map=;zebra.jpg=/trip/zebra.jpg=jpg;"
+
+    assert_eq(f.out("trip/index.html"), listed)
+    assert_eq(f.out("trip/day1/index.html"), listed + "/trip/Photo%201.JPG;/trip/map;/trip/zebra.jpg;")
+end bundle_files
+
+@test("data, templates, hidden files, and files in a directory with no page are not published")
+not_bundled()
+    val f = site_of(LISTED, "x")
+
+    defer f.remove()
+
+    page(f, "ice/_index.md", "Ice")
+
+    for name in ["notes.yaml", "data.toml", "page.html", "x.sq", ".DS_Store"] do f.write(s"content/ice/$name", "")
+
+    f.write("content/ice/keep.jpg", "k")
+    f.write("content/loose/orphan.jpg", "o")
+    built(f)
+    assert_eq(f.out("ice/index.html"), "keep.jpg=/ice/keep.jpg=jpg;")
+    assert(f.has("ice/keep.jpg"), "the picture")
+
+    for name in ["notes.yaml", "data.toml", "page.html", "x.sq", ".DS_Store"] do assert(!f.has(s"ice/$name"), name)
+
+    assert(!f.has("loose"), "no page is there")
+end not_bundled
+
+@test("a section has its own files and not those of the sections above and below it")
+bundles_apart()
+    val f = site_of(LISTED, "x")
+
+    defer f.remove()
+
+    page(f, "up/_index.md", "Up")
+    page(f, "up/sub/_index.md", "Sub")
+    f.write("content/hero.jpg", "h")
+    f.write("content/up/a.jpg", "a")
+    f.write("content/up/sub/b.jpg", "b")
+    built(f)
+    assert_eq(f.out("index.html"), "hero.jpg=/hero.jpg=jpg;")
+    assert_eq(f.out("hero.jpg"), "h")
+    assert_eq(f.out("up/index.html"), "a.jpg=/up/a.jpg=jpg;")
+    assert_eq(f.out("up/sub/index.html"), "b.jpg=/up/sub/b.jpg=jpg;")
+end bundles_apart
+
+@test("a section with no files has an empty list, and front matter cannot take its place")
+no_bundle()
+    val f = site_of("[{{ .page.assets.length }}{{ .section.assets.length }}]", "x")
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "assets: mine\n")
+    built(f)
+    assert_eq(f.out("index.html"), "[00]")
+
+@test("under a base URL with a path files have it, and under htmlDir they are with their section's pages")
+bundle_places()
+    val f = site_of(LISTED, "{{ .content }}", "baseURL = \"http://x/d\"\nhtmlDir = \"html\"\n")
+
+    defer f.remove()
+
+    page(f, "trip/_index.md", "Trip")
+    page(f, "trip/a.md", "A", "", "![h](hero.jpg)")
+    f.write("content/trip/hero.jpg", "h")
+    f.write("content/top.jpg", "t")
+    assert_eq(warned(f), "")
+    assert_eq(f.out("html/trip/hero.jpg"), "h")
+    assert_eq(f.out("top.jpg"), "t")
+    assert_eq(f.out("html/trip/index.html"), "hero.jpg=/d/trip/hero.jpg=jpg;")
+    assert(f.out("html/trip/a/index.html").contains("src=\"/d/trip/hero.jpg\""), "the image")
+end bundle_places
+
+@test("links and images to files beside pages resolve, from any page and however they are written")
+bundle_links()
+    val f = site_of("x", "{{ .content }}", "[permalinks]\ntrip = \"/:year/:slug/\"\n")
+
+    defer f.remove()
+
+    page(f, "02-trip/a.md", "A", "date: 2024-01-02\n",
+         "![1](Photo%201.JPG) ![2](<Photo 1.JPG>) [3](/trip/Photo%201.JPG?x#y) [4](./r%C3%A9.pdf#page=2) [5](r%23.txt)")
+    page(f, "b.md", "B", "", "[1](02-trip/Photo%201.JPG)")
+    f.write("content/02-trip/Photo 1.JPG", "p")
+    f.write("content/02-trip/ré.pdf", "r")
+    f.write("content/02-trip/r#.txt", "r")
+    assert_eq(warned(f), "")
+
+    val html = f.out("2024/a/index.html")
+
+    for part in ["src=\"/trip/Photo%201.JPG\"", "\"/trip/Photo%201.JPG?x#y\"", "\"/trip/r%C3%A9.pdf#page=2\"", "\"/trip/r%23.txt\""]
+        assert(html.contains(part), s"'$part' should be in:\n$html")
+
+    assert(f.out("b/index.html").contains("\"/trip/Photo%201.JPG\""), "from another section")
+end bundle_links
+
+@test("the files beside a draft, or a page not yet due, are published with it and not before")
+unpublished_bundles()
+    val f = site_of("x", "x")
+
+    defer f.remove()
+
+    page(f, "wip/_index.md", "W", "draft: true\n")
+    page(f, "later/p.md", "L", "date: 2027-01-01\n")
+    page(f, "some/_index.md", "S", "draft: true\n")
+    page(f, "some/p.md", "P")
+
+    for dir in ["wip", "later", "some"] do f.write(s"content/$dir/a.jpg", "a")
+
+    built(f)
+    assert(!f.has("wip/a.jpg"), "a draft's")
+    assert(!f.has("later/a.jpg"), "a future page's")
+    assert(f.has("some/a.jpg"), "one of the pages there is published")
+    assert_eq(f.build(drafts = true, future = true), "built")
+    assert(f.has("wip/a.jpg") && f.has("later/a.jpg"), "asked for")
+end unpublished_bundles
+
+@test("a link to a file of a draft is broken")
+link_to_unpublished()
+    val f = site_of("x", "x")
+
+    defer f.remove()
+
+    page(f, "wip/_index.md", "W", "draft: true\n")
+    f.write("content/wip/a.jpg", "a")
+    page(f, "p.md", "P", "", "![a](wip/a.jpg)")
+    assert(warned(f).contains("the image 'wip/a.jpg' leads to '/wip/a.jpg', where the site has nothing"), "a warning")
+
+@test("two files in one place, or one at the address of a page, are an error naming both")
+bundle_collisions()
+    val f = site_of("x", "x")
+
+    defer f.remove()
+
+    page(f, "01-trip/_index.md", "T")
+    page(f, "02-trip/b.md", "B")
+    f.write("content/01-trip/a.jpg", "1")
+    f.write("content/02-trip/a.jpg", "2")
+    assert_eq(f.build(), "content/02-trip/a.jpg: this file and 'content/01-trip/a.jpg' both come out at '/trip/a.jpg'")
+
+    val g = site_of("x", "x")
+
+    defer g.remove()
+
+    page(g, "trip/day1.md", "D")
+    g.write("content/trip/day1", "not a directory")
+    assert_eq(g.build(), "content/trip/day1: this file and 'content/trip/day1.md' both come out at '/trip/day1'")
+end bundle_collisions
+
+@test("a file beside a page is over a static file, with a warning")
+bundle_over_static()
+    val f = site_of("x", "x")
+
+    defer f.remove()
+
+    page(f, "trip/_index.md", "T")
+    f.write("content/trip/a.jpg", "beside")
+    f.write("static/trip/a.jpg", "static")
+    assert(warned(f).contains("both come out at 'trip/a.jpg'; this is used"), "a warning")
+    assert_eq(f.out("trip/a.jpg"), "beside")
+
+@test("where the site is its own content, a file is published once and settings are not")
+bundles_in_simple()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\n")
+    f.write("_index.md", "home")
+    f.write("folder.html", LISTED)
+    f.write("logo.png", "png")
+    f.write("look.css", "a {{ '{' }}}")
+    f.write("app.conf", "secret")
+
+    val warnings: Buf[string] = buf()
+    val made = render_site(f.site("simple"), f.destination(), false, NOON, warnings).expect("a site")
+    val rels: Buf[string] = buf()
+
+    for o in made do rels.push(o.rel)
+
+    assert_eq(warnings.join("\n"), "")
+    assert(rels.contains("logo.png") && rels.contains("look.css"), rels.join(" "))
+    assert(!rels.contains("app.conf"), "no settings")
+end bundles_in_simple
+
+@test("a file beside a page is in its language's section")
+bundles_by_language()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x\"\nlanguages = [\"en\", \"fr\"]\ndefaultLanguageInRoot = true\n")
+    f.write("layouts/_default/file.html", LISTED)
+
+    for l in ["en", "fr"]
+        page(f, s"$l/trip/a.md", "A")
+        f.write(s"content/$l/trip/a.jpg", l)
+
+    built(f)
+    assert_eq(f.out("trip/a.jpg"), "en")
+    assert_eq(f.out("fr/trip/a.jpg"), "fr")
+    assert_eq(f.out("fr/trip/a/index.html"), "a.jpg=/fr/trip/a.jpg=jpg;")
+end bundles_by_language
+
+@test("a template is told the directory of the page, a shortcode's too")
+bundle_source()
+    val f = site_of("x", "{{ .__bundleSrc }}|{{ partial 'p' . }}|{{ .content }}")
+
+    defer f.remove()
+
+    f.write("partials/p.html", "{{ .__bundleSrc }}")
+    f.write("shortcodes/src.html", "{{ .__bundleSrc }}")
+    page(f, "02-trip/a.md", "A", "", "[= src /=]\n\n[~ src /~]")
+    built(f)
+
+    val html = f.out("trip/a/index.html")
+    val dir = sysl.path.join(f.config().expect("a configuration").source, "content/02-trip")
+
+    assert(html.starts_with(s"$dir|$dir|"), html)
+    assert(html.contains(s"<p>$dir</p>\n$dir"), html)
+end bundle_source

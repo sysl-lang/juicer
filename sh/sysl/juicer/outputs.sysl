@@ -22,7 +22,7 @@ import sysl.unicode.{Form, fold, normalize as normal_form}
  * answers the addresses of the generated files, which `htmlDir` can make different from their places.
  */
 private[juicer] add_generated(host: Host, out: Outputs, graph: Graph, pages: Buf[&Described], finished: Buf[Finished],
-                              site: squiggly.Value, now: Instant) -> Result[Buf[string], BuildError]
+                              sites: Sites, now: Instant) -> Result[Buf[string], BuildError]
     val config = host.site.config
     val settings = config.settings
     val at = address(config.base_url)
@@ -44,10 +44,10 @@ private[juicer] add_generated(host: Host, out: Outputs, graph: Graph, pages: Buf
 
     if g.is_free("404.html") then
         host.layout([], "404")? match
-            Some(t) -> g.offer("404.html", "/404.html", host.render(t, not_found_data(at, site))?)?
+            Some(t) -> g.offer("404.html", "/404.html", host.render(t, not_found_data(at, sites.whole))?)?
             None -> ()
 
-    add_redirects(host, g, at, pages, site)?
+    add_redirects(host, g, at, pages, sites)?
     Ok(g.addresses)
 end add_generated
 
@@ -191,15 +191,31 @@ private const XML_HEAD = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
 
 // ## The sitemap
 
+/** A whole URL, and those of the same page in each language it is in, `(language, URL)`, its own included. */
+private[juicer] struct SitemapUrl
+    url: string
+    versions: Buf[(string, string)]
+
 /** The addresses of the pages that are to be found by search engines, which is all but those whose
  * front matter says `noindex: true`.
  */
-private sitemap_urls(at: Address, pages: Buf[&Described], warnings: Buf[string]) -> Buf[string]
-    val out: Buf[string] = buf()
+private sitemap_urls(at: Address, pages: Buf[&Described], warnings: Buf[string]) -> Buf[SitemapUrl]
+    val hidden: Buf[bool] = buf()
+    val out: Buf[SitemapUrl] = buf()
 
-    for p in pages do if !is_hidden(*p, warnings) then out.push(whole_url(at, p.place.url))
+    for p in pages do hidden.push(is_hidden(*p, warnings))
+
+    for i in 0..<pages.len()
+        if hidden[i] then continue
+
+        val in_languages: Buf[(string, string)] = buf()
+
+        for (l, url) in versions(*pages[i], pages, t -> !is_hidden(t, buf())) do in_languages.push((l, whole_url(at, url)))
+
+        out.push(SitemapUrl(whole_url(at, pages[i].place.url), in_languages))
 
     out
+end sitemap_urls
 
 /** Whether a page is kept from search engines. For a `noindex` that is neither true nor false it is, as a
  * theme's test of it has it, with a warning.
@@ -214,12 +230,19 @@ private is_hidden(p: Described, warnings: Buf[string]) -> bool =
             warnings.push(warning(p.parsed.page.places.wrong("noindex", why)))
             true
 
-/** `sitemap.xml` for these whole URLs. */
-private[juicer] sitemap(urls: Buf[string]) -> string
+/** `sitemap.xml` for these. */
+private[juicer] sitemap(urls: Buf[SitemapUrl]) -> string
     var out = str_builder()
+    var translated = false
+
+    for u in urls do if !u.versions.is_empty() then translated = true
 
     out.push(XML_HEAD)
-    out.push("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\">\n")
+    out.push("<urlset xmlns=\"http://www.sitemaps.org/schemas/sitemap/0.9\"")
+
+    if translated then out.push(" xmlns:xhtml=\"http://www.w3.org/1999/xhtml\"")
+
+    out.push(">\n")
 
     for url in urls do push_url(&out, url)
 
@@ -227,7 +250,17 @@ private[juicer] sitemap(urls: Buf[string]) -> string
     out.finish()
 end sitemap
 
-private push_url(out: *StrBuilder, url: string) = out.push(s"  <url><loc>${xml(url)}</loc></url>\n")
+private push_url(out: *StrBuilder, u: SitemapUrl)
+    out.push(s"  <url><loc>${xml(u.url)}</loc>")
+
+    for (language, url) in u.versions
+        // A language tag has no underscore, though a directory may.
+        val tag = language.replace_all("_", "-")
+
+        out.push(s"\n    <xhtml:link rel=\"alternate\" hreflang=\"${xml(tag)}\" href=\"${xml(url)}\"/>")
+
+    out.push(if u.versions.is_empty() then "</url>\n" else "\n  </url>\n")
+end push_url
 
 // ## robots.txt
 
@@ -290,6 +323,10 @@ private[juicer] struct Enclosure
 
 /** The feed of the whole site, and one for each section that has pages, which the top of the site leaves to
  * the first. An index page is in none of them.
+ *
+ * The feed at a language's home is of every page in it, under the title the site has in that language.
+ * Where the default language is at the top, the feed there is its own, with the pages in no language;
+ * otherwise it is of the pages in every language.
  */
 private add_feeds(g: Additions, at: Address, graph: Graph, pages: Buf[&Described], finished: Buf[Finished],
                   now: Instant) -> Result[unit, BuildError]
@@ -300,21 +337,41 @@ private add_feeds(g: Additions, at: Address, graph: Graph, pages: Buf[&Described
 
     val all: Buf[FeedEntry] = buf()
 
-    for p in graph.order do if !p.parsed.page.is_index then all.push(entries[p.number])
+    val top = if config.default_language_in_root then config.default_language else ""
 
-    g.offer("feed.xml", "/feed.xml", atom(at, config.author, Feed(config.title, "/feed.xml", all), now))?
+    for p in graph.order
+        val page = p.parsed.page
+
+        if !page.is_index && (top == "" || page.language == "" || page.language == top) then all.push(entries[p.number])
+
+    val title = text_in(config, top, "title", config.title)?
+
+    g.offer("feed.xml", "/feed.xml", atom(at, text_in(config, top, "author", config.author)?, Feed(title, "/feed.xml", all), now))?
 
     for s in graph.sections
-        if s.parts.len == 0 || s.pages.is_empty() then continue
+        val inside = within_language(config, s.parts)
+        val language = if inside.len < s.parts.len then s.parts[0] else ""
+        val url = section_address(config, s.parts) + "feed.xml"
 
-        val name = s.index.and_then(p -> title_of(p.parsed.front)).unwrap_or(s.parts[s.parts.len - 1])
-        val url = s"/${s.parts.join("/")}/feed.xml"
+        if url == "/feed.xml" then continue
+
         val own: Buf[FeedEntry] = buf()
 
-        for p in s.pages do own.push(entries[p.number])
+        if inside.len > 0 then
+            for p in s.pages do own.push(entries[p.number])
+        else
+            for p in graph.order
+                if p.parsed.page.language == language && !p.parsed.page.is_index then own.push(entries[p.number])
+
+        if own.is_empty() then continue
+
+        val site = text_in(config, language, "title", config.title)?
+        val name = s.index.and_then(p -> title_of(p.parsed.front)).unwrap_or(s.parts[s.parts.len - 1])
 
         g.offer(normalize(join(config.html_dir, url[1..])), url,
-                atom(at, config.author, Feed(s"${config.title} · $name", url, own), now))?
+                atom(at, text_in(config, language, "author", config.author)?,
+                     Feed(if inside.len == 0 then site else s"$site · $name", url, own), now))?
+    end for
 
     Ok(())
 end add_feeds
@@ -441,7 +498,7 @@ end push_entry
 // ## The search index
 
 /** `search.json`: of every page the `title`, the `url` as a link from any page of the site, and as plain
- * text the `summary` and the `content`. The themes' scripts read it.
+ * text the `summary` and the `content`, and its `lang` if it has a language. The themes' scripts read it.
  */
 private search_index(pages: Buf[&Described], finished: Buf[Finished]) -> string
     var out = array_builder()
@@ -454,6 +511,9 @@ private search_index(pages: Buf[&Described], finished: Buf[Finished]) -> string
         entry.put_str("url", squiggly.text_of(p.record.get("url").expect("a page's address")))
         entry.put_str("summary", finished[i].summary.text)
         entry.put_str("content", finished[i].text)
+
+        if p.parsed.page.language != "" then entry.put_str("lang", p.parsed.page.language)
+
         out.push(entry.finish())
 
     out.finish().to_string()
@@ -493,7 +553,7 @@ end not_found_data
  * where one differs from a page in case alone it is left out, both with a warning.
  */
 private add_redirects(host: Host, g: Additions, at: Address, pages: Buf[&Described],
-                      site: squiggly.Value) -> Result[unit, BuildError]
+                      sites: Sites) -> Result[unit, BuildError]
     val layout = host.layout([], "alias")?
 
     for i in 0..<pages.len()
@@ -517,7 +577,8 @@ private add_redirects(host: Host, g: Additions, at: Address, pages: Buf[&Describ
                 Some(t) ->
                     val data = squiggly.new_obj()
 
-                    data.put("site", site)
+                    put_whereabouts(data, g.config, p.parsed.page.path)
+                    data.put("site", sites.seen_by(*p.parsed.page))
                     data.put("page", p.full)
                     data.put("target", squiggly.Str(target))
                     data.put("absTarget", squiggly.Str(whole))
