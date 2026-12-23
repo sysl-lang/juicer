@@ -14,7 +14,7 @@ Grades 6 through 12 meet on Wednesday evenings from 7:00 to 8:30 PM in the youth
 - Group prayer.
 - Games or unstructured time to close.
 
-Beyond the weekly gathering, the youth ministry runs an annual spring retreat (see the [event listing](/events/youth-spring-retreat-2025/) for the next one) and a quarterly service project — usually a Saturday spent working at a local food pantry, helping with yard work for elderly church members, or volunteering at one of the city's community partners.
+Beyond the weekly gathering, the youth ministry runs an annual spring retreat (see the [event listing](/events/youth-spring-retreat/) for the next one) and a quarterly service project — usually a Saturday spent working at a local food pantry, helping with yard work for elderly church members, or volunteering at one of the city's community partners.
 
 ## How to get involved
 

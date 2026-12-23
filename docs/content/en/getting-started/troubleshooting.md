@@ -22,7 +22,7 @@ This page is organized by **symptom**, not by feature. If something isn't workin
 
 ## Layouts
 
-### `layout '<X>' not found for rendering '<page>'` in verbose output
+### A page asks for a layout that isn't there
 
 **Cause.** Either the theme doesn't ship a layout with that name, or the `layout:` frontmatter on a page references one that isn't there. Most often it's a typo (`layout: hime` instead of `layout: home`).
 

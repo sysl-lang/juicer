@@ -8,23 +8,11 @@ Cette page est organisée par **symptôme**, pas par fonctionnalité. Si quelque
 
 ## Construction / installation
 
-### `juicer --help` échoue avant d'afficher la bannière d'aide
-
-**Cause.** Soit sbt lui-même ne démarre pas (version de Java trop ancienne ; sbt n'a pas pu récupérer ses plugins), soit la construction de juicer est cassée (modifications non validées de `build.sbt`, dépendance manquante).
-
-**Correctif.** Vérifiez que `java -version` indique JDK 17 ou plus récent ; vérifiez que `sbt sbtVersion` indique 1.12.x. Puis, depuis la racine du dépôt :
-
-```bash
-sbt clean compile
-```
-
-Si `compile` réussit mais pas `run`, le problème est la résolution des dépendances — essayez `sbt update` pour les récupérer à nouveau depuis Maven Central.
-
 ### `not a readable directory: <src>`
 
 **Cause.** Le chemin `-s <src>` n'existe pas, n'est pas un répertoire, ou vous n'avez pas la permission de lecture. Souvent une faute de frappe ou une exécution depuis le mauvais répertoire courant.
 
-**Correctif.** Utilisez un chemin absolu ou `pwd && ls <src>` pour confirmer que le répertoire existe depuis l'endroit où vous lancez sbt. La plupart des commandes juicer s'exécutent relativement au répertoire courant, donc `juicer build -s docs/demos/juicerblog` ne fonctionne que depuis la racine du dépôt.
+**Correctif.** Utilisez un chemin absolu ou `pwd && ls <src>` pour confirmer que le répertoire existe depuis l'endroit où vous lancez juicer. La plupart des commandes juicer s'exécutent relativement au répertoire courant, donc `juicer build -s docs/demos/juicerblog` ne fonctionne que depuis la racine du dépôt.
 
 ### `unknown base configuration: <name>`
 
@@ -32,19 +20,13 @@ Si `compile` réussit mais pas `run`, le problème est la résolution des dépen
 
 **Correctif.** Retirez le drapeau — `standard` convient à 99 % des sites. Si vous avez besoin d'une autre forme, voir [Configuration](/fr/reference/config/).
 
-### Erreurs de `compile` après un `git pull`
-
-**Cause.** Une dépendance est passée à une version qui nécessite un rafraîchissement de `~/.ivy2/cache`, ou un fichier source Scala a changé d'une manière que la compilation incrémentale de sbt n'a pas détectée.
-
-**Correctif.** `sbt clean` puis relancez. Si le problème vient d'un changement de dépendance, `sbt update` récupère d'abord les nouveaux artefacts avant que `compile` ne reconstruise.
-
 ## Gabarits
 
-### `layout '<X>' not found for rendering '<page>'` dans la sortie verbeuse
+### Une page demande un gabarit qui n'existe pas
 
 **Cause.** Soit le thème ne fournit pas de gabarit portant ce nom, soit le frontmatter `layout:` d'une page en référence un qui n'existe pas. Le plus souvent c'est une faute de frappe (`layout: hime` au lieu de `layout: home`).
 
-**Correctif.** Vérifiez le répertoire `layouts/_default/` du thème pour le fichier que vous nommez. Les thèmes peuvent se passer de certains gabarits (juicerblog fournit `home.html` et `archive.html` ; juicerdocs non). La construction n'échoue pas — elle retombe sur `file.html` / `folder.html` — mais la page s'affiche avec l'habillage par défaut plutôt qu'avec le gabarit voulu.
+**Correctif.** Vérifiez le répertoire `layouts/_default/` du thème pour le fichier que vous nommez. Les thèmes peuvent se passer de certains gabarits (juicerblog fournit `home.html` et `archive.html` ; juicerdocs non). Un `layout:` qui nomme un gabarit manquant est une erreur, qui dit quelle page le demande.
 
 ### Une page s'affiche avec le mauvais gabarit
 
@@ -88,9 +70,9 @@ Si `compile` réussit mais pas `run`, le problème est la résolution des dépen
 
 ### Les blocs de code ne sont pas colorés
 
-**Cause.** Aucun répertoire `<src>/grammars/` n'existe, ou le fichier `*.tmLanguage.json` qu'il contient ne correspond pas à l'étiquette de langage de votre bloc. Un bloc ouvert par ` ```scala ` cherche exactement `grammars/scala.tmLanguage.json` — sensible à la casse.
+**Cause.** juicer n'a pas de grammaire pour le langage de votre bloc. Il colore les langages courants sans aide ; Java, HCL et Terraform n'en font pas partie.
 
-**Correctif.** Créez `<src>/grammars/`, déposez-y le JSON de grammaire pour chaque langage que vous utilisez. Voir [juicerblog → Configuration](/themes/juicerblog/configuration/#syntax-highlighting) pour la configuration complète. Lancez avec `-v` et cherchez la ligne `highlighter: N grammar(s) loaded` — si vous ne la voyez pas, le répertoire est manquant ou vide.
+**Correctif.** Placez une grammaire TextMate dans `<src>/grammars/<langage>.tmLanguage.json`. Voir [juicerblog → Configuration](/themes/juicerblog/configuration/#syntax-highlighting).
 
 ### Le code coloré n'a pas de couleurs
 
@@ -134,21 +116,21 @@ Si `compile` réussit mais pas `run`, le problème est la résolution des dépen
 
 ## Serveur / rechargement à chaud
 
-### `juicer serve` échoue avec « address already in use »
+### `juicer serve` dit que le port est occupé
 
 **Cause.** Un autre processus (souvent un `juicer serve` précédent que vous avez oublié d'arrêter) occupe le port.
 
-**Correctif.** Passez un autre port : `-p 8089`. La boucle de liaison-avec-réessai de juicer balaie aussi 20 ports à partir du défaut, donc `-p 8088` trouvera le suivant libre si 8088 est pris — surveillez le port réel dans la bannière de démarrage.
+**Correctif.** Passez un autre port : `-p 8089`.
 
 ### Le rechargement à chaud ne se déclenche pas quand j'enregistre un fichier markdown
 
-**Cause.** Le drapeau `-L` (ou `--live-reload`) n'a pas été passé, OU votre navigateur a cessé d'interroger le point d'accès de rechargement, OU le fichier enregistré est hors du répertoire surveillé.
+**Cause.** La page n'a pas été ouverte depuis le serveur de développement, OU le fichier enregistré est hors de ce que le site lit.
 
-**Correctif.** Confirmez que la bannière de démarrage indique `live reload: enabled`. Ouvrez les outils de développement du navigateur → Réseau et rechargez la page ; vous devriez voir un `fetch` de longue durée vers `/__juicer/wait?since=N` (le script de rechargement est injecté avant `</body>` dans chaque réponse HTML). Les enregistrements sont temporisés de 150 ms — n'attendez pas que des enregistrements plus rapides se regroupent, mais tout ce qui est plus lent devrait recharger en une seconde. Si la page n'a pas été ouverte via le serveur de développement (p. ex. une URL `file://` ou un onglet en cache périmé), le script ne s'est jamais chargé et les rechargements ne se déclenchent jamais — ouvrez la page via `http://localhost:<port>/`.
+**Correctif.** Ouvrez la page via `http://localhost:<port>/`, et non par une URL `file://`. Dans les outils de développement du navigateur → Réseau, vous devriez voir une requête de longue durée vers `/__juicer/wait`. Si une construction a échoué, la page ouverte montre l'erreur.
 
 ### Le navigateur affiche l'ancien contenu même après un enregistrement
 
-**Cause.** Le cache du navigateur conserve la page même si juicer l'a reconstruite. Le `serve` de juicer envoie des en-têtes `Cache-Control: no-cache` quand `-L` est actif, mais un service worker périmé ou un proxy CDN agressif peut passer outre.
+**Cause.** Un service worker ou un proxy conserve la page. `serve` demande lui-même au navigateur de ne rien mettre en cache.
 
 **Correctif.** Rechargement forcé (Cmd-Maj-R / Ctrl-Maj-R). Si cela ne corrige pas, outils de développement → Application → Service Workers → désinscrire.
 
@@ -160,12 +142,6 @@ Si `compile` réussit mais pas `run`, le problème est la résolution des dépen
 
 **Correctif.** La plupart des variables proviennent de trois sources : `.page.<...>` (frontmatter par page + champs calculés), `.site.<...>` (configuration du site + index globaux), ou des affectations locales `:=`. Consultez [Données de gabarit](/fr/reference/template-data/) pour les formes disponibles. Un piège courant dans les boucles `for` : `.foo` se résout par rapport à l'élément itéré courant, pas à la portée externe — utilisez `$.foo` pour remonter à la racine des données.
 
-### `not a number: <X> (java.lang.Y)` dans les comparaisons de gabarit
-
-**Cause.** Les opérateurs relationnels de squiggly (`< > <= >= = !=`) exigent que les deux côtés soient numériques. Un type Java encadré peut échouer à se convertir s'il a une forme inhabituelle.
-
-**Correctif.** Passé à squiggly 0.2.4 ? Cette version a ajouté la coercition des Number encadrés. Les versions antérieures trébuchaient sur les indices `for x, i <- coll`. `cd <repo>; grep squiggly build.sbt` devrait indiquer 0.2.4 ou plus récent.
-
 ### Le contenu du corps markdown ne rend pas ses boucles `{{ for ... }}`
 
 **Cause.** **Intentionnel**, pas un bogue. Les gabarits squiggly à l'intérieur d'un corps markdown sont échappés en HTML avant le rendu — ils sont traités comme du texte littéral. Seuls les fichiers de `layouts/` et `partials/` exécutent des gabarits.
@@ -174,10 +150,10 @@ Si `compile` réussit mais pas `run`, le problème est la résolution des dépen
 
 ## Quand rien ne fonctionne
 
-Lancez avec `-v` (verbeux) pour voir chaque étape de la construction — parcours des fichiers, sélection des gabarits, ce qui est écrit et où :
+Lancez avec `-v` (verbeux) pour voir ce que juicer a lu du site — ses pages, ses thèmes et ses gabarits :
 
 ```bash
 juicer build -s <src> -v
 ```
 
-Si quelque chose est ignoré silencieusement (gabarit manquant, page filtrée, etc.), la sortie verbeuse montre généralement la ligne où ça s'est arrêté. Collez la portion pertinente dans une [issue GitHub](https://github.com/sysl-lang/juicer/issues) avec le plus petit cas reproductible qui la fait apparaître.
+Les avertissements et les erreurs nomment le fichier et la ligne en cause. Collez la sortie dans une [issue GitHub](https://github.com/sysl-lang/juicer/issues) avec le plus petit cas reproductible qui la fait apparaître.

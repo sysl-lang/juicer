@@ -31,7 +31,7 @@ chmod +x juicer-*
 mv juicer-* /usr/local/bin/juicer
 ```
 
-`libuv` est la seule bibliothèque partagée dont il a besoin — `brew install libuv`, ou `apt install libuv1` sur Debian et Ubuntu.
+Il a besoin des bibliothèques partagées libuv, libyaml, oniguruma, libwebp et libavif, que la formule Homebrew installe pour vous. `sass` et `esbuild` sont facultatifs, pour les sites qui construisent leurs [ressources](/fr/reference/config/#assets--pipeline-sass--esbuild).
 
 ## Depuis les sources
 
@@ -40,16 +40,10 @@ Toute autre plateforme se construit depuis le dépôt :
 ```bash
 git clone https://github.com/sysl-lang/juicer.git
 cd juicer
-sbt juicerNative/nativeLink
+sysl build .
 ```
 
-Cela produit un binaire autonome sous `native/target/scala-<ver>/`. Pour vous passer du binaire et exécuter directement depuis la construction : `juicer --help`. Si sbt affiche autre chose que cette aide, consultez la page [Dépannage](/fr/getting-started/troubleshooting/).
-
-La compilation requiert **Scala 3.8.3** (juicer est exclusivement en Scala 3 ; aucun rétroportage vers Scala 2 n'est prévu), **sbt 1.12.x**, **JVM 17+**, et, pour le binaire natif, **Clang**.
-
-## Utiliser juicer comme bibliothèque
-
-Le pipeline de construction est accessible comme API — `io.github.edadma.juicer.App.build(...)` et `App.run(args)` — mais **juicer n'est pas publié sur Maven Central**, et c'est délibéré : personne ne consomme un générateur de site comme dépendance de construction. Passez par une dépendance source sur le dépôt si vous devez l'intégrer.
+Cela laisse un binaire autonome, `juicer`, dans le dépôt. La compilation requiert [sysl](https://sysl.sh/) et les bibliothèques que juicer utilise : libuv, libyaml, oniguruma, libwebp et libavif.
 
 ## Vérifier l'installation
 
