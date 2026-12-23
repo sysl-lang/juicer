@@ -594,6 +594,15 @@ date_archives_off()
     built(f)
     assert(f.has("2024/03/index.html"))
     assert(!f.has("2024/index.html"))
+    layout(f, "date-year", "year")
+    built(f)
+    assert(f.has("2024/index.html"))
+
+    for settings in ["", "dateArchives = false\n"]
+        f.write("zz.toml", settings)
+        built(f)
+        assert(!f.has("2024"), "both layouts are there, and nothing asks for the pages")
+end date_archives_off
 
 @test("a post is in the year and month its date was written in, whatever that is in UTC")
 year_as_written()

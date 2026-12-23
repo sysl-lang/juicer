@@ -171,9 +171,9 @@ assets_unknown_kind()
 
 @test("a style sheet goes through sass, and a script through esbuild, each minified when asked")
 assets_through_tools()
-    for minify in [false, true]
-        val s = shop(s"[assets]\nenabled = true\nsass = { input = \"src/site.scss\", output = \"/css/site.css\", minify = $minify }\n" +
-            s"esbuild = { input = \"src/main.js\", output = \"/js/main.js\", minify = $minify }\n")
+    for (said, minify) in [("", false), (", minify = false", false), (", minify = true", true)]
+        val s = shop(s"[assets]\nenabled = true\nsass = { input = \"src/site.scss\", output = \"/css/site.css\"$said }\n" +
+            s"esbuild = { input = \"src/main.js\", output = \"/js/main.js\"$said }\n")
 
         defer s.remove()
 

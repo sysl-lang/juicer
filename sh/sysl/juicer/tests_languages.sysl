@@ -407,6 +407,16 @@ functions_in_page()
     assert_eq(f.out("about/index.html").trim(), "Next Next /a/ http://x/a/ /a/ Next")
 end functions_in_page
 
+@test("a site with one language has the words of the default language, though its pages have none")
+words_of_one_language()
+    val f = site_of("x", "{{ i18n .page.lang 'search' }}|{{ i18n '' 'search' }}|{{ i18n '' 'unknown_key' }}", "theme = \"t\"\n")
+
+    defer f.remove()
+
+    f.write("themes/t/i18n/en.toml", "search = \"Search…\"\n")
+    built(f)
+    assert_eq(f.out("en/install/index.html"), "Search…|Search…|unknown_key")
+
 @test("a language the site is not published in adds nothing to an address")
 unpublished_language()
     val f = site_of("x", "{{ relLangURL .site.defaultLanguage '/a/' }} {{ relLangURL 'de' '/a/' }}", "")

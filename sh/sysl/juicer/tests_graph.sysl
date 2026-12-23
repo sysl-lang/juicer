@@ -256,6 +256,9 @@ cascade()
     assert_eq(f.out("a/index.html"), "warm")
     assert_eq(f.out("s/index.html"), "[warm]")
     assert_eq(f.out("s/t/b/index.html"), "warm")
+    page(f, "_index.md", "Home")
+    built(f)
+    assert_eq(f.out("a/index.html"), "", "nothing is passed down now")
 end cascade
 
 @test("a nearer section's value wins, the page's own wins over both, and others are not touched")
@@ -632,6 +635,21 @@ backlinks()
     assert_eq(f.out("index.html"), "")
     assert_eq(f.out("z/index.html"), "")
 end backlinks
+
+@test("an address with a fragment or a query links to its page, and a page that nothing links to has an empty list")
+backlinks_of_addresses()
+    val count = "{{ if .page.backlinks }}some{{ else }}none{{ end }} {{ .page.backlinks.length }}"
+    val f = site_of(count, count)
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "", "[a](/target/#section) [b](/target/?utm=x) [c](https://e.com/orphan/) [d](#orphan)")
+    page(f, "target.md", "Target")
+    page(f, "orphan.md", "Orphan", "", "[me](/orphan/)")
+    built(f)
+    assert_eq(f.out("target/index.html"), "some 1")
+    assert_eq(f.out("orphan/index.html"), "none 0")
+end backlinks_of_addresses
 
 @test("backlinks are under the base URL's path, and on a page wherever it is met")
 backlinks_subpath()

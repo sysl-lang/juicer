@@ -201,6 +201,10 @@ header_sizes()
     assert_eq(seen(bytes().text("GIF89a").le(800, 2).le(600, 2).be(0, 3).done()), "800x600")
     assert_eq(seen(bytes().be(0xFFD8, 2).be(0xFFE0, 2).be(16, 2).be(0, 14).be(0xFFC0, 2).be(17, 2).be(8, 1)
         .be(600, 2).be(800, 2).be(3, 1).be(0, 9).done()), "800x600")
+
+    // A segment that holds nothing before the size, and one component.
+    assert_eq(seen(bytes().be(0xFFD8, 2).be(0xFFE0, 2).be(2, 2).be(0xFFC0, 2).be(11, 2).be(8, 1)
+        .be(600, 2).be(800, 2).be(0x01011100, 4).done()), "800x600")
     assert_eq(seen(bytes().text("RIFF").le(100, 4).text("WEBPVP8X").le(10, 4).le(0, 4).le(799, 3).le(599, 3).done()), "800x600")
     assert_eq(seen(jpeg_of(31, 17)), "31x17")
     assert_eq(seen(sample("still.avif")), "48x32")
@@ -434,10 +438,15 @@ copies_srcset()
     val entries = split(images.srcset("/p.png", " WEBP ", "").unwrap(), ", ")
 
     assert_eq(entries.len, 3)
+    assert(entries[1].starts_with("/.image-cache/p-12w.") && entries[1].ends_with(".webp 12w"))
     assert(entries[0].starts_with("/.image-cache/p-8w.") && entries[0].ends_with(".webp 8w"))
     assert(entries[2].ends_with(".webp 16w"))
     assert_eq(images.srcset("/p.png", "avif", "").unwrap(), "")
     assert_eq(images.srcset("/none.png", "webp", "").unwrap(), "")
+
+    val none = made(f, images, "/img/none.png")
+
+    assert_eq(s"${none.original} ${none.width}x${none.height} ${none.variants.len}", "/img/none.png 0x0 0")
 
 @test("a copy's URL is safe in a srcset, and is under the path the site is served from")
 copies_url()
@@ -481,6 +490,53 @@ copies_cached()
     f.write("zz.toml", ON + "widths = [8]\nformats = [\"webp\"]\nquality = 30\n")
     assert(the(made(f, host_of(f).images, "/p.png"), "webp", 8).url != the(changed, "webp", 8).url)
 end copies_cached
+
+@test("an image that many pages ask for is worked on once in a build")
+copies_remembered()
+    val f = fixture(ON + "widths = [8]\nformats = [\"webp\"]\n")
+
+    defer f.remove()
+
+    val images = images_with(f, "p.png", png_of(16, 16))
+    val first = made(f, images, "/p.png")
+
+    // A second look at the image would find this and put it right.
+    write_bytes(file_of(f, the(first, "webp", 8)), "spoilt".bytes).unwrap()
+
+    val again = made(f, images, "/p.png")
+
+    assert_eq(listed(again), "webp 8, webp 16")
+    assert_eq(the(again, "webp", 8).url, the(first, "webp", 8).url)
+    assert(bytes_of(f, the(again, "webp", 8)) == "spoilt".bytes, "the copy was looked at again")
+end copies_remembered
+
+@test("a copy has the type and extension of its format, and one in the original's those of the original")
+copies_types()
+    val named = [("webp", "image/webp", ".webp"), ("avif", "image/avif", ".avif"), ("jpeg", "image/jpeg", ".jpg"),
+                 ("png", "image/png", ".png")]
+    val f = fixture(ON + "widths = [8]\nformats = [\"original\", \"webp\", \"avif\", \"jpeg\", \"png\"]\n")
+
+    defer f.remove()
+
+    val webp = kept(libwebp.encode_rgb(quarters(16, 16), 16, 16).unwrap().bytes())
+
+    for (name, source, mime, ending) in [("a.jpg", jpeg_of(16, 16), "image/jpeg", ".jpg"),
+                                         ("b.jpeg", jpeg_of(16, 16), "image/jpeg", ".jpg"),
+                                         ("c.png", png_of(16, 16), "image/png", ".png"),
+                                         ("d.webp", webp, "image/webp", ".webp"),
+                                         ("e.avif", sample("still.avif"), "image/avif", ".avif")]
+        val set = made(f, images_with(f, name, source), "/" + name)
+        val own = the(set, "original", 8)
+
+        assert_eq(own.mime, mime, name)
+        assert(own.url.ends_with(ending), own.url)
+
+        for (format, its_mime, its_ending) in named
+            val v = the(set, format, 8)
+
+            assert_eq(v.mime, its_mime, s"$name in $format")
+            assert(v.url.ends_with(its_ending), v.url)
+end copies_types
 
 @test("a copy whose file was cut short, or is not an image, is made again")
 copies_cut()

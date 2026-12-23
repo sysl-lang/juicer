@@ -130,6 +130,7 @@ dates()
 
     assert_eq(home(layout, "", "date: 2024-01-05\n"), "2024-01-05T00:00:00Z|January 5, 2024|2024-01-05")
     assert_eq(home(layout, "", "date: 2024-01-05T09:30:00\n"), "2024-01-05T09:30:00Z|January 5, 2024|2024-01-05")
+    assert_eq(home(layout, "", "date: 2024-01-15T10:30:00Z\n"), "2024-01-15T10:30:00Z|January 15, 2024|2024-01-15")
     assert_eq(home(layout, "", "date: \"2024-01-05T23:30:00-05:00\"\n"),
               "2024-01-05T23:30:00-05:00|January 5, 2024|2024-01-05")
 end dates
@@ -159,7 +160,7 @@ end file_dates
 
 @test("a page dated in the future is left out, unless it is asked for or is an event")
 future_pages()
-    val f = site_with("{{ for p <- .site.pages }}{{ p.title }};{{ end }}")
+    val f = site_with("{{ for p <- .site.pages }}{{ p.title }};{{ end }}|{{ for p <- .section.pages }}{{ p.title }};{{ end }}")
 
     defer f.remove()
 
@@ -167,10 +168,10 @@ future_pages()
     page(f, "today.md", "Today", "", "date: 2026-06-15\n")
     page(f, "events/party.md", "Party", "", "date: 2027-01-01\n")
     assert_eq(f.build(), "built")
-    assert_eq(f.out("index.html"), "home;Today;Party;")
+    assert_eq(f.out("index.html"), "home;Today;Party;|Today;")
     assert(!f.has("later/index.html"), "it is not written")
     assert_eq(f.build(future = true), "built")
-    assert_eq(f.out("index.html"), "home;Later;Today;Party;")
+    assert_eq(f.out("index.html"), "home;Later;Today;Party;|Later;Today;")
 end future_pages
 
 @test("a draft is left out, and says that it is one where it is asked for")
@@ -328,15 +329,15 @@ end theme_files
 
 @test("a settings table such as [comments] is under .site")
 comments_in_layout()
-    val f = site_with("{{ if .site.comments }}{{ .site.comments.provider }}{{ else }}none{{ end }}")
+    val f = site_with("{{ if .site.comments }}{{ .site.comments.provider }} {{ .site.comments.repoId }}{{ else }}none{{ end }}")
 
     defer f.remove()
 
     assert_eq(f.build(), "built")
     assert_eq(f.out("index.html"), "none")
-    f.write("zz.toml", "[comments]\nprovider = \"giscus\"\n")
+    f.write("zz.toml", "[comments]\nprovider = \"giscus\"\nrepoId = \"R_kgDO\"\n")
     assert_eq(f.build(), "built")
-    assert_eq(f.out("index.html"), "giscus")
+    assert_eq(f.out("index.html"), "giscus R_kgDO")
 end comments_in_layout
 
 @test("inside a loop the site is reached from the root, and .site is the element's")
