@@ -1,0 +1,33 @@
+<!-- Single-post header byline. Renders avatars (each wrapped in an anchor
+     to that author's archive — so the avatar itself is also a per-author
+     link), the "By <names>" line with each name as its own anchor and
+     serial-comma joining ("By Ed", "By Ed and Ben", "By Ed, Alice and
+     Ben"), and a series progress badge when the post is part of one.
+     The narrow date/reading-time/tags line lives separately in
+     post-meta.html — both partials render side by side in the post
+     header so the byline owns the human attribution and the meta line
+     owns the structural metadata.
+
+     The names line uses `for a, i <- .page.authors` so each name can be
+     its own <a>. The conjunction grammar collapses to "and" before the
+     final entry and "," between earlier entries. Requires squiggly
+     0.2.4+ (boxed-Number comparison + `$.` global root preserved across
+     copy(data=…)). -->
+{{ if .page.authors }}
+<div class="juicerblog-byline">
+  <div class="juicerblog-byline-avatars">
+    {{ for a <- .page.authors }}
+      {{ if a.avatar }}<a class="juicerblog-byline-avatar-link" href="{{ relURL $.site.authorsPath }}{{ a.id }}/" aria-label="{{ a.name }}"><img class="juicerblog-byline-avatar" src="{{ a.avatar }}" alt="{{ a.name }}"></a>{{ end }}
+    {{ end }}
+  </div>
+  <p class="juicerblog-byline-line">By {{ for a, i <- .page.authors }}{{ if i > 0 }}{{ if i = $.page.authors.length - 1 }} and {{ else }}, {{ end }}{{ end }}{{ if a.id }}<a class="juicerblog-byline-name" href="{{ relURL $.site.authorsPath }}{{ a.id }}/">{{ if a.name }}{{ a.name }}{{ else }}{{ a.id }}{{ end }}</a>{{ else }}{{ a.name }}{{ end }}{{ end }}</p>
+</div>
+{{ end }}
+
+{{ if .page.series }}
+<div class="juicerblog-series-badge">
+  <span class="juicerblog-series-badge-name">{{ .page.series.name }}</span>
+  <span class="juicerblog-series-badge-sep">·</span>
+  <span class="juicerblog-series-badge-pos">Part {{ .page.series.index }} of {{ .page.series.pages.length }}</span>
+</div>
+{{ end }}

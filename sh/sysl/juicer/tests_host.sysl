@@ -1,0 +1,624 @@
+module sh.sysl.juicer
+@tests
+
+import sh.sysl.squiggly
+import sh.sysl.squiggly.{Expr, Node}
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.fs.walk
+import sysl.path.parent
+import sysl.text.Search
+
+/** The host of a fixture's site, whose Markdown is one paragraph whatever it is given. */
+host_of(f: Fixture) -> Host = host_for(f.site(), s -> s"<p>$s</p>\n") match
+    Ok(h) -> h
+    Err(e) -> panic(s"the host should be made: $e")
+
+/** A map from pairs of keys and values. */
+obj(pairs: []const (string, squiggly.Value)) -> squiggly.Value
+    val out = squiggly.new_obj()
+
+    for (k, v) in pairs do out.put(k, v)
+
+    out
+
+str(s: string) -> squiggly.Value = squiggly.Str(s)
+
+/** The page whose file is `rel` under the content directory. */
+private page_at(host: Host, rel: string) -> &Page
+    for p in host.site.pages do if p.rel == rel then return p
+
+    panic(s"there is no page $rel")
+
+/** The data a page's layout sees, from its front matter alone. */
+private page_data(host: Host, p: &Page) -> squiggly.Value =
+    obj([("site", host.site_data()), ("page", p.front), ("content", str(p.body))])
+
+/** A page rendered with the layouts the site gives it. */
+private rendered_with(host: Host, rel: string, data: squiggly.Value) -> Result[string, BuildError]
+    val p = page_at(host, rel)
+
+    host.render_page(host.page_layout(*p, p.front)?, data)
+
+private rendered(f: Fixture, rel: string) -> string
+    val host = host_of(f)
+
+    told(f, rendered_with(host, rel, page_data(host, page_at(host, rel))))
+
+/** The text, or the complaint with its file named from the site's directory. */
+told(f: Fixture, r: Result[string, BuildError]) -> string = r match
+    Ok(s) -> s
+    Err(e) -> e.seen_from(f.config().map(_.source).unwrap_or(f.dir)).to_string()
+
+/** `template` rendered as the layout of a page, against `data`. */
+private rendering(f: Fixture, template: string, data: squiggly.Value) -> string
+    f.write("layouts/_default/probe.html", template)
+
+    val host = host_of(f)
+    val t = host.layout([], "probe") match
+        Ok(Some(t)) -> t
+        Ok(None) -> panic("the probe should be found")
+        Err(e) -> return told(f, Err(e))
+
+    told(f, host.render(t, data))
+
+private evaluate(settings: string, expression: string) -> string
+    val f = fixture(settings)
+
+    defer f.remove()
+
+    rendering(f, s"{{ $expression }}", obj([]))
+
+// ## Layouts
+
+@test("a page's front matter chooses its layout")
+layout_override()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/post.md", "---\ntitle: Special\nlayout: longform\n---\nBody\n")
+    f.write("layouts/_default/file.html", "DEFAULT={{ .page.title }}")
+    f.write("layouts/_default/longform.html", "LONG={{ .page.title }}")
+    assert_eq(rendered(f, "post.md"), "LONG=Special")
+
+@test("a section index's front matter chooses its layout")
+layout_override_section()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/_index.md", "---\ntitle: Front\nlayout: home\n---\n")
+    f.write("layouts/_default/folder.html", "DEFAULT")
+    f.write("layouts/_default/home.html", "HOME-{{ .page.title }}")
+    assert_eq(rendered(f, "_index.md"), "HOME-Front")
+
+@test("without a layout of its own a page has the one for its kind")
+layout_default()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/post.md", "---\ntitle: Plain\nlayout: null\n---\nBody\n")
+    f.write("layouts/_default/folder.html", "FOLDER={{ .page.title }}")
+    f.write("layouts/_default/file.html", "FILE={{ .page.title }}")
+    assert_eq(rendered(f, "post.md"), "FILE=Plain")
+    assert_eq(rendered(f, "_index.md"), "FOLDER=home")
+
+@test("the nearest layout wins, up through the sections to the default one")
+layout_nearest()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/a/b/post.md", "---\ntitle: t\n---\n")
+    f.write("layouts/_default/file.html", "default")
+    assert_eq(rendered(f, "a/b/post.md"), "default")
+    f.write("layouts/file.html", "top")
+    assert_eq(rendered(f, "a/b/post.md"), "top")
+    f.write("layouts/a/file.html", "a")
+    assert_eq(rendered(f, "a/b/post.md"), "a")
+    f.write("layouts/a/b/file.html", "a/b")
+    assert_eq(rendered(f, "a/b/post.md"), "a/b")
+
+@test("a site's layout wins over its themes', and a theme's over its parent's")
+layout_themes()
+    val f = fixture("theme = \"one\"\n")
+
+    defer f.remove()
+
+    f.write("content/post.md", "---\ntitle: t\n---\n")
+    f.write("themes/one/theme.toml", "inherits = [\"two\"]\n")
+    f.write("themes/two/layouts/_default/file.html", "two")
+    assert_eq(rendered(f, "post.md"), "two")
+    f.write("themes/one/layouts/_default/file.html", "one")
+    assert_eq(rendered(f, "post.md"), "one")
+    f.write("layouts/_default/file.html", "site")
+    assert_eq(rendered(f, "post.md"), "site")
+
+@test("a base layout has the page's blocks, and its own where the page has none")
+base_layout()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/post.md", "---\ntitle: t\n---\n")
+    f.write("layouts/_default/baseof.html", "<{{ block head . }}base{{ end }}|{{ block main . }}none{{ end }}>")
+    f.write("layouts/_default/file.html", "lost {{ define main }}{{ .page.title }}{{ end }}")
+    f.write("layouts/_default/folder.html", "{{ define head }}folder{{ end }}")
+    assert_eq(rendered(f, "post.md"), "<base|t>")
+    // The blocks of the page before are not left behind.
+    assert_eq(rendered(f, "_index.md"), "<folder|none>")
+
+@test("a base layout renders a page that has no layout for its kind")
+base_layout_alone()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("layouts/_default/baseof.html", "<{{ .page.title }}>")
+    assert_eq(rendered(f, "_index.md"), "<home>")
+
+@test("a layout that is not there is an error saying what was looked for")
+layout_missing()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/a/b/post.md", "---\ntitle: t\n---\n")
+    assert_eq(rendered(f, "a/b/post.md"), "content/a/b/post.md: there is no layout 'file' for this page: looked in " +
+        "'layouts' of the site and its themes for 'a/b/file', 'a/file', 'file', '_default/file'")
+    // A base layout does not make up for a layout the page asks for by name.
+    f.write("layouts/_default/baseof.html", "base")
+    f.write("content/post.md", "---\ntitle: t\nlayout: hoem\n---\n")
+    assert_eq(rendered(f, "post.md"), "content/post.md: there is no layout 'hoem' for this page: looked in " +
+        "'layouts' of the site and its themes for 'hoem', '_default/hoem'")
+
+@test("a layout named by something other than a string is an error")
+layout_mistyped()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/post.md", "---\ntitle: t\nlayout: 3\n---\n")
+    assert_eq(rendered(f, "post.md"), "content/post.md: 'layout' must be a string, and this is a number")
+
+@test("a layout that may be missing is nothing, not an error")
+layout_optional()
+    val f = fixture()
+
+    defer f.remove()
+
+    assert(host_of(f).layout(["blog"], "tag-list").unwrap().is_none())
+
+// ## Partials
+
+@test("a partial in a partial sees the page")
+nested_partial()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"https://example.com\"\nhtmlDir = \"\"\n")
+    f.write("content/post.md", "---\ntitle: Hello\nsummary: A summary.\n---\nBody.\n")
+    f.write("content/_index.md", "---\ntitle: Home\n---\n")
+    f.write("layouts/_default/file.html", "FILE={{ .page.title }}\n{{ partial 'level1' . }}")
+    f.write("partials/level1.html", "L1={{ .page.title }}\n{{ partial 'level2' . }}")
+    f.write("partials/level2.html", "L2={{ .page.title }}\n{{ ogTags .page }}")
+
+    val out = rendered(f, "post.md")
+
+    assert(out.starts_with("FILE=Hello\nL1=Hello\nL2=Hello\n"), out)
+    assert(out.contains("<meta property=\"og:title\" content=\"Hello\" />"), out)
+    assert(out.contains("<meta property=\"og:site_name\" content=\"S\" />"), out)
+
+@test("a mistake in a partial is reported in the partial's file")
+partial_mistakes()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("layouts/_default/folder.html", "one\n{{ partial 'card' . }}")
+    assert_eq(rendered(f, "_index.md"),
+              "layouts/_default/folder.html:2: `partial`: there is no partial named `card`")
+    f.write("partials/card.html", "a\nb\n{{ nosuch 1 }}")
+    assert_eq(rendered(f, "_index.md"), "partials/card.html:3: there is no function `nosuch`")
+    f.write("partials/card.html", "a\n{{ uper 'x' }}")
+    assert_eq(rendered(f, "_index.md"), "partials/card.html:2: there is no function `uper` (did you mean `upper`?)")
+    f.write("partials/card.html", "a\n\n\n{{ if }}")
+    assert(rendered(f, "_index.md").starts_with("partials/card.html:4: "), rendered(f, "_index.md"))
+
+@test("a partial whose file is not text is an error at its line, and later renders are not")
+partial_unreadable()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("layouts/_default/folder.html", "{{ partial 'card' . }}")
+    f.write("partials/card.html", "")
+    sysl.fs.write_bytes(sysl.path.join(f.dir, "partials/card.html"), b"ok\n\xff").expect("a file")
+
+    val host = host_of(f)
+    val p = page_at(host, "_index.md")
+    val bad = rendered_with(host, "_index.md", page_data(host, p))
+
+    assert_eq(told(f, bad), "partials/card.html:2: the file is not UTF-8 text")
+    f.write("other.html", "{{ upper 3 }}")
+
+    val other = host.template(sysl.path.join(f.dir, "other.html")).unwrap()
+
+    assert(told(f, host.render(other, obj([]))).contains("other.html:1: "), "the first error should not come back")
+
+@test("a layout that does not parse is an error at its line")
+layout_unparsed()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("layouts/_default/folder.html", "a\n{{ if .x }}\nb")
+
+    val said = rendered(f, "_index.md")
+
+    assert(said.starts_with("layouts/_default/folder.html:2: "), said)
+
+// ## Scope
+
+private authors() -> squiggly.Value =
+    squiggly.list_of([obj([("id", str("alice")), ("name", str("Alice"))])])
+
+private with_authors(path: string, template: string) -> string
+    val f = fixture()
+
+    defer f.remove()
+
+    rendering(f, template, obj([("site", obj([("authorsPath", str(path))])), ("page", obj([("authors", authors())]))]))
+
+@test("inside a loop the site is reached from the root")
+global_root()
+    val t = "{{ for a <- .page.authors }}<a href=\"{{ $.site.authorsPath }}{{ a.id }}/\">{{ a.name }}</a>{{ end }}"
+
+    assert_eq(with_authors("/authors/", t), "<a href=\"/authors/alice/\">Alice</a>")
+    assert_eq(with_authors("/team/", t), "<a href=\"/team/alice/\">Alice</a>")
+
+@test("inside a loop .site is the element's, so a function given it refuses")
+bare_site_in_loop()
+    assert_eq(with_authors("/authors/", "{{ for a <- .page.authors }}{{ relURL .site.authorsPath }}{{ end }}"),
+              "layouts/_default/probe.html:1: `relURL`: expected a string, but got null")
+
+@test("a settings table is under .site, as [comments] is")
+comments_slot()
+    val f = fixture("[comments]\nprovider = \"giscus\"\nrepo = \"edadma/juicer\"\nrepoId = \"R_kgDOXXXXXX\"\ncategory = \"Announcements\"\n")
+
+    defer f.remove()
+
+    f.write("layouts/_default/folder.html", "{{ .site.comments.provider }} {{ .site.comments.repo }} " +
+        "{{ .site.comments.repoId }} {{ .site.comments.category }}")
+    assert_eq(rendered(f, "_index.md"), "giscus edadma/juicer R_kgDOXXXXXX Announcements")
+
+@test("a settings table that is not there is false")
+comments_absent()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("layouts/_default/folder.html", "{{ if .site.comments }}has{{ else }}no{{ end }}")
+    assert_eq(rendered(f, "_index.md"), "no")
+
+@test(".site has the settings, the data files and the words, and each map is its own")
+site_data_parts()
+    val f = fixture("languages = [\"fr\", \"en\"]\n")
+
+    defer f.remove()
+
+    f.write("data/menu/lunch.yaml", "soup: 4\n")
+    f.write("i18n/fr.toml", "next = \"Suivant\"\n")
+
+    val host = host_of(f)
+    val d = host.site_data()
+
+    assert_eq(value_at(d, "title"), "S")
+    assert_eq(value_at(d, "data.menu.lunch.soup"), "4")
+    assert_eq(value_at(d, "i18n.fr.next"), "Suivant")
+    assert_eq(value_at(d, "defaultLanguage"), "fr")
+    d.put("title", str("changed"))
+    assert_eq(value_at(host.site_data(), "title"), "S")
+
+// ## Functions
+
+private under(base_url: string, expression: string) -> string
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", s"title = \"S\"\nbaseURL = \"$base_url\"\n")
+    f.write("content/_index.md", "")
+    rendering(f, s"{{ $expression }}", obj([]))
+
+@test("relURL and absURL place a path under the base URL")
+urls()
+    for (base, rel, whole) in [("https://e.com", "/a/", "https://e.com/a/"),
+                               ("https://e.com/", "/a/", "https://e.com/a/"),
+                               ("https://e.com/docs", "/docs/a/", "https://e.com/docs/a/"),
+                               ("https://e.com:80/docs/", "/docs/a/", "https://e.com:80/docs/a/"),
+                               ("/docs", "/docs/a/", "/docs/a/"),
+                               ("", "/a/", "/a/")]
+        for arg in ["'/a/'", "'a/'"]
+            assert_eq(under(base, s"relURL $arg"), rel)
+            assert_eq(under(base, s"absURL $arg"), whole)
+
+@test("relURL of the top is a slash, below it too")
+urls_top()
+    assert_eq(under("https://e.com", "relURL '/'"), "/")
+    assert_eq(under("https://e.com/docs", "relURL '/'"), "/docs/")
+    assert_eq(under("https://e.com/docs", "relURL ''"), "/docs/")
+
+@test("a URL that names its own scheme or host is left alone")
+urls_whole()
+    for url in ["https://x.org/a", "HTTPS://x.org", "mailto:a@b.c", "tel:123", "data:image/png;base64,AA", "//cdn.x/a"]
+        assert_eq(under("https://e.com/docs", s"relURL '$url'"), url)
+        assert_eq(under("https://e.com/docs", s"absURL '$url'"), url)
+        assert_eq(under("https://e.com/docs", s"relLangURL 'fr' '$url'"), url)
+
+    // A colon after a slash, or after a digit at the start, is part of a path.
+    assert_eq(under("https://e.com/docs", "relURL 'a/b:c'"), "/docs/a/b:c")
+    assert_eq(under("https://e.com/docs", "relURL '12:30'"), "/docs/12:30")
+    assert_eq(under("https://e.com/docs", "relURL ':a'"), "/docs/:a")
+
+@test("a language's URLs are under its name, but the default one's at the root where it is there")
+urls_language()
+    val both = "languages = [\"en\", \"fr\"]\n"
+
+    assert_eq(evaluate(both, "relLangURL 'fr' '/a/'"), "/fr/a/")
+    assert_eq(evaluate(both, "absLangURL 'fr' 'a/'"), "http://x/fr/a/")
+    assert_eq(evaluate(both, "relLangURL 'en' '/a/'"), "/en/a/")
+    assert_eq(evaluate(both + "defaultLanguageInRoot = true\n", "relLangURL 'en' '/a/'"), "/a/")
+    assert_eq(evaluate(both + "defaultLanguageInRoot = true\n", "relLangURL 'fr' '/a/'"), "/fr/a/")
+    assert_eq(evaluate("", "relLangURL '' '/a/'"), "/a/")
+
+@test("a page with no language has the default one's URLs")
+urls_no_language()
+    assert_eq(evaluate("defaultLanguageInRoot = true\n", "relLangURL null '/a/'"), "/a/")
+
+@test("markdownify is the renderer it was given, trimmed")
+markdownify()
+    assert_eq(evaluate("", "markdownify 'a *b*'"), "<p>a *b*</p>")
+    assert_eq(evaluate("", "markdownify .missing"),
+              "layouts/_default/probe.html:1: `markdownify`: expected a string, but got null")
+
+@test("a word is the language's, then the default language's, then its own key")
+i18n_fallback()
+    val f = fixture("languages = [\"en\", \"fr\"]\n")
+
+    defer f.remove()
+
+    f.write("i18n/en.toml", "next = \"Next\"\nback = \"Back\"\n")
+    f.write("i18n/fr.toml", "next = \"Suivant\"\n")
+    assert_eq(rendering(f, "{{ i18n 'fr' 'next' }} {{ i18n 'fr' 'back' }} {{ i18n 'fr' 'up' }}", obj([])),
+              "Suivant Back up")
+    assert_eq(rendering(f, "{{ i18n 'de' 'next' }} {{ i18n null 'next' }}", obj([])), "Next Next")
+
+@test("a site's words are over its themes', key by key")
+i18n_themes()
+    val f = fixture("theme = \"one\"\n")
+
+    defer f.remove()
+
+    f.write("themes/one/theme.toml", "inherits = [\"two\"]\n")
+    f.write("themes/two/i18n/en.toml", "a = \"two\"\nb = \"two\"\nc = \"two\"\n")
+    f.write("themes/one/i18n/en.toml", "a = \"one\"\nb = \"one\"\n")
+    f.write("i18n/en.toml", "a = \"site\"\n")
+    assert_eq(rendering(f, "{{ i18n 'en' 'a' }} {{ i18n 'en' 'b' }} {{ i18n 'en' 'c' }}", obj([])), "site one two")
+
+@test("a word that is not a string is an error in its file")
+i18n_mistyped()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("i18n/en.toml", "a = 3\n")
+    host_for(f.site(), s -> s) match
+        Ok(_) -> panic("the words should be refused")
+        Err(e) -> assert_eq(told(f, Err(e)), "i18n/en.toml: 'a' must be a string")
+
+private tags(page: squiggly.Value, site: squiggly.Value) -> string
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"https://e.com/docs\"\n")
+    f.write("content/_index.md", "")
+    rendering(f, "{{ ogTags .page }}", obj([("page", page), ("site", site)]))
+
+@test("ogTags writes what the page has, escaped")
+og_tags_full()
+    val page = obj([("title", str("A \"b\" & <c>")), ("summary", str("sum")), ("permalink", str("https://e.com/docs/p/")),
+                    ("image", str("/i.png"))])
+
+    assert_eq(tags(page, obj([("title", str("S"))])), raw"""
+        <meta property="og:type" content="article" />
+        <meta property="og:title" content="A &quot;b&quot; &amp; &lt;c&gt;" />
+        <meta property="og:url" content="https://e.com/docs/p/" />
+        <meta property="og:description" content="sum" />
+        <meta property="og:image" content="https://e.com/docs/i.png" />
+        <meta property="og:site_name" content="S" />
+        <meta name="twitter:card" content="summary_large_image" />
+        <meta name="twitter:title" content="A &quot;b&quot; &amp; &lt;c&gt;" />
+        <meta name="twitter:description" content="sum" />
+        <meta name="twitter:image" content="https://e.com/docs/i.png" />
+        """)
+
+@test("ogTags prefers the og keys, falls back to the site's image, and leaves out what is missing")
+og_tags_choices()
+    val some = tags(obj([("title", str("t")), ("ogTitle", str("og")), ("description", str("d")), ("summary", str("s"))]),
+                    obj([("image", str("https://cdn/x.png"))]))
+
+    assert(some.contains("og:title\" content=\"og\""), some)
+    assert(some.contains("og:description\" content=\"d\""), some)
+    assert(some.contains("og:image\" content=\"https://cdn/x.png\""), some)
+    assert_eq(tags(obj([]), obj([])), "<meta property=\"og:type\" content=\"article\" />\n" +
+        "<meta name=\"twitter:card\" content=\"summary\" />\n")
+
+@test("ogTags of something that is not a page is an error")
+og_tags_mistyped()
+    assert_eq(tags(squiggly.Null, obj([])), "layouts/_default/probe.html:1: `ogTags`: expected a page, but got null")
+
+// ## The bundled themes
+//
+// `testdata/themes` has every template of the Scala juicer's themes. A name in one is resolved only
+// when the tag that holds it runs, so parsing alone would not find a function that is missing: these
+// tests read the names out of the parsed templates.
+
+private theme_templates() -> Buf[string]
+    val here = __FILE__
+    val root = here[0..<here.last_index_of("/sh/sysl/juicer/").expect("this file sits under sh/sysl/juicer")]
+    val out: Buf[string] = buf()
+
+    for item in walk(s"$root/testdata/themes")
+        val e = item.unwrap()
+
+        if !e.is_dir() && e.path.ends_with(".html") then out.push(e.path)
+
+    out
+
+/** The names a template calls or reads, and the variables it sets. */
+private struct Names
+    calls: Map[string, bool]
+    bare: Map[string, bool]
+    set: Map[string, bool]
+
+    nodes(self, body: Buf[Node]) -> unit = for n in body do self.node(n)
+
+    maybe(self, body: Option[Buf[Node]]) -> unit = body match
+        Some(b) -> self.nodes(b)
+        None -> ()
+
+    node(self, n: Node) -> unit = n match
+        Node.Text(_) -> ()
+        Node.Out(e) -> self.expr(e)
+        Node.Assign(_, name, e) ->
+            self.set.put(name, true)
+            self.expr(e)
+        Node.Return(_, e) -> e match
+            Some(x) -> self.expr(x)
+            None -> ()
+        Node.If(arms, els) ->
+            for a in arms
+                for t in a.tests do self.expr(t)
+
+                self.nodes(a.body)
+
+            self.maybe(els)
+        Node.Match(_, e, arms, els) ->
+            self.expr(e)
+
+            for a in arms
+                for t in a.tests do self.expr(t)
+
+                self.nodes(a.body)
+
+            self.maybe(els)
+        Node.For(_, first, second, e, body, els) ->
+            self.set.put(first, true)
+            self.set.put(second, true)
+            self.expr(e)
+            self.nodes(body)
+            self.maybe(els)
+        Node.With(_, e, body, els) ->
+            self.expr(e)
+            self.nodes(body)
+            self.maybe(els)
+        Node.Define(_) -> ()
+        Node.Block(_, _, e, body) ->
+            self.expr(e)
+            self.nodes(body)
+    end node
+
+    expr(self, e: Expr) -> unit = e match
+        Expr.Lit(_, _) -> ()
+        Expr.Path(_, _, _) -> ()
+        Expr.Var(_, name) -> self.bare.put(name, true)
+        Expr.GVar(_, name) -> self.bare.put(name, true)
+        Expr.ListLit(_, xs) -> for x in xs do self.expr(x)
+        Expr.MapLit(_, _, xs) -> for x in xs do self.expr(x)
+        Expr.Neg(_, x) -> self.expr(*x)
+        Expr.Not(_, x) -> self.expr(*x)
+        Expr.Bin(_, _, l, r) ->
+            self.expr(*l)
+            self.expr(*r)
+        Expr.Compare(_, first, _, rest) ->
+            self.expr(*first)
+
+            for x in rest do self.expr(x)
+        Expr.Cond(_, c, yes, no) ->
+            self.expr(*c)
+            self.expr(*yes)
+
+            no match
+                Some(x) -> self.expr(*x)
+                None -> ()
+        Expr.Field(_, x, _) -> self.expr(*x)
+        Expr.Index(_, x, i) ->
+            self.expr(*x)
+            self.expr(*i)
+        Expr.Call(_, name, args) ->
+            self.calls.put(name, true)
+
+            for x in args do self.expr(x)
+        Expr.Quote(_, x) -> self.expr(*x)
+    end expr
+end Names
+
+// The names in a template that nothing defines.
+private unknown_in(host: Host, t: squiggly.Template) -> Buf[string]
+    val names = Names(map(), map(), map())
+    val out: Buf[string] = buf()
+
+    names.nodes(t.body)
+
+    for (_, body) in t.defines do names.nodes(body)
+    for (name, _) in names.calls do if !host.engine.has(name) then out.push(name)
+    for (name, _) in names.bare do if !names.set.has(name) && !host.engine.has(name) then out.push(name)
+
+    out
+
+@test("the themes' templates are all there")
+themes_complete()
+    assert_eq(theme_templates().len(), 201usize)
+
+@test("a name that nothing defines is found wherever it is in a template")
+unknown_names()
+    val f = fixture()
+
+    defer f.remove()
+
+    val host = host_of(f)
+    val t = squiggly.parse("t", "{{ x := 1 }}{{ if one 1 }}{{ x }}{{ upper 'a' }}{{ elsif not (two 1) }}{{ else }}{{ three 1 }}{{ end }}" +
+        "{{ for a <- four 1 }}{{ a }}{{ xs | map `five .` }}{{ end }}{{ define d }}{{ [six 1, {k: seven 1}] }}{{ end }}").unwrap()
+    val found = unknown_in(host, t)
+
+    found.sort_stable()
+    assert_eq(found.join(" "), "five four one seven six three two xs")
+
+@test("every template of the bundled themes parses, and calls only functions that are defined or still to come")
+themes_parse()
+    val f = fixture()
+
+    defer f.remove()
+
+    val host = host_of(f)
+    val unknown: Map[string, bool] = map()
+
+    for file in theme_templates()
+        host.template(file) match
+            Ok(t) -> for name in unknown_in(host, t) do unknown.put(name, true)
+            Err(e) -> panic(e.to_string())
+
+    val names: Buf[string] = buf()
+
+    for (name, _) in unknown do names.push(name)
+
+    names.sort_stable()
+
+    // The asset pipeline and the image variants define these. `imageDims`, which no theme calls, is
+    // theirs too.
+    assert_eq(names.join(" "), "asset imageVariants srcset")

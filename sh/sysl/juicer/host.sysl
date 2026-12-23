@@ -1,0 +1,353 @@
+module sh.sysl.juicer
+
+import sh.sysl.squiggly
+import sh.sysl.toml
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.fs.{entries, is_dir, is_file}
+import sysl.path.{extension, join, stem}
+import sysl.text.{Search, StrBuilder, str_builder}
+
+// Templates at work: which one a page is rendered with, the partials they include, and the functions
+// that are juicer's rather than the template language's.
+
+/** Markdown in, HTML out, as the site's pages are rendered: with its options, its highlighting and
+ * its links resolved.
+ */
+type Markdown = &Fn(string) -> string
+
+/** What renders a site's templates. Each template is read and parsed when it is first wanted, and
+ * once. Every mistake in one is a `BuildError` at its place in the template's own file.
+ */
+struct Host
+    site: Site
+
+    /** The words of the site and its themes by language, then by key: what `i18n` looks in. */
+    strings: squiggly.Value
+
+    private[juicer] engine: squiggly.Engine
+    private parsed: Map[string, squiggly.Template]
+
+    // Why a partial's file could not be read, which the engine has no form for. It is put here when
+    // the engine asks for the partial, and taken in place of the engine's own error.
+    private unread: Buf[BuildError]
+
+    /** `t` rendered against `data`. */
+    render(self, t: squiggly.Template, data: squiggly.Value) -> Result[string, BuildError] =
+        self.outcome(self.engine.render(t, data))
+
+    /** A page rendered: the page's own layout, inside the base layout where there are both. The base
+     * layout's blocks are then those the page's layout defines.
+     */
+    render_page(self, layout: PageLayout, data: squiggly.Value) -> Result[string, BuildError] =
+        (layout.base, layout.own) match
+            (Some(b), Some(o)) -> self.outcome(self.engine.render_layout(b, o, data))
+            (Some(t), None) -> self.render(t, data)
+            (None, Some(t)) -> self.render(t, data)
+            (None, None) -> Err(mistake("a page needs a layout to be rendered with"))
+
+    /** The template in a file. */
+    template(self, file: string) -> Result[squiggly.Template, BuildError] = read_template(self.parsed, file)
+
+    /** The layout called `name` for something in the section `folders`: the nearest one, looking in
+     * the section's directory under the layout directory, then in each above it, then in the default
+     * one. Where the site and its themes both have a layout at a place, `Site` holds the winner.
+     */
+    layout(self, folders: []const string, name: string) -> Result[Option[squiggly.Template], BuildError]
+        for place in self.places(folders, name)
+            self.site.layouts.get(place) match
+                Some(t) -> return Ok(Some(self.template(t.path)?))
+                None -> ()
+
+        Ok(None)
+
+    /** The layouts for a page, whose front matter, with whatever it inherits, is `front`.
+     *
+     * Its own is the one that `layout` names there, and otherwise the site's layout for a page or for
+     * a section. A named one that does not exist is an error. The usual one may be missing where
+     * there is a base layout, which then renders the page alone.
+     */
+    page_layout(self, page: Page, front: squiggly.Value) -> Result[PageLayout, BuildError]
+        val config = self.site.config
+        val named = front.get("layout").unwrap_or(squiggly.Null) match
+            squiggly.Null -> None
+            squiggly.Str(s) -> Some(s)
+            v -> return Err(mistake_in(page.path, s"'layout' must be a string, and this is ${v.kind()}"))
+        val usual = if page.is_index then config.folder_layout else config.file_layout
+        val name = named.unwrap_or(usual)
+        val own = self.layout(page.section, name)?
+        val base = self.layout(page.section, config.baseof_layout)?
+
+        if own.is_none() && (named.is_some() || base.is_none()) then
+            val looked: Buf[string] = buf()
+
+            for p in self.places(page.section, name) do looked.push(s"'$p'")
+
+            return Err(mistake_in(page.path, s"there is no layout '$name' for this page: looked in " +
+                s"'${config.layout_dir}' of the site and its themes for ${looked.join(", ")}"))
+
+        Ok(PageLayout(own, base))
+    end page_layout
+
+    /** The template of the shortcode called `name`. */
+    shortcode(self, name: string) -> Result[Option[squiggly.Template], BuildError] =
+        self.site.shortcodes.get(name) match
+            Some(t) -> Ok(Some(self.template(t.path)?))
+            None -> Ok(None)
+
+    /** What a template sees as `.site` before any page is known: every setting under its own key, so a
+     * theme's table such as `[comments]` is `.site.comments`; the data files as `.site.data`; and
+     * `i18n` and `defaultLanguage`. Each call answers a map of its own, for the caller to add to.
+     */
+    site_data(self) -> squiggly.Value
+        val out = squiggly.new_obj()
+
+        for e in self.site.config.settings.all() do out.put(e.key, squiggly.from_toml(e.value))
+
+        out.put("defaultLanguage", squiggly.Str(self.site.config.default_language))
+        out.put("i18n", self.strings)
+        out.put("data", self.site.data)
+        out
+
+    // Where a layout may be, nearest first, as keys of `Site.layouts`.
+    private places(self, folders: []const string, name: string) -> []string
+        val out: Buf[string] = buf()
+        var n = folders.len
+
+        while n > 0
+            out.push(folders[0..<n].join("/") + "/" + name)
+            n -= 1
+
+        out.push(name)
+        out.push(self.site.config.default_layout + "/" + name)
+        out.into_view()
+
+    private outcome(self, r: Result[string, squiggly.TemplateError]) -> Result[string, BuildError] = r match
+        Ok(text) -> Ok(text)
+        Err(e) -> self.unread.pop() match
+            Some(why) -> Err(why)
+            None -> Err(template_mistake(e))
+end Host
+
+/** The templates a page is rendered with. At least one is there. */
+struct PageLayout
+    own: Option[squiggly.Template]
+    base: Option[squiggly.Template]
+
+/** What renders the templates of `site`. `markdown` is what `markdownify` calls. */
+host_for(site: Site, markdown: Markdown) -> Result[Host, BuildError]
+    val strings = string_tables(site)?
+    val parsed: Map[string, squiggly.Template] = map()
+    val unread: Buf[BuildError] = buf()
+    val partials = site.partials
+    var e = squiggly.engine()
+
+    e.partials(name -> partials.get(name) match
+        None -> None
+        Some(t) -> read_template(parsed, t.path) match
+            Ok(p) -> Some(Ok(p))
+            Err(why) ->
+                unread.push(why)
+                Some(Err(unreadable(t.path))))
+
+    define_functions(e, site.config, strings, markdown)
+    Ok(Host(site, strings, e, parsed, unread))
+end host_for
+
+/** The error for a template that does not parse or will not render, where the mistake is. */
+private[juicer] template_mistake(e: squiggly.TemplateError) -> BuildError
+    val at = e.src.locate(e.diag.span.start)
+    val text = if e.diag.note == "" then e.message() else s"${e.message()} (${e.diag.note})"
+
+    BuildError(text, Some(e.src.name), Some(at.line), Some(at.col))
+
+private read_template(parsed: Map[string, squiggly.Template], file: string) -> Result[squiggly.Template, BuildError]
+    parsed.get(file) match
+        Some(t) -> return Ok(t)
+        None -> ()
+
+    squiggly.parse(file, read_source(file)?) match
+        Ok(t) ->
+            parsed.put(file, t)
+            Ok(t)
+        Err(e) -> Err(template_mistake(e))
+end read_template
+
+// What stands in the engine for an error that `Host.unread` holds.
+private unreadable(file: string) -> squiggly.TemplateError =
+    squiggly.TemplateError(sh.sysl.parsing.error(sh.sysl.parsing.point(0), "unreadable"),
+                           sh.sysl.parsing.source_of(file, ""))
+
+// ## Words by language
+
+/** The words in `i18n/<language>.toml` of the site and of its themes, by language and then by key. A
+ * key that several define is the site's, then the first theme's in the order of `themes`.
+ */
+private string_tables(site: Site) -> Result[squiggly.Value, BuildError]
+    val out = squiggly.new_obj()
+
+    add_strings(out, site.config.source)?
+
+    for t in site.themes do add_strings(out, t.root)?
+
+    Ok(out)
+
+// Add the words under `root`, leaving alone the keys that are there already.
+private add_strings(out: squiggly.Value, root: string) -> Result[unit, BuildError]
+    val dir = join(root, "i18n")
+
+    if !is_dir(dir) then return Ok(())
+
+    val names = entries(dir) match
+        Ok(ns) -> ns
+        Err(e) -> return Err(refused(dir, e))
+
+    names.sort_stable()
+
+    for name in names
+        val file = join(dir, name)
+
+        if extension(name) != Some("toml") || !is_file(file) then continue
+
+        val language = stem(name).unwrap_or(name)
+        val table = out.get(language).unwrap_or(squiggly.new_obj())
+
+        for e in read_toml(file, read_source(file)?)?
+            e.value match
+                toml.Str(s) -> if table.get(e.key).is_none() then table.put(e.key, squiggly.Str(s))
+                _ -> return Err(mistake_in(file, s"'${e.key}' must be a string"))
+
+        out.put(language, table)
+
+    Ok(())
+end add_strings
+
+// ## Functions
+
+private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.Value, markdown: Markdown)
+    val at = address(config.base_url)
+    val default = config.default_language
+    val in_root = config.default_language_in_root
+
+    e.define("relURL", 1, 1, (_, a) -> Ok(squiggly.Str(at.path_to(text_arg(a[0])?))))
+    e.define("absURL", 1, 1, (_, a) -> Ok(squiggly.Str(at.url_of(text_arg(a[0])?))))
+
+    e.define("relLangURL", 2, 2, (_, a) ->
+        Ok(squiggly.Str(at.path_to(in_language(language_arg(a[0], default)?, text_arg(a[1])?, default, in_root)))))
+
+    e.define("absLangURL", 2, 2, (_, a) ->
+        Ok(squiggly.Str(at.url_of(in_language(language_arg(a[0], default)?, text_arg(a[1])?, default, in_root)))))
+
+    e.define("markdownify", 1, 1, (_, a) -> Ok(squiggly.Str(markdown(text_arg(a[0])?).trim())))
+
+    e.define("i18n", 2, 2, (_, a) ->
+        val language = language_arg(a[0], default)?
+        val key = text_arg(a[1])?
+
+        Ok(word(strings, language, key).or_else(() -> word(strings, default, key)).unwrap_or(squiggly.Str(key))))
+
+    e.define("ogTags", 1, 1, (c, a) -> a[0] match
+        squiggly.Obj(_) -> Ok(squiggly.Str(og_tags(at, a[0], c.root_value().get("site").unwrap_or(squiggly.Null))))
+        v -> squiggly.fail(s"expected a page, but got ${v.kind()}"))
+end define_functions
+
+private text_arg(v: squiggly.Value) -> Result[string, squiggly.Fail] = v match
+    squiggly.Str(s) -> Ok(s)
+    _ -> Err(squiggly.Message(s"expected a string, but got ${v.kind()}"))
+
+// A language, which a page of a site with one language does not have.
+private language_arg(v: squiggly.Value, default: string) -> Result[string, squiggly.Fail] = v match
+    squiggly.Null -> Ok(default)
+    _ -> text_arg(v)
+
+private word(strings: squiggly.Value, language: string, key: string) -> Option[squiggly.Value] =
+    strings.get(language) match
+        Some(table) -> table.get(key)
+        None -> None
+
+/** Where a site is served from: `https://example.com` and `/docs`, the path empty at the top. */
+private struct Address
+    origin: string
+    path: string
+
+    /** A path in the site as a link from any of its pages. A URL that names its own host or scheme is
+     * unchanged.
+     */
+    path_to(self, url: string) -> string = if names_its_place(url) then url else self.path + rooted(url)
+
+    /** The same as a whole URL. */
+    url_of(self, url: string) -> string = if names_its_place(url) then url else self.origin + self.path_to(url)
+end Address
+
+private address(base_url: string) -> Address
+    val host_at = base_url.index_of("://") match
+        Some(i) -> i + 3
+        None -> 0
+    val path_at = base_url.index_of_byte_from(u8('/'), host_at).unwrap_or(base_url.len)
+
+    Address(base_url[0..<path_at], base_url[path_at..<base_url.len].trim_end_matches("/"))
+
+private rooted(url: string) -> string = if url.starts_with("/") then url else "/" + url
+
+// Whether a URL is complete without the site's address: `https://…`, `mailto:…`, `//host/…`.
+private names_its_place(url: string) -> bool
+    if url.starts_with("//") then return true
+
+    for i in 0..<url.len
+        val b = url[i]
+
+        if b == u8(':') then return i > 0
+
+        val letter = (b | 32) >= u8('a') && (b | 32) <= u8('z')
+        val later = b >= u8('0') && b <= u8('9') || b == u8('+') || b == u8('-') || b == u8('.')
+
+        if !(letter || i > 0 && later) then return false
+
+    false
+end names_its_place
+
+// A path as that language's pages have it: under the language's name, except the default language's
+// where it is published at the top.
+private in_language(language: string, url: string, default: string, default_in_root: bool) -> string =
+    if names_its_place(url) || language == "" || language == default && default_in_root then url
+    else "/" + language + rooted(url)
+
+/** The Open Graph and Twitter `<meta>` elements for a page, one to a line, leaving out those there is
+ * nothing to put in.
+ */
+private og_tags(at: Address, page: squiggly.Value, site: squiggly.Value) -> string
+    val title = first_text(page, ["ogTitle", "title"])
+    val description = first_text(page, ["ogDescription", "description", "summary"])
+    val own_image = first_text(page, ["ogImage", "image"])
+    val image = if own_image != "" then own_image else first_text(site, ["ogImage", "image"])
+    val image_url = if image == "" then "" else at.url_of(image)
+    var out = str_builder()
+
+    push_meta(&out, "property", "og:type", "article")
+    push_meta(&out, "property", "og:title", title)
+    push_meta(&out, "property", "og:url", first_text(page, ["permalink"]))
+    push_meta(&out, "property", "og:description", description)
+    push_meta(&out, "property", "og:image", image_url)
+    push_meta(&out, "property", "og:site_name", first_text(site, ["title"]))
+    push_meta(&out, "name", "twitter:card", if image == "" then "summary" else "summary_large_image")
+    push_meta(&out, "name", "twitter:title", title)
+    push_meta(&out, "name", "twitter:description", description)
+    push_meta(&out, "name", "twitter:image", image_url)
+    out.finish()
+end og_tags
+
+private push_meta(out: *StrBuilder, kind: string, name: string, value: string)
+    if value != "" then out.push(s"<meta $kind=\"$name\" content=\"${escaped(value)}\" />\n")
+
+// The first of these keys that holds text, or nothing.
+private first_text(v: squiggly.Value, keys: []const string) -> string
+    for k in keys
+        v.get(k) match
+            Some(squiggly.Str(s)) -> if s != "" then return s
+            _ -> ()
+
+    ""
+
+// Text for an attribute between double quotes.
+private escaped(s: string) -> string =
+    s.replace_all("&", "&amp;").replace_all("<", "&lt;").replace_all(">", "&gt;").replace_all("\"", "&quot;")

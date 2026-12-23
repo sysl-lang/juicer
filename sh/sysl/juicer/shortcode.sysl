@@ -1,0 +1,557 @@
+module sh.sysl.juicer
+
+import sh.sysl.parsing.{Source, source_of}
+import sh.sysl.squiggly
+import sysl.buf.{Buf, buf}
+import sysl.text.{Search, StrBuilder, str_builder}
+
+// Shortcodes: a template called from a page's Markdown.
+//
+//     [= github "sysl-lang/juicer" /=]          no body
+//     [= note title="Careful" =]…[= /note =]    a body, which may hold others
+//     [~ section-list /~]                       the same, deferred
+//
+// A `[= =]` call is replaced before Markdown is read, so what its template writes may be Markdown.
+// It sees its arguments and its body. A `[~ ~]` call is replaced in the finished HTML, once the
+// whole site is known, and sees `.page` and `.site` as well.
+//
+// The template of a call has its unnamed arguments as `.args`, each named one under its own name,
+// and the body as `.content`.
+//
+// Calls are found wherever they are, in code too. `\[=` and `\[~` write the bracket itself. So do
+// `[==` and `[~~`, and `[~` with no space after it, which are more likely to be a drawn arrow, a
+// link whose text is struck through, or "[~5 minutes]".
+//
+// **Both kinds are read before Markdown is**, though a deferred one is expanded after it. Markdown
+// would otherwise turn the quotation marks and dashes of its arguments into others, and the line it
+// was written on would be lost. A mark that Markdown carries through as text holds its place.
+
+/** A page's text once its shortcodes have been read: `[= =]` calls replaced by what they wrote, and
+ * the deferred ones by marks.
+ */
+struct Expanded
+    /** Markdown, for the renderer. */
+    text: string
+
+    private host: Host
+    private calls: Buf[&Call]
+
+    /** `html`, made from `text`, with the deferred calls replaced. `page` and `site` are what their
+     * templates see under those names.
+     *
+     * It may be asked of any piece of the page, such as a heading, and more than once. A paragraph
+     * with nothing in it but calls gives way to what they write, so a call on a line of its own may
+     * write a block.
+     */
+    finish(self, html: string, page: squiggly.Value, site: squiggly.Value) -> Result[string, BuildError]
+        if self.calls.is_empty() then return Ok(html)
+
+        var a = Assembly(self.host, self.calls, page, site, html, str_builder(), buf())
+
+        a.run()
+    end finish
+end Expanded
+
+/** Read the shortcodes in `text`, which is a page's Markdown, and expand those that are not
+ * deferred. `file` is the page and `line` the line of it that `text` begins on, which mistakes name.
+ */
+expand_shortcodes(host: Host, file: string, line: usize, text: string) -> Result[Expanded, BuildError]
+    var r = Reader(source_of(file, text), text, line, 0)
+    val calls: Buf[&Call] = buf()
+    val open: Buf[&Open] = buf()
+    var out = str_builder()
+    var from: usize = 0
+
+    loop
+        val at = r.text.index_of_byte_from(u8('['), from).unwrap_or(text.len)
+
+        if at == text.len then break
+
+        if at > from && text[at - 1] == u8('\\') && may_escape(text, at) then
+            out.push(text[from..<at - 1])
+            out.push(text[at..<at + 2])
+            from = at + 2
+            continue
+
+        out.push(text[from..<at])
+
+        if !starts_tag(text, at) then
+            out.push("[")
+            from = at + 1
+            continue
+
+        r.tag(at)? match
+            Opens(call, closed) ->
+                call.template = Some(host.shortcode(call.name)? match
+                    Some(t) -> t
+                    None -> return Err(r.wrong(at, s"there is no shortcode '${call.name}' in " +
+                                                   s"'${host.site.config.shortcode_dir}' of the site or its themes")))
+
+                call.clash(!closed) match
+                    Some(name) -> return Err(r.wrong(at, s"an argument of a shortcode cannot be called '$name' here: " +
+                                                         "its template has something else under that name"))
+                    None -> ()
+
+                if closed then
+                    if call.deferred then
+                        push_mark(&out, ALONE, calls.len())
+                        calls.push(call)
+                    else out.push(render_call(host, *call, None, None)?)
+                else
+                    open.push(Open(call, out))
+                    out = str_builder()
+            Closes(name, deferred) ->
+                val o = open.pop() match
+                    Some(o) -> o
+                    None -> return Err(r.wrong(at, s"this ends a shortcode '$name' that was not begun"))
+
+                if o.call.name != name || o.call.deferred != deferred then
+                    return Err(r.wrong(at, s"this ends '$name', but ${o.call.shown()}, begun on line ${o.call.line}, " +
+                                           "has not ended"))
+
+                val content = out.finish()
+
+                out = o.outer
+
+                if deferred then
+                    push_mark(&out, BEGIN, calls.len())
+                    out.push(content)
+                    push_mark(&out, END, calls.len())
+                    calls.push(o.call)
+                else out.push(render_call(host, *o.call, Some(content), None)?)
+
+        from = r.at
+
+    open.pop() match
+        Some(o) ->
+            val (left, right) = if o.call.deferred then ("[~", "~]") else ("[=", "=]")
+
+            return Err(o.call.wrong(s"the shortcode '${o.call.name}' is never ended: write " +
+                                    s"$left /${o.call.name} $right after its body, or /$right if it has none"))
+        None -> ()
+
+    out.push(text[from..<text.len])
+    Ok(Expanded(out.finish(), host, calls))
+end expand_shortcodes
+
+// ## Calls
+
+/** A shortcode as a page calls it, and where. */
+private struct Call
+    name: string
+    deferred: bool
+    args: Buf[squiggly.Value]
+    named: Buf[squiggly.Entry]
+    file: string
+    line: usize
+    column: usize
+
+    /** What it runs, once it has been looked up. */
+    template: Option[squiggly.Template]
+
+    wrong(self, message: string) -> BuildError =
+        BuildError(message, Some(self.file), Some(self.line), Some(self.column))
+
+    /** How its opening tag begins, for a message. */
+    shown(self) -> string = if self.deferred then s"'[~ ${self.name}'" else s"'[= ${self.name}'"
+
+    /** The name of an argument that the template has something else under. */
+    clash(self, body: bool) -> Option[string]
+        for e in self.named
+            if e.key == "args" || e.key == "content" && body then return Some(e.key)
+            if self.deferred && (e.key == "page" || e.key == "site") then return Some(e.key)
+
+        None
+end Call
+
+/** A call whose end has not been reached, and the text that it is in. */
+private struct Open
+    call: &Call
+    outer: StrBuilder
+
+/** What a call's template writes. `around` is the page and the site, for a deferred call. */
+private render_call(host: Host, call: Call, content: Option[string],
+                    around: Option[(squiggly.Value, squiggly.Value)]) -> Result[string, BuildError]
+    val data = squiggly.new_obj()
+
+    data.put("args", squiggly.list_of(call.args.view()))
+
+    for e in call.named do data.put(e.key, e.value)
+
+    content match
+        Some(s) -> data.put("content", squiggly.Str(s))
+        None -> ()
+
+    around match
+        Some((page, site)) ->
+            data.put("page", page)
+            data.put("site", site)
+        None -> ()
+
+    host.render(call.template.expect("a call that was looked up"), data) match
+        Ok(s) -> Ok(s)
+        Err(e) ->
+            val caller = path_from(host.site.config.source, call.file)
+
+            Err(BuildError(s"${e.message}, in the shortcode '${call.name}' called at $caller:${call.line}",
+                           e.file, e.line, e.column))
+end render_call
+
+// ## Reading a tag
+
+private enum Tag
+    Opens(call: &Call, closed: bool)
+    Closes(name: string, deferred: bool)
+
+// Whether the bracket at `at` begins a tag.
+private starts_tag(text: string, at: usize) -> bool
+    if at + 1 >= text.len then return false
+
+    val after = if at + 2 < text.len then text[at + 2] else 32
+
+    text[at + 1] match
+        u8('=') -> after != u8('=')
+        u8('~') -> after.is_space()
+        _ -> false
+
+// Whether a backslash before the bracket at `at` is there for this pass, and not for Markdown.
+private may_escape(text: string, at: usize) -> bool =
+    at + 1 < text.len && (text[at + 1] == u8('=') || text[at + 1] == u8('~')) &&
+        !(at + 2 < text.len && text[at + 2] == text[at + 1])
+
+/** The text of a page, read a tag at a time. */
+private struct Reader
+    src: Source
+    text: string
+    first_line: usize
+
+    /** Where the reading has got to. */
+    at: usize
+
+    wrong(self, at: usize, message: string) -> BuildError
+        val loc = self.src.locate(at)
+
+        BuildError(message, Some(self.src.name), Some(loc.line + self.first_line - 1), Some(loc.col))
+
+    /** The tag that begins at `start`, leaving the reader after it. */
+    tag(*self, start: usize) -> Result[Tag, BuildError]
+        val deferred = self.text[start + 1] == u8('~')
+        val finish = if deferred then "~]" else "=]"
+
+        self.at = start + 2
+
+        self.space(start, finish)?
+
+        if self.text[self.at] == u8('/') then
+            self.at += 1
+            self.space(start, finish)?
+
+            val name = self.name(finish)?
+
+            self.space(start, finish)?
+            self.expect(finish, s"expected '$finish' after the name in an ending tag")?
+            return Ok(Closes(name, deferred))
+
+        val loc = self.src.locate(start)
+        val call: &Call = Call(self.name(finish)?, deferred, buf(), buf(), self.src.name,
+                               loc.line + self.first_line - 1, loc.col, None)
+
+        loop
+            self.space(start, finish)?
+
+            if self.ends_with(finish) then
+                self.at += 2
+                return Ok(Opens(call, false))
+
+            if self.text[self.at] == u8('/') then
+                self.at += 1
+                self.space(start, finish)?
+                self.expect(finish, s"expected '$finish' after '/'; a value that begins with '/' is written in quotes")?
+                return Ok(Opens(call, true))
+
+            self.argument(start, finish, call)?
+    end tag
+
+    /** Read an argument, `value` or `name=value`, into `call`. */
+    private argument(*self, start: usize, finish: string, call: &Call) -> Result[unit, BuildError]
+        val from = self.at
+        val quoted = is_quote(self.text[from])
+        val first = self.value(finish)?
+
+        if !quoted then
+            self.space(start, finish)?
+
+            if !self.ends_with(finish) && self.text[self.at] == u8('=') then
+                if !is_name(first) then return Err(self.wrong(from, s"'$first' cannot be the name of an argument"))
+
+                self.at += 1
+                self.space(start, finish)?
+
+                for e in call.named do if e.key == first then
+                    return Err(self.wrong(from, s"the argument '$first' is given twice"))
+
+                call.named.push(squiggly.Entry(first, squiggly.Str(self.value(finish)?)))
+                return Ok(())
+
+        call.args.push(squiggly.Str(first))
+        Ok(())
+    end argument
+
+    /** Read a value: text in quotes, on one line, where a backslash before the quotation mark makes it
+     * part of the text; or a word of letters, digits and `_ - : /`.
+     */
+    private value(*self, finish: string) -> Result[string, BuildError]
+        val from = self.at
+
+        if is_quote(self.text[from]) then return self.quoted()
+
+        while self.at < self.text.len && is_word_byte(self.text[self.at]) do self.at += 1
+
+        // A `/` right before the end of the tag belongs to it: `[= github edadma/juicer/=]`.
+        if self.at > from && self.text[self.at - 1] == u8('/') && self.ends_with(finish) then self.at -= 1
+
+        if self.at == from then
+            return Err(self.wrong(from, s"expected an argument or '$finish'; a value is written in quotes unless it is " +
+                                        "only letters, digits and _ - : /"))
+
+        Ok(self.text[from..<self.at])
+    end value
+
+    private quoted(*self) -> Result[string, BuildError]
+        val from = self.at
+        val mark = self.text[from]
+        var out = str_builder()
+        var kept = from + 1
+        var i = kept
+
+        while i < self.text.len && self.text[i] != u8('\n')
+            if self.text[i] == mark then
+                out.push(self.text[kept..<i])
+                self.at = i + 1
+                return Ok(out.finish())
+
+            if self.text[i] == u8('\\') && i + 1 < self.text.len && self.text[i + 1] == mark then
+                out.push(self.text[kept..<i])
+                kept = i + 1
+                i += 1
+
+            i += 1
+
+        Err(self.wrong(from, "the quotation mark is not closed on its line"))
+    end quoted
+
+    private name(*self, finish: string) -> Result[string, BuildError]
+        val from = self.at
+
+        while self.at < self.text.len && is_name_byte(self.text[self.at]) do self.at += 1
+
+        val name = self.text[from..<self.at]
+
+        if is_name(name) then Ok(name)
+        else Err(self.wrong(from, s"expected the name of a shortcode; write \\${self.opening(finish)} for the bracket itself"))
+
+    private opening(self, finish: string) -> string = if finish == "~]" then "[~" else "[="
+
+    /** Skip white space, inside the tag that begins at `start`. It is an error if the text ends. */
+    private space(*self, start: usize, finish: string) -> Result[unit, BuildError]
+        while self.at < self.text.len && self.text[self.at].is_space() do self.at += 1
+
+        if self.at < self.text.len then Ok(())
+        else Err(self.wrong(start, s"this shortcode's tag is never closed: there is no '$finish' after it"))
+
+    private ends_with(self, finish: string) -> bool =
+        self.at + 1 < self.text.len && self.text[self.at] == finish[0] && self.text[self.at + 1] == finish[1]
+
+    private expect(*self, finish: string, message: string) -> Result[unit, BuildError]
+        if !self.ends_with(finish) then return Err(self.wrong(self.at, message))
+
+        self.at += 2
+        Ok(())
+end Reader
+
+private is_quote(b: u8) -> bool = b == u8('"') || b == u8('\'')
+
+private is_name_byte(b: u8) -> bool = b.is_alnum() || b == u8('_') || b == u8('-')
+
+private is_word_byte(b: u8) -> bool = is_name_byte(b) || b == u8(':') || b == u8('/')
+
+private is_name(s: string) -> bool
+    if s == "" || s[0].is_digit() then return false
+
+    for i in 0..<s.len do if !is_name_byte(s[i]) then return false
+
+    true
+
+// ## Marks
+//
+// A mark is `LEAD`, a kind, the call's number in decimal and `STOP`, each a character from the end of
+// Unicode's last private plane. Markdown takes them for text and a heading's id leaves them out. The
+// first three bytes of all of them are the same, and the last tells them apart.
+
+private const LEAD: u8 = 0x80
+private const ALONE: u8 = 0x81
+private const BEGIN: u8 = 0x82
+private const END: u8 = 0x83
+private const STOP: u8 = 0x84
+private const ZERO: u8 = 0x90
+
+// `LEAD` as a renderer writes it in a link's address.
+private val LEAD_IN_ADDRESS = "%F4%8F%BC%80"
+
+private push_unit(out: *StrBuilder, last: u8) =
+    out.push_char(char(u32(0x10FF00) + u32(last & 0x3F)))
+
+private push_mark(out: *StrBuilder, kind: u8, number: usize)
+    push_unit(out, LEAD)
+    push_unit(out, kind)
+
+    for d in s"$number".bytes do push_unit(out, ZERO + (d - u8('0')))
+
+    push_unit(out, STOP)
+
+private struct Mark
+    kind: u8
+    number: usize
+
+    /** Where the text after it begins. */
+    after: usize
+
+// The character of a mark at `at`, by its last byte.
+private unit_at(text: string, at: usize) -> Option[u8] =
+    if at + 4 <= text.len && text[at] == 0xF4 && text[at + 1] == 0x8F && text[at + 2] == 0xBC then Some(text[at + 3])
+    else None
+
+private mark_at(text: string, at: usize) -> Option[Mark]
+    if unit_at(text, at) != Some(LEAD) then return None
+
+    val kind = unit_at(text, at + 4)?
+    var i = at + 8
+    var n: usize = 0
+
+    loop
+        val u = unit_at(text, i)?
+
+        i += 4
+
+        if u == STOP then return Some(Mark(kind, n, i))
+        if u < ZERO || u > ZERO + 9 || n > 100000000 then return None
+
+        n = n * 10 + usize(u - ZERO)
+end mark_at
+
+/** The deferred calls of one piece of HTML being replaced. */
+private struct Assembly
+    host: Host
+    calls: Buf[&Call]
+    page: squiggly.Value
+    site: squiggly.Value
+    html: string
+    out: StrBuilder
+    open: Buf[&Open]
+
+    run(*self) -> Result[string, BuildError]
+        val html = self.html
+        var from: usize = 0
+
+        loop
+            val (at, m) = self.next_mark(from) match
+                Some(found) -> found
+                None -> break
+            val before = html[from..<at]
+            val opened = before.trim_end()
+            val closing = if opened.ends_with("<p>") then only_marks_until(html, at) else None
+
+            closing match
+                Some(end) ->
+                    self.out.push(opened[0..<opened.len - 3])
+
+                    var i = at
+
+                    while i < end
+                        mark_at(html, i) match
+                            Some(m) ->
+                                self.replace(m)?
+                                i = m.after
+                            None -> i += 1
+
+                    from = end + 4
+                None ->
+                    self.out.push(before)
+                    self.replace(m)?
+                    from = m.after
+
+        self.open.pop() match
+            Some(o) -> return Err(o.call.wrong(torn(o.call.name)))
+            None -> ()
+
+        self.out.push(html[from..<html.len])
+
+        val done = self.out.finish()
+
+        if done.contains(LEAD_IN_ADDRESS) then
+            return Err(self.calls[0].wrong("a deferred shortcode on this page is in a link's address, where it cannot be expanded"))
+
+        Ok(done)
+    end run
+
+    /** The next mark of a call of this page, and where it is. */
+    private next_mark(self, from: usize) -> Option[(usize, Mark)]
+        var at = from
+
+        loop
+            at = self.html.index_of_byte_from(0xF4, at)?
+
+            mark_at(self.html, at) match
+                Some(m) -> if m.number < self.calls.len() then return Some((at, m))
+                None -> ()
+
+            at += 1
+    end next_mark
+
+    private replace(*self, m: Mark) -> Result[unit, BuildError]
+        if m.number >= self.calls.len() then return Ok(())
+
+        val call = self.calls[m.number]
+
+        if m.kind == ALONE then self.out.push(self.expansion(*call, None)?)
+        elif m.kind == BEGIN then
+            self.open.push(Open(call, self.out))
+            self.out = str_builder()
+        else
+            val o = self.open.pop() match
+                Some(o) -> o
+                None -> return Err(call.wrong(torn(call.name)))
+
+            if o.call != call then return Err(o.call.wrong(torn(o.call.name)))
+
+            val content = self.out.finish()
+
+            self.out = o.outer
+            self.out.push(self.expansion(*call, Some(content))?)
+
+        Ok(())
+    end replace
+
+    private expansion(self, call: Call, content: Option[string]) -> Result[string, BuildError] =
+        render_call(self.host, call, content, Some((self.page, self.site)))
+end Assembly
+
+private torn(name: string) -> string =
+    s"the body of the shortcode '$name' is not whole after Markdown: its beginning and its end are in different places"
+
+// Where the `</p>` is that ends the paragraph `at` is in, if there is only white space and marks
+// before it.
+private only_marks_until(html: string, at: usize) -> Option[usize]
+    var i = at
+
+    while i < html.len
+        mark_at(html, i) match
+            Some(m) -> i = m.after
+            None ->
+                if html[i..<html.len].starts_with("</p>") then return Some(i)
+                if !html[i].is_space() then return None
+
+                i += 1
+
+    None
+end only_marks_until

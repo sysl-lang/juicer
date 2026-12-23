@@ -1,0 +1,265 @@
+module sh.sysl.juicer
+@tests
+
+import sh.sysl.squiggly
+import sysl.text.Search
+
+// A page of a site that has some shortcodes, its Markdown beginning on line 5 of its file.
+
+private shortcodes() -> Fixture
+    val f = fixture()
+
+    f.write("shortcodes/note.html", "<aside>{{ .content }}</aside>")
+    f.write("shortcodes/show.html", "<{{ .args | join ',' }}|{{ .title }}|{{ .content }}>")
+    f.write("shortcodes/pagebadge.html", "<b>{{ .page.title }}</b>")
+    f.write("shortcodes/box.html", "<div>{{ .page.title }}:{{ .content }}</div>")
+    f.write("shortcodes/scope.html", "{{ if .page }}page{{ else }}no page{{ end }} {{ if .site }}site{{ else }}no site{{ end }}")
+    f
+
+private read(f: Fixture, text: string) -> Result[Expanded, BuildError]
+    val host = host_of(f)
+
+    expand_shortcodes(host, sysl.path.join(host.site.config.source, "content/p.md"), 5, text)
+
+// The first pass alone.
+private expanded(text: string) -> string
+    val f = shortcodes()
+
+    defer f.remove()
+
+    told(f, read(f, text).map(_.text))
+
+// Both passes, with this for Markdown between them.
+private through(text: string, markdown: &Fn(string) -> string) -> string
+    val f = shortcodes()
+
+    defer f.remove()
+
+    finished(f, text, markdown)
+
+private finished(f: Fixture, text: string, markdown: &Fn(string) -> string) -> string
+    val page = obj([("title", str("Welcome"))])
+    val site = obj([("title", str("My Site"))])
+
+    read(f, text) match
+        Ok(e) -> told(f, e.finish(markdown(e.text), page, site))
+        Err(e) -> told(f, Err(e))
+
+private paragraph(text: string) -> string = s"<p>${text.trim()}</p>\n"
+
+// Each piece of text between blank lines as a paragraph, as Markdown has it.
+private paragraphs(text: string) -> string
+    var out = ""
+
+    for p in sysl.text.split(text, "\n\n") do out = out + paragraph(p)
+
+    out
+
+// ## Before Markdown
+
+@test("a shortcode with a body gives its template the body")
+with_body()
+    assert_eq(expanded("a\n[= note =]Hi[= /note =]\nb"), "a\n<aside>Hi</aside>\nb")
+
+@test("a shortcode with no body has no content")
+without_body()
+    assert_eq(expanded("[= show \"x\" /=]."), "<x||>.")
+
+@test("text with no shortcodes is unchanged")
+no_shortcodes()
+    for text in ["", "plain", "[a](b) [ ] [", "a =] b ~] c", "[x", "é[é]é\n"] do assert_eq(expanded(text), text)
+
+@test("shortcodes nest, the inner ones first")
+nesting()
+    assert_eq(expanded("[= note =]a[= note =]b[= show 'c' /=][= /note =]d[= /note =]"),
+              "<aside>a<aside>b<c||></aside>d</aside>")
+
+@test("arguments are words or text in quotes, named or not")
+arguments()
+    assert_eq(expanded("[= show one 'two 2' title=\"a b\" three /=]"), "<one,two 2,three|a b|>")
+    assert_eq(expanded("[=show edadma/juicer a:b-c_d 12 title = x/=]"), "<edadma/juicer,a:b-c_d,12|x|>")
+    assert_eq(expanded("[= show\n  'a'\n  title='b'\n/=]"), "<a|b|>")
+    assert_eq(expanded("[= show edadma/juicer/=]"), "<edadma/juicer||>")
+    assert_eq(expanded("[= show a=]b[= / show =]"), "<a||b>")
+
+@test("a quoted argument may hold the end of a tag, its own quotation mark and any letters")
+quoted_arguments()
+    assert_eq(expanded("[= show \"a =] b\" /=]"), "<a =] b||>")
+    assert_eq(expanded(raw"[= show 'it\'s' /=]"), "<it's||>")
+    assert_eq(expanded("[= show \"say \\\"hi\\\" é\" 'C:\\x' /=]"), "<say \"hi\" é,C:\\x||>")
+    assert_eq(expanded("[= show '' /=]"), "<||>")
+
+@test("a backslash writes the bracket itself")
+escaped()
+    assert_eq(expanded(raw"\[= note =]x\[= /note =]"), "[= note =]x[= /note =]")
+    assert_eq(expanded(raw"\[~ note /~]"), "[~ note /~]")
+    assert_eq(expanded(raw"[= note =]\[= x =][= /note =]"), "<aside>[= x =]</aside>")
+    assert_eq(expanded(raw"`\[=` and \\[= x"), raw"`[=` and \[= x")
+
+@test("what only looks like a shortcode is left alone, and so is the backslash before it")
+lookalikes()
+    for text in ["[==>  ]", "[~~old~~](/a)", "[~5 minutes]", "[~old~](/a)", "[~/docs](/a)", raw"\[x]", raw"\[==]", raw"\[~~x~~]"]
+        assert_eq(expanded(text), text)
+
+@test("shortcodes are found in code")
+in_code()
+    assert_eq(expanded("```\n[= show a /=]\n```\n"), "```\n<a||>\n```\n")
+
+@test("a shortcode before Markdown sees neither the page nor the site")
+immediate_scope()
+    assert_eq(expanded("[= scope /=]"), "no page no site")
+
+@test("a mistake in a shortcode names the page's file and line")
+mistakes()
+    for (text, line, message) in [
+            ("a\n[= nosuch /=]", 6, "there is no shortcode 'nosuch' in 'shortcodes' of the site or its themes"),
+            ("[= note =]a", 5, "the shortcode 'note' is never ended: write [= /note =] after its body, or /=] if it has none"),
+            ("\n\n[~ box ~]a", 7, "the shortcode 'box' is never ended: write [~ /box ~] after its body, or /~] if it has none"),
+            ("a\n\n[= /note =]", 7, "this ends a shortcode 'note' that was not begun"),
+            ("[= note =]\n[= show =]\n[= /note =]", 7, "this ends 'note', but '[= show', begun on line 6, has not ended"),
+            ("[= note =]\n[~ /note ~]", 6, "this ends 'note', but '[= note', begun on line 5, has not ended"),
+            ("[= note", 5, "this shortcode's tag is never closed: there is no '=]' after it"),
+            ("[= note a\n\n", 5, "this shortcode's tag is never closed: there is no '=]' after it"),
+            ("x [=", 5, "this shortcode's tag is never closed: there is no '=]' after it"),
+            ("[= =]", 5, raw"expected the name of a shortcode; write \[= for the bracket itself"),
+            ("[= 5 =]", 5, raw"expected the name of a shortcode; write \[= for the bracket itself"),
+            ("[~ é ~]", 5, raw"expected the name of a shortcode; write \[~ for the bracket itself"),
+            ("[= show\n'a\nb' /=]", 6, "the quotation mark is not closed on its line"),
+            ("[= show a.png /=]", 5, "expected an argument or '=]'; a value is written in quotes unless it is only letters, digits and _ - : /"),
+            ("[= show a= /=]", 5, "expected an argument or '=]'; a value is written in quotes unless it is only letters, digits and _ - : /"),
+            ("[= show /a/ /=]", 5, "expected '=]' after '/'; a value that begins with '/' is written in quotes"),
+            ("[= show 1=2 /=]", 5, "'1' cannot be the name of an argument"),
+            ("[= show a=1\na=2 /=]", 6, "the argument 'a' is given twice"),
+            ("[= /note x =]", 5, "expected '=]' after the name in an ending tag")]
+        assert_eq(expanded(text), s"content/p.md:$line: $message")
+
+@test("an argument cannot take the name of something else the template sees")
+clashes()
+    val why = "here: its template has something else under that name"
+
+    assert_eq(expanded("[= show args=a /=]"), s"content/p.md:5: an argument of a shortcode cannot be called 'args' $why")
+    assert_eq(expanded("[= show content=a =]b[= /show =]"),
+              s"content/p.md:5: an argument of a shortcode cannot be called 'content' $why")
+    assert_eq(expanded("[= show content=a /=]"), "<||a>")
+    assert_eq(expanded("[~ show page=a /~]"), s"content/p.md:5: an argument of a shortcode cannot be called 'page' $why")
+    assert_eq(expanded("[= scope page=a /=]"), "page no site")
+
+@test("a mistake in a shortcode's template is reported there, with the call")
+template_mistakes()
+    val f = shortcodes()
+
+    defer f.remove()
+
+    f.write("shortcodes/bad.html", "\n{{ relURL .content }}")
+    assert_eq(finished(f, "a\n[= bad /=]", paragraph),
+              "shortcodes/bad.html:2: `relURL`: expected a string, but got null, in the shortcode 'bad' called at content/p.md:6")
+    assert_eq(finished(f, "a\n\n[~ bad /~]", paragraph),
+              "shortcodes/bad.html:2: `relURL`: expected a string, but got null, in the shortcode 'bad' called at content/p.md:7")
+    f.write("shortcodes/bad.html", "{{ if }}")
+
+    val said = finished(f, "[= bad /=]", paragraph)
+
+    assert(said.starts_with("shortcodes/bad.html:1: "), said)
+
+@test("a shortcode's template may include a partial and call markdownify")
+shortcode_partial()
+    val f = shortcodes()
+
+    defer f.remove()
+
+    f.write("partials/icon.html", "({{ .args.head }})")
+    f.write("shortcodes/tip.html", "{{ partial 'icon' . }}{{ markdownify .content }}")
+    assert_eq(finished(f, "[= tip x =]b[= /tip =]", s -> s), "(x)<p>b</p>")
+
+// ## After Markdown
+
+@test("a deferred shortcode sees the page and the site")
+deferred_scope()
+    assert_eq(through("Before.\n\n[~ pagebadge /~]\n\nAfter.", paragraphs),
+              "<p>Before.</p>\n<b>Welcome</b>\n<p>After.</p>\n")
+    assert_eq(through("[~ scope /~]", s -> s), "page site")
+
+@test("a deferred shortcode can list the pages of its section")
+deferred_section()
+    val f = shortcodes()
+
+    defer f.remove()
+
+    f.write("shortcodes/list.html", "<ul>{{ for p <- .page.pages }}<li><a href=\"{{ p.url }}\">{{ p.title }}</a></li>{{ end }}</ul>")
+
+    val pages = squiggly.list_of([obj([("url", str("/blog/first/")), ("title", str("First post"))]),
+                                  obj([("url", str("/blog/second/")), ("title", str("Second post"))])])
+    val e = read(f, "[~ list /~]").unwrap()
+
+    assert_eq(told(f, e.finish(paragraph(e.text), obj([("pages", pages)]), obj([]))),
+              "<ul><li><a href=\"/blog/first/\">First post</a></li><li><a href=\"/blog/second/\">Second post</a></li></ul>\n")
+
+@test("html with no deferred shortcodes is unchanged")
+deferred_none()
+    assert_eq(through("plain [~5]", s -> s"<p>$s</p>"), "<p>plain [~5]</p>")
+
+@test("a deferred shortcode's arguments do not go through Markdown")
+deferred_arguments()
+    assert_eq(through("[~ show \"a -- *b*\" title='<c>' /~]", s -> s.replace_all("\"", "&quot;").replace_all("*", "?")),
+              "<a -- *b*|<c>|>")
+
+@test("a deferred shortcode's body goes through Markdown")
+deferred_body()
+    assert_eq(through("[~ box ~]\n\nbody\n\n[~ /box ~]\n\nafter", paragraphs),
+              "<div>Welcome:\n<p>body</p>\n</div>\n<p>after</p>\n")
+    assert_eq(through("[~ box ~]a[~ box ~]b[~ /box ~][~ /box ~]", s -> s), "<div>Welcome:a<div>Welcome:b</div></div>")
+
+@test("a paragraph gives way only where there is nothing else in it")
+deferred_paragraph()
+    assert_eq(through("[~ pagebadge /~]\n[~ pagebadge /~]", paragraph), "<b>Welcome</b><b>Welcome</b>\n")
+    assert_eq(through("see [~ pagebadge /~]", paragraph), "<p>see <b>Welcome</b></p>\n")
+    assert_eq(through("[~ pagebadge /~] here", paragraph), "<p><b>Welcome</b> here</p>\n")
+
+@test("the two kinds nest in one another")
+deferred_nesting()
+    assert_eq(through("[= note =][~ pagebadge /~][= /note =]", s -> s), "<aside><b>Welcome</b></aside>")
+    assert_eq(through("[~ box ~][= note =]x[= /note =][~ /box ~]", s -> s), "<div>Welcome:<aside>x</aside></div>")
+
+@test("many deferred shortcodes keep their order, and a piece may be finished twice")
+deferred_many()
+    val f = shortcodes()
+
+    defer f.remove()
+
+    var text = ""
+    var want = ""
+
+    for i in 0..<123
+        text = text + s"[~ show n$i /~]"
+        want = want + s"<n$i||>"
+
+    val e = read(f, text).unwrap()
+
+    assert_eq(told(f, e.finish(e.text, obj([]), obj([]))), want)
+    assert_eq(told(f, e.finish(e.text, obj([]), obj([]))), want)
+
+@test("the characters of a mark in a page that did not come from a call are text")
+deferred_forged()
+    val lead = "\u{10FF00}"
+    val forged = s"$lead\u{10FF01}\u{10FF17}\u{10FF04} $lead 🙂 $lead$lead"
+
+    assert_eq(through(s"$forged[~ pagebadge /~]", s -> s), s"$forged<b>Welcome</b>")
+
+@test("a deferred body that Markdown separates is an error at its call")
+deferred_torn()
+    val torn = "content/p.md:6: the body of the shortcode 'box' is not whole after Markdown: its beginning and its end are in different places"
+    val f = shortcodes()
+
+    defer f.remove()
+
+    val e = read(f, "\n[~ box ~]x[~ /box ~]").unwrap()
+    val middle = e.text.index_of("x").expect("the body")
+
+    assert_eq(told(f, e.finish(e.text[0..<middle], obj([]), obj([]))), torn)
+    assert_eq(told(f, e.finish(e.text[middle..<e.text.len], obj([]), obj([]))), torn)
+
+@test("a deferred shortcode in a link's address is an error")
+deferred_in_address()
+    val said = through("[~ pagebadge /~]", _ -> "<a href=\"%F4%8F%BC%80%F4%8F%BC%81\">x</a>")
+
+    assert_eq(said, "content/p.md:5: a deferred shortcode on this page is in a link's address, where it cannot be expanded")

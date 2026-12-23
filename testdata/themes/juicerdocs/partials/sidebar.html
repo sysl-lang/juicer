@@ -1,0 +1,17 @@
+<nav id="juicerdocs-sidebar" aria-label="Site navigation" class="juicerdocs-nav">
+  {{ // `nav` in site.toml is an explicit order the author wrote, so it wins.
+     // Without it the sidebar follows the content tree. }}
+  {{ if .site.nav }}
+    {{ partial 'nav-config' . }}
+  {{ else }}{{ if .site.root }}
+    <ul class="juicerdocs-nav-list">
+      {{ for sec <- .site.root.subsections }}
+        <li class="juicerdocs-nav-section">
+          <a href="{{ sec.url }}" data-juicerdocs-nav-link class="juicerdocs-nav-heading">{{ sec.title }}</a>
+          {{ partial 'nav-children' sec }}
+        </li>
+      {{ end }}
+    </ul>
+  {{ end }}{{ end }}
+</nav>
+{{ partial 'sidebar-init' . }}
