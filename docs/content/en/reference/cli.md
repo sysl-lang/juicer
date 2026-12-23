@@ -42,7 +42,7 @@ juicer build -s blog -D -F
 | `-s`, `--source <p>`  | `.`                  | Site source directory. |
 | `-d`, `--dest <p>`    | `<src>/<publicDir>`  | Output directory. Overrides the `publicDir` config key. |
 | `-D`, `--drafts`      | off                  | Include pages with `draft: true` frontmatter. Drafts are normally invisible to every downstream consumer — TOC, sitemap, search index, section listings. |
-| `-F`, `--future`      | off                  | Include pages whose parsed `date:` is past the current build time. Future-skip applies only to pages with **explicit** `date:` frontmatter — mtime-fallback dates are never future-skipped. Pages in the `eventsSection` (default `events`) are also exempt from future-skip. |
+| `-F`, `--future`      | off                  | Include pages whose parsed `date:` is past the current build time. Future-skip applies only to pages with **explicit** `date:` frontmatter. Pages in the `eventsSection` (default `events`) are also exempt from future-skip. |
 
 [= tip =]
 The classic CI build, e.g. for a GitHub Pages workflow:

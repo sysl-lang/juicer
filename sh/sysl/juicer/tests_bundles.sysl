@@ -260,3 +260,97 @@ bundle_source()
     assert(html.starts_with(s"$dir|$dir|"), html)
     assert(html.contains(s"<p>$dir</p>\n$dir"), html)
 end bundle_source
+
+// ## Files that a page's settings name
+
+/** What a home page writes of a page called `Trip`. */
+private from_home(what: string) -> string = s"{{ for p <- .site.pages }}{{ if p.title = 'Trip' }}$what{{ end }}{{ end }}"
+
+@test("the name of a picture beside a page is its address in the page's record, so other pages find it")
+named_picture()
+    val f = site_of(from_home("{{ p.cover }} {{ relURL p.cover }} {{ v := imageVariants p.cover }}{{ v.original }} {{ v.originalWidth }}"),
+                    "{{ .page.cover }} {{ relURL .page.cover }} {{ v := imageVariants .page.cover }}{{ v.original }} {{ v.originalWidth }}")
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x.org/sub/\"\n")
+    page(f, "02-trip/a.md", "Trip", "cover: \" my cover.png\"\n")
+    place(f, "content/02-trip/my cover.png", png_of(16, 12))
+    built(f)
+
+    val found = "/trip/my%20cover.png /sub/trip/my%20cover.png /sub/trip/my%20cover.png 16"
+
+    assert_eq(f.out("index.html"), found)
+    assert_eq(f.out("trip/a/index.html"), found)
+end named_picture
+
+@test("each setting that names files does so, as a name, a list or a map with a src, and keeps the rest of a map")
+named_files()
+    val f = site_of(from_home("{{ p.image }} {{ p.ogImage }} {{ p.hero }} {{ p.audio }}|{{ for x <- p.photos }}{{ if x = (toString x) }}{{ x }}{{ else }}{{ x.src }} {{ x.alt }}{{ end }};{{ end }}" +
+                              "{{ p.gallery.src }}|{{ p.other }}") +
+                    "|{{ for x <- .site.photos }}{{ x.src }};{{ end }}", "x")
+
+    defer f.remove()
+
+    page(f, "trip/_index.md", "Trip",
+         "image: a.jpg\nogImage: ./a.jpg\nhero: a.jpg\naudio: a.mp3\nother: a.jpg\n" +
+         "photos:\n  - a.jpg\n  - {src: a.jpg, alt: A}\ngallery: {src: a.jpg}\n")
+
+    for name in ["a.jpg", "a.mp3"] do f.write(s"content/trip/$name", "x")
+
+    built(f)
+    assert_eq(f.out("index.html"), "/trip/a.jpg /trip/a.jpg /trip/a.jpg /trip/a.mp3|/trip/a.jpg;/trip/a.jpg A;/trip/a.jpg|a.jpg|/trip/a.jpg;/trip/a.jpg;")
+end named_files
+
+@test("a name of a file that is not beside the page, a path and a whole address stay as they are")
+named_elsewhere()
+    val f = site_of(from_home("{{ p.image }}|{{ p.cover }}|{{ p.hero }}|{{ p.heroImage }}"), "x")
+
+    defer f.remove()
+
+    page(f, "trip/_index.md", "Trip", "image: none.jpg\ncover: /a.jpg\nhero: https://there.org/a.jpg\nheroImage: \"\"\n")
+    f.write("content/trip/a.jpg", "x")
+    built(f)
+    assert_eq(f.out("index.html"), "none.jpg|/a.jpg|https://there.org/a.jpg|")
+end named_elsewhere
+
+@test("a picture beside an index is found by the pages that inherit its name, and one of a page's own beside itself")
+inherited_picture()
+    val f = site_of("x", "{{ .page.image }}")
+
+    defer f.remove()
+
+    page(f, "trip/_index.md", "T", "cascade: {image: a.jpg}\n")
+    page(f, "trip/deep/one.md", "One")
+    page(f, "trip/deep/two.md", "Two", "image: b.jpg\n")
+    page(f, "trip/deep/three.md", "Three", "image: a.jpg\n")
+    page(f, "trip/near/four.md", "Four")
+    f.write("content/trip/a.jpg", "x")
+    f.write("content/trip/deep/b.jpg", "x")
+    f.write("content/trip/near/a.jpg", "x")
+    built(f)
+    assert_eq(f.out("trip/deep/one/index.html"), "/trip/a.jpg")
+    assert_eq(f.out("trip/deep/two/index.html"), "/trip/deep/b.jpg")
+    assert_eq(f.out("trip/deep/three/index.html"), "a.jpg")
+    assert_eq(f.out("trip/near/four/index.html"), "/trip/near/a.jpg")
+end inherited_picture
+
+@test("a picture beside a page is that of its language, in the page's tags for social cards and in the feed too")
+named_by_language()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x.org/sub/\"\nlanguages = [\"en\", \"fr\"]\ndefaultLanguageInRoot = true\n")
+    f.write("layouts/_default/file.html", "{{ ogTags .page }}")
+
+    for l in ["en", "fr"]
+        page(f, s"$l/trip/a.md", "A", "date: 2026-01-01\nimage: a.jpg\naudio: my a.mp3\n")
+        f.write(s"content/$l/trip/a.jpg", l)
+        f.write(s"content/$l/trip/my a.mp3", l)
+
+    built(f)
+    assert(f.out("trip/a/index.html").contains("content=\"http://x.org/sub/trip/a.jpg\""), f.out("trip/a/index.html"))
+    assert(f.out("fr/trip/a/index.html").contains("content=\"http://x.org/sub/fr/trip/a.jpg\""), f.out("fr/trip/a/index.html"))
+    assert(f.out("feed.xml").contains("href=\"http://x.org/sub/trip/my%20a.mp3\""), f.out("feed.xml"))
+end named_by_language

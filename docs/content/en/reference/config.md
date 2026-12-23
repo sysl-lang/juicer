@@ -195,7 +195,7 @@ a docs site that doesn't set them renders unchanged.
 |--------------|-----------|------|
 | `paginate`     | (none)    | Default slice size for section index pages. When unset, sections render in a single page no matter how many children they have. |
 | `sortBy`       | `weight`  | Order section pages: `"date"` (newest first), `"title"` (alphabetical), or `"weight"` (juicer's default — `weight` ascending) |
-| `dateArchives` | `false`   | Emit `/<year>/` and `/<year>/<month>/` archive pages from posts' parsed dates. Requires matching `date-year.html` / `date-month.html` layouts; missing layouts are silent skips. Only pages with **explicit** `date:` frontmatter are included — mtime-fallback dates don't pollute the archive. |
+| `dateArchives` | `false`   | Emit `/<year>/` and `/<year>/<month>/` archive pages from posts' parsed dates. Requires matching `date-year.html` / `date-month.html` layouts; missing layouts are silent skips. Only pages with **explicit** `date:` frontmatter are included. |
 | `dateFormat`   | (none)    | Reserved for future per-site date-format overrides. Not yet wired up; templates use the built-in `dateLong` / `dateShort` / `dateISO` helpers for now. |
 
 [= note =]
@@ -321,7 +321,7 @@ enabled  = true
 widths   = [320, 640, 960, 1280]
 formats  = ["webp", "original"]   # most-modern first; "original" passes through
 quality  = 80
-cacheDir = ".image-cache"          # under dst; variants land here
+cacheDir = "juicer-images"         # under dst; variants land here
 ```
 
 | Key        | Default                            | What |
@@ -330,7 +330,7 @@ cacheDir = ".image-cache"          # under dst; variants land here
 | `widths`   | `[320, 640, 960, 1280]`            | Target widths in pixels. Widths ≥ the source's own width are dropped (no upscaling); the source's exact width is always included. |
 | `formats`  | `["webp", "original"]`             | Output formats in priority order. Known: `webp`, `avif`, `jpeg`, `png`, `original`. Unknown names are dropped. |
 | `quality`  | `80`                               | Encoder quality (1–100). Used for lossy formats; `png` ignores it. |
-| `cacheDir` | `".image-cache"`                   | Directory under `dst` where generated variants live. Content-hashed filenames mean re-runs on unchanged sources make nothing again. |
+| `cacheDir` | `"juicer-images"`                   | Directory under `dst` where generated variants live. Content-hashed filenames mean re-runs on unchanged sources make nothing again. The name does not begin with a dot, because some hosts and upload tools leave such directories out: GitHub's `actions/upload-pages-artifact` does from v4 on. |
 
 **Encoder.** Juicer resizes and encodes the images itself; there is nothing to
 install. Animations and SVG images are used as they are.

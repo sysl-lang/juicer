@@ -14,8 +14,8 @@ the Scala tests are without it here, as `htmlDir` is `""` unless a site sets it 
 | Verdict | Tests |
 |---|---|
 | covered | 270 |
-| ported | 41 |
-| changed | 13 |
+| ported | 40 |
+| changed | 14 |
 | not applicable | 2 |
 | all | 326 |
 
@@ -585,4 +585,4 @@ the Scala tests are without it here, as `htmlDir` is `""` unless a site sets it 
 |---|---|---|
 | expose .page.wordCount and .page.readingTime from rendered prose | covered | render: "words are counted, and the time they take is rounded up" |
 | round .page.readingTime up and floor at 1 for non-empty pages | covered | the same |
-| fall back to filesystem mtime for .page.date when frontmatter has none | ported | render: "a page without a date has its file's, and one that is no date is a warning" |
+| fall back to filesystem mtime for .page.date when frontmatter has none | changed | Y1. render: "a page without a date has none in any form …"; graph: "in a pattern a page without a date has its file's …" |

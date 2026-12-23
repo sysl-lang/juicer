@@ -62,7 +62,7 @@ id     = "pastor-tom"
 name   = "Tom Whitfield"
 role   = "Lead Pastor"
 bio    = "Tom has served Grace since 2014. Husband to Linda, dad to three. Preaches mostly through books of the Bible, slowly."
-avatar = "/img/pastor-tom.png"
+avatar = "/img/pastor-tom.svg"
 email  = "tom@gracecommunity.example"
 
 [[authors.links]]
@@ -74,21 +74,21 @@ id     = "pastor-mark"
 name   = "Mark Inouye"
 role   = "Associate Pastor — Discipleship"
 bio    = "Mark oversees small groups and adult education. Joined the staff in 2020 after ten years overseas in Japan."
-avatar = "/img/pastor-mark.png"
+avatar = "/img/pastor-mark.svg"
 
 [[authors]]
 id     = "ben"
 name   = "Ben Carter"
 role   = "Director of Children's Ministry"
 bio    = "Ben runs Sunday-morning kids' programming and the Wednesday-night youth group."
-avatar = "/img/ben.png"
+avatar = "/img/ben.svg"
 
 [[authors]]
 id     = "miriam"
 name   = "Miriam Olesinski"
 role   = "Music Director"
 bio    = "Miriam leads the choir and the worship team. Classically trained organist; teaches piano on the side."
-avatar = "/img/miriam.png"
+avatar = "/img/miriam.svg"
 
 # Optional: Church JSON-LD on the homepage. Helps Google Maps surface
 # the building's Knowledge Panel.

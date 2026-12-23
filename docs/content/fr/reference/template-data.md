@@ -52,10 +52,8 @@ Vues organisées du flux d'articles — les mêmes données, découpées de deux
 
 `.site.posts` est la liste plate, plus récent d'abord. Une page est incluse si elle
 a une `date:` analysée explicite dans le frontmatter, n'est pas un index de section
-(`_index.md`), et n'est pas marquée `static: true`. Les dates issues du repli sur la
-mtime du système de fichiers ne **comptent pas** — seules les dates rédigées y
-entrent. Le résultat est exactement l'ensemble de pages qu'un blogue ou un site
-d'actualités appellerait « les articles ».
+(`_index.md`), et n'est pas marquée `static: true`. Le résultat est exactement
+l'ensemble de pages qu'un blogue ou un site d'actualités appellerait « les articles ».
 
 `.site.pagesByYear` groupe la même liste par année calendaire, avec les années
 décroissantes et les pages au sein de chaque année toujours plus récent d'abord :
@@ -325,7 +323,7 @@ L'enregistrement enrichi de la page courante :
 | `.page.prev`           | `Map?`    | Page précédente dans la section |
 | `.page.tags`           | `List[String]` | `tags` du frontmatter (toujours une liste, même rédigés comme une simple chaîne) |
 | `.page.categories`     | `List[String]` | `categories` du frontmatter, normalisées de la même façon |
-| `.page.date`           | `OffsetDateTime` | Date de publication analysée (frontmatter `date` ou repli sur la mtime du système de fichiers) |
+| `.page.date`           | `OffsetDateTime` | Date de publication analysée, du frontmatter `date`. Une page qui n'en a pas n'a aucun de ces quatre champs |
 | `.page.dateISO`        | `String`  | `2024-03-12T00:00:00Z` — pour `<time datetime=...>` |
 | `.page.dateLong`       | `String`  | `March 12, 2024` — pour le corps de texte |
 | `.page.dateShort`      | `String`  | `2024-03-12` — pour les listes compactes |
@@ -496,6 +494,31 @@ gabarit n'a pas besoin de savoir où :
 Déplacez le paquet vers une URL différente, le layout fonctionne toujours. Les
 chemins absolus (`/static/hero.jpg`) continuent de se résoudre depuis la racine
 source — la préférence de paquet ne s'active que pour les chemins nus.
+
+### Fichiers nommés dans le frontmatter
+
+Une page peut nommer dans son propre frontmatter un fichier à côté d'elle,
+sans `/` de tête :
+
+```yaml
+---
+title: Islande
+cover: hero.jpg
+photos:
+  - skogafoss.jpg
+---
+```
+
+L'enregistrement de la page a à sa place l'adresse du fichier depuis la
+racine du site, ici `/iceland-2024/hero.jpg`, encodée comme un lien la
+demande. `relURL`, `absURL`, `imageVariants`, `ogTags` et les autres le
+trouvent donc depuis toute page qui montre l'enregistrement, comme une carte
+de la page d'accueil. Les clés sont `image`, `ogImage`, `cover`, `hero`,
+`heroImage`, `photos`, `gallery`, `audio`, `audioURL`, `videoURL` et
+`enclosure`, chacune une adresse, une table qui en a une comme `src`, ou une
+liste de l'une ou l'autre. Un nom hérité d'une `cascade` peut être celui d'un
+fichier à côté de l'index qui le transmet. Un nom qui n'est celui d'aucun
+fichier publié à côté de la page reste tel qu'il est écrit.
 
 ### Quand NE PAS utiliser un paquet
 

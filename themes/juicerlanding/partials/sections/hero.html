@@ -4,7 +4,7 @@
        subheadline   = "..."
        primaryCta    = { label = "Start free", url = "/signup/" }
        secondaryCta  = { label = "View on GitHub", url = "https://..." }
-       codeSnippet   = "..."   # rendered in a <pre><code>
+       codeSnippet   = "..."   # plain text, shown in a <pre><code>
        codeLang      = "html"  # for the language tag chip
        screenshot    = "/img/screenshots/dashboard.png"
        eyebrow       = "v1.0 — privacy-first analytics"
@@ -33,7 +33,7 @@
           <span class="juicerlanding-code-dot"></span>
           {{ if .site.hero.codeLang }}<span class="juicerlanding-code-lang">{{ .site.hero.codeLang }}</span>{{ end }}
         </div>
-        <pre class="juicerlanding-code-body"><code>{{ .site.hero.codeSnippet }}</code></pre>
+        <pre class="juicerlanding-code-body"><code>{{ htmlEscape .site.hero.codeSnippet }}</code></pre>
       </div>
     </div>
     {{ else }}{{ if .site.hero.screenshot }}

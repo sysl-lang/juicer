@@ -52,10 +52,8 @@ Curated views of the post stream — the same data, sliced two ways.
 
 `.site.posts` is the flat list, newest first. A page is included if it
 has an explicit parsed `date:` in frontmatter, is not a section index
-(`_index.md`), and is not flagged `static: true`. Filesystem-mtime
-fallback dates do **not** count — only authored dates make it in. The
-result is exactly the set of pages a blog or news site would call "the
-posts."
+(`_index.md`), and is not flagged `static: true`. The result is exactly
+the set of pages a blog or news site would call "the posts."
 
 `.site.pagesByYear` groups the same list by calendar year, with years
 descending and pages within each year still newest-first:
@@ -324,7 +322,7 @@ The current page's enriched record:
 | `.page.prev`           | `Map?`    | Previous page in section |
 | `.page.tags`           | `List[String]` | Frontmatter `tags` (always a list, even when authored as a single string) |
 | `.page.categories`     | `List[String]` | Frontmatter `categories`, normalized the same way |
-| `.page.date`           | `OffsetDateTime` | Parsed publication date (frontmatter `date` or filesystem mtime fallback) |
+| `.page.date`           | `OffsetDateTime` | Parsed publication date, from frontmatter `date`. A page without one has none of these four |
 | `.page.dateISO`        | `String`  | `2024-03-12T00:00:00Z` — for `<time datetime=...>` |
 | `.page.dateLong`       | `String`  | `March 12, 2024` — for body copy |
 | `.page.dateShort`      | `String`  | `2024-03-12` — for compact lists |
@@ -496,6 +494,31 @@ and the template doesn't need to know where:
 Move the bundle to a different URL, the layout still works. Absolute
 paths (`/static/hero.jpg`) continue to resolve from the source root —
 the bundle preference only kicks in for bare paths.
+
+### Files named in frontmatter
+
+A page may name a file beside it in its own frontmatter, without a
+leading `/`:
+
+```yaml
+---
+title: Iceland
+cover: hero.jpg
+photos:
+  - skogafoss.jpg
+---
+```
+
+The page's record has the file's address from the top of the site in
+its place, here `/iceland-2024/hero.jpg`, percent-encoded as a link
+needs it. `relURL`, `absURL`, `imageVariants`, `ogTags` and the rest
+therefore find it from any page that shows the record, such as a card
+on the home page. The keys are `image`, `ogImage`, `cover`, `hero`,
+`heroImage`, `photos`, `gallery`, `audio`, `audioURL`, `videoURL` and
+`enclosure`, each an address, a map with one as its `src`, or a list of
+either. A name inherited from a `cascade` may be of a file beside the
+index that passes it down. A name that no published file beside the page
+has stays as it is written.
 
 ### When NOT to use a bundle
 

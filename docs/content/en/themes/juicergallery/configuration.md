@@ -93,7 +93,7 @@ Standard juicer keys plus a few gallery-specific ones.
 | Key         | Type     | What |
 |-------------|----------|------|
 | `title`     | `String` | Required — the gallery's display name. |
-| `date`      | `String` | Used for sort order on the home cover-grid (newest first). |
+| `date`      | `String` | Used for sort order on the home cover-grid (newest first). A gallery without one comes last and shows no date. |
 | `cover`     | `String` | Path to the cover image. Required for the gallery to appear on the home grid. |
 | `coverAlt`  | `String` | Alt text for the cover image. Falls back to the title. |
 | `summary`   | `String` | Short description shown on the cover card and as `<meta name="description">`. |

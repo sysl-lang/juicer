@@ -46,7 +46,7 @@
       <article class="juicerpodcast-section">
         <header class="juicerpodcast-section-head">
           <h1 class="juicerpodcast-section-title">All tags</h1>
-          {{ if .terms }}<p class="juicerpodcast-section-summary">{{ length .terms }} tags</p>{{ end }}
+          {{ if .terms }}<p class="juicerpodcast-section-summary">{{ if (length .terms) = 1 }}1 tag{{ else }}{{ length .terms }} tags{{ end }}</p>{{ end }}
         </header>
         {{ if .terms }}
         <ul class="juicerpodcast-taglist">

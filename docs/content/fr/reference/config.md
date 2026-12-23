@@ -156,7 +156,7 @@ optionnelles ; un site de documentation qui ne les définit pas se rend inchang�
 |--------------|-----------|------|
 | `paginate`     | (aucun)   | Taille de tranche par défaut pour les pages d'index de section. Quand non défini, les sections se rendent en une seule page peu importe combien d'enfants elles ont. |
 | `sortBy`       | `weight`  | Ordonne les pages de section : `"date"` (plus récent d'abord), `"title"` (alphabétique), ou `"weight"` (le défaut de juicer — `weight` croissant) |
-| `dateArchives` | `false`   | Émet les pages d'archive `/<year>/` et `/<year>/<month>/` à partir des dates analysées des articles. Requiert les layouts `date-year.html` / `date-month.html` correspondants ; les layouts manquants sont des sauts silencieux. Seules les pages avec un frontmatter `date:` **explicite** sont incluses — les dates issues du repli sur la mtime ne polluent pas l'archive. |
+| `dateArchives` | `false`   | Émet les pages d'archive `/<year>/` et `/<year>/<month>/` à partir des dates analysées des articles. Requiert les layouts `date-year.html` / `date-month.html` correspondants ; les layouts manquants sont des sauts silencieux. Seules les pages avec un frontmatter `date:` **explicite** sont incluses. |
 | `dateFormat`   | (aucun)   | Réservé pour de futures surcharges du format de date par site. Pas encore branché ; les gabarits utilisent pour l'instant les assistants intégrés `dateLong` / `dateShort` / `dateISO`. |
 
 [= note =]
@@ -282,7 +282,7 @@ enabled  = true
 widths   = [320, 640, 960, 1280]
 formats  = ["webp", "original"]   # most-modern first; "original" passes through
 quality  = 80
-cacheDir = ".image-cache"          # under dst; variants land here
+cacheDir = "juicer-images"         # under dst; variants land here
 ```
 
 | Clé        | Défaut                             | Quoi |
@@ -291,7 +291,7 @@ cacheDir = ".image-cache"          # under dst; variants land here
 | `widths`   | `[320, 640, 960, 1280]`            | Largeurs cibles en pixels. Les largeurs ≥ à la propre largeur de la source sont abandonnées (pas d'agrandissement) ; la largeur exacte de la source est toujours incluse. |
 | `formats`  | `["webp", "original"]`             | Formats de sortie par ordre de priorité. Connus : `webp`, `avif`, `jpeg`, `png`, `original`. Les noms inconnus sont abandonnés. |
 | `quality`  | `80`                               | Qualité d'encodage (1–100). Utilisée pour les formats avec perte ; `png` l'ignore. |
-| `cacheDir` | `".image-cache"`                   | Répertoire sous `dst` où résident les variantes générées. Les noms de fichiers hachés sur le contenu font que les ré-exécutions sur des sources inchangées ne refont rien. |
+| `cacheDir` | `"juicer-images"`                   | Répertoire sous `dst` où résident les variantes générées. Les noms de fichiers hachés sur le contenu font que les ré-exécutions sur des sources inchangées ne refont rien. Le nom ne commence pas par un point, car certains hébergeurs et outils d'envoi écartent ces répertoires : `actions/upload-pages-artifact` de GitHub le fait à partir de la v4. |
 
 **Encodeur.** Juicer redimensionne et encode lui-même les images ; il n'y a rien à
 installer. Les animations et les images SVG sont utilisées telles quelles.

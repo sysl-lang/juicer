@@ -12,8 +12,8 @@
   </article>
   {{ end }}
 
-  {{ upcoming := .section.pages | filter `.recurring or .dateShort >= $.site.now.date` }}
-  {{ past     := .section.pages | filter `not .recurring and .dateShort < $.site.now.date` }}
+  {{ upcoming := .section.pages | filter `.recurring or .dateShort and .dateShort >= $.site.now.date` }}
+  {{ past     := .section.pages | filter `not .recurring and (not .dateShort or .dateShort < $.site.now.date)` }}
 
   <section class="juicerchurch-event-group juicerchurch-event-group--upcoming">
     <h2 class="juicerchurch-event-group-head">Upcoming</h2>

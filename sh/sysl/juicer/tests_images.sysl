@@ -365,14 +365,14 @@ settings_enabled()
     assert(!settings_of("").unwrap().enabled)
     assert(!settings_of("[images]\nenabled = false\nwidths = \"x\"\n").unwrap().enabled)
     assert(!settings_of("[images]\nwidths = [1]\n").unwrap().enabled)
-    assert_eq(described(ON), "true [320, 640, 960, 1280] webp original 80 .image-cache")
+    assert_eq(described(ON), "true [320, 640, 960, 1280] webp original 80 juicer-images")
 
 @test("[images] sets the widths, formats, quality and directory")
 settings_set()
     assert_eq(described(ON + "widths = [800, 400, 800]\nformats = [\"WebP\", \"avif\", \"webp\"]\nquality = 75\ncacheDir = \"img/made/\"\n"),
               "true [400, 800] webp avif 75 img/made")
-    assert_eq(described(ON + "widths = []\nformats = []\n"), "true [320, 640, 960, 1280] webp original 80 .image-cache")
-    assert_eq(described(ON + "formats = \"avif\"\n"), "true [320, 640, 960, 1280] avif 80 .image-cache")
+    assert_eq(described(ON + "widths = []\nformats = []\n"), "true [320, 640, 960, 1280] webp original 80 juicer-images")
+    assert_eq(described(ON + "formats = \"avif\"\n"), "true [320, 640, 960, 1280] avif 80 juicer-images")
 
 @test("a setting that makes no sense is an error at its line")
 settings_wrong()
@@ -422,7 +422,7 @@ copies_listed()
 
         assert_eq(look(bytes_of(f, v)), s"${v.width}x$h RGBW")
         assert_eq(image_kind(bytes_of(f, v)).unwrap().mime(), v.mime)
-        assert(v.url.starts_with(s"/.image-cache/p-${v.width}w."), v.url)
+        assert(v.url.starts_with(s"/juicer-images/p-${v.width}w."), v.url)
 
     assert(bytes_of(f, the(set, "original", 100)) == source, "an image at its own size and format is itself")
     assert_eq(the(set, "jpeg", 20).url.ends_with(".jpg"), true)
@@ -450,8 +450,8 @@ copies_srcset()
     val entries = split(images.srcset("/p.png", " WEBP ", "").unwrap(), ", ")
 
     assert_eq(entries.len, 3)
-    assert(entries[1].starts_with("/.image-cache/p-12w.") && entries[1].ends_with(".webp 12w"))
-    assert(entries[0].starts_with("/.image-cache/p-8w.") && entries[0].ends_with(".webp 8w"))
+    assert(entries[1].starts_with("/juicer-images/p-12w.") && entries[1].ends_with(".webp 12w"))
+    assert(entries[0].starts_with("/juicer-images/p-8w.") && entries[0].ends_with(".webp 8w"))
     assert(entries[2].ends_with(".webp 16w"))
     assert_eq(images.srcset("/p.png", "avif", "").unwrap(), "")
     assert_eq(images.srcset("/none.png", "webp", "").unwrap(), "")
@@ -570,7 +570,7 @@ copies_cut()
         _ = made(f, host_of(f).images, "/p.jpg")
         assert(bytes_of(f, v) == whole)
 
-    for name in entries(join(f.dir, "public/.image-cache")).unwrap() do assert(!name.contains("pending"), name)
+    for name in entries(join(f.dir, "public/juicer-images")).unwrap() do assert(!name.contains("pending"), name)
 end copies_cut
 
 @test("copies of a photograph stand upright")
@@ -861,7 +861,7 @@ template_figure()
     val figure = read_source(repository("themes/juicercommon/shortcodes/figure.html")).unwrap()
     val out = rendered_here(f, figure, obj([("src", str("/p.png")), ("alt", str("A"))]))
 
-    assert(out.contains("<source srcset=\"/.image-cache/p-8w.") && out.contains(".webp 16w\" type=\"image/webp\""), out)
+    assert(out.contains("<source srcset=\"/juicer-images/p-8w.") && out.contains(".webp 16w\" type=\"image/webp\""), out)
     assert(out.contains("<img src=\"/p.png\"") && out.contains(".png 16w\" sizes="), out)
     assert(out.contains("width=\"16\" height=\"8\""), out)
 

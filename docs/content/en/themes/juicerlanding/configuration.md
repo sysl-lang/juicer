@@ -115,7 +115,7 @@ primaryCta   = { label = "Start free", url = "/signup/" }
 secondaryCta = { label = "View on GitHub", url = "https://github.com/..." }
 ```
 
-`codeSnippet` and `screenshot` are mutually exclusive — `codeSnippet` wins if both are set. If neither is set, the hero renders as a single-column copy block.
+`codeSnippet` and `screenshot` are mutually exclusive — `codeSnippet` wins if both are set. If neither is set, the hero renders as a single-column copy block. `codeSnippet` is plain text, as is `snippet` in `[code]`: write `<` and `&` as they are, and the theme escapes them.
 
 ### `[[trust]]` — the social-proof strip
 
@@ -127,6 +127,8 @@ logo = "/img/logos/acme.svg"
 alt  = "Acme Corp"
 url  = "https://acme.example/"          # optional — wraps the logo in <a>
 ```
+
+`trustLabel` is a key of the site and not of a table, so it stands above the first `[table]` of `site.toml`.
 
 Logos are rendered greyscale with a hover that lifts the saturation back. Aim for monochrome wordmarks at ~120×40.
 

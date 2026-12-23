@@ -62,10 +62,10 @@ static: true
 [= note =]
 **The `date` rule:** only pages with **explicit** `date:`
 frontmatter are included in `.site.posts`, `.site.pagesByYear`,
-and `dateArchives` output. When `date:` is absent, juicer falls
-back to the source file's filesystem mtime for *sort order* —
-it's a deliberate split: silently sorting by mtime is convenient;
-silently treating every page as a dated post is not.
+and `dateArchives` output, and only they have a date in templates.
+Where pages are ordered by date, those without one come last, by
+their path. The time at which a file was last changed is used for
+nothing but `:year`, `:month` and `:day` in a permalink pattern.
 [= /note =]
 
 ### Taxonomy

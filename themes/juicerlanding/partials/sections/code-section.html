@@ -31,7 +31,7 @@
           <span class="juicerlanding-code-dot"></span>
           {{ if .site.code.lang }}<span class="juicerlanding-code-lang">{{ .site.code.lang }}</span>{{ end }}
         </div>
-        <pre class="juicerlanding-code-body"><code>{{ .site.code.snippet }}</code></pre>
+        <pre class="juicerlanding-code-body"><code>{{ htmlEscape .site.code.snippet }}</code></pre>
       </div>
     </div>
     {{ end }}

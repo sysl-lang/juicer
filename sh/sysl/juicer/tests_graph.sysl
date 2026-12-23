@@ -370,6 +370,18 @@ permalink_parts()
     assert(f.has("posts/x-20240105/c/at:/c/index.html"), "so does no title")
 end permalink_parts
 
+@test("in a pattern a page without a date has its file's, and still has none in a template")
+permalink_file_date()
+    val f = site_of(URL, URL + "{{ .page.date }}", "[permalinks]\nposts = \":year/:month/:slug\"\n")
+
+    defer f.remove()
+
+    page(f, "posts/a.md", "A")
+    sysl.fs.set_modified(sysl.path.join(f.dir, "content/posts/a.md"), sysl.time.Instant(1000000)).expect("a time")
+    built(f)
+    assert_eq(f.out("1970/01/a/index.html"), "/1970/01/a/ a")
+end permalink_file_date
+
 @test("htmlDir holds pages with a pattern, and two addresses cannot be the same though their files differ")
 permalinks_html_dir()
     val f = site_of(URL, URL, "htmlDir = \"html\"\n[permalinks]\nposts = \"/:year/:slug/\"\n")

@@ -49,6 +49,10 @@ private empty_repo() -> Repo
 
     make_dir_all(r.dir).expect("a directory")
     _ = r.git("init -q -b main")
+
+    // Or a commit would leave git tidying in the background, in files that a clone is copying.
+    _ = r.git("config maintenance.auto false")
+    _ = r.git("config gc.auto 0")
     r
 
 /** A repository named `minty` that is a theme, with one commit on `main`. */

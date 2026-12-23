@@ -98,7 +98,7 @@ Dans `.page` :
 - `.page.next`, `.page.prev` — navigation entre voisins (par ordre des pages de la section)
 - `.page.isSection` — `true` pour les pages `_index.md`
 - `.page.pages`, `.page.subsections` — enfants — renseignés uniquement sur les pages `_index.md`
-- `.page.date`, `.page.dateISO`, `.page.dateLong`, `.page.dateShort` — définis quand le `date:` du frontmatter est présent (ou repli sur mtime)
+- `.page.date`, `.page.dateISO`, `.page.dateLong`, `.page.dateShort` — définis seulement quand le `date:` du frontmatter est présent
 - `.page.tags`, `.page.categories` — toujours des listes (une chaîne unique dans le frontmatter est enveloppée)
 - `.page.author`, `.page.authors` — enregistrements résolus du registre d'auteurs
 - `.page.wordCount`, `.page.readingTime` — calculés automatiquement à partir du corps rendu

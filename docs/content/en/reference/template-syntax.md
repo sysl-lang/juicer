@@ -74,7 +74,7 @@ enabled  = true
 widths   = [320, 640, 960, 1280]
 formats  = ["webp", "original"]   # most-modern first; original is a passthrough
 quality  = 80
-cacheDir = ".image-cache"
+cacheDir = "juicer-images"
 ```
 
 `imageVariants` returns the full structured shape — useful when a theme

@@ -179,7 +179,7 @@ Le frontmatter `date` est analysé en un véritable horodatage, pas une chaîne 
 | `2024-03-12T10:30:00`          | Date-heure locale — supposée UTC   |
 | `2024-03-12`                   | Date simple — minuit UTC           |
 
-Si `date` est absente, juicer retombe sur la date de modification (mtime) du fichier markdown source. Cela signifie qu'un article fraîchement écrit se trie correctement sans que vous ayez à définir `date` explicitement.
+Si `date` est absente, la page n'a pas de date : les gabarits n'en voient aucune, et là où les pages sont triées par date elle vient après celles qui en ont une, selon son chemin. La date de modification de son fichier n'est pas utilisée, car elle diffère d'une copie du site à l'autre.
 
 ### Rendu
 
@@ -192,11 +192,13 @@ Trois assistants pré-formatés accompagnent la valeur analysée, pour que les g
 | `.page.dateLong`  | `March 12, 2024`              | Corps de texte    |
 | `.page.dateShort` | `2024-03-12`                  | Pages de liste compactes |
 
-Une ligne de méta-article standard :
+Une page sans `date` n'a aucun des quatre ; une ligne de métadonnées standard le vérifie donc d'abord :
 
 ```squiggly
-<time datetime="{{ .page.dateISO }}">{{ .page.dateLong }}</time>
+{{ if .page.date }}<time datetime="{{ .page.dateISO }}">{{ .page.dateLong }}</time>{{ end }}
 ```
+
+Une comparaison avec une date absente arrête la construction ; un filtre vérifie donc aussi d'abord : `.dateShort and .dateShort >= $.site.now.date`.
 
 [= note =]
 Les noms de mois anglais en toutes lettres (`January`, `February`, …) sont codés à la main dans juicer plutôt que pilotés par un `DateTimeFormatter` conscient de la locale. La raison est purement pratique : la construction Native de juicer livre une base de données de locales minimale et `MMMM` y retombe sur `M01`/`M02`. Les noms de mois codés à la main se rendent à l'identique sur les cibles JVM, JS et Native. Si vous avez besoin d'un format long non anglais dès maintenant, écrivez votre propre assistant à partir de `.page.dateShort` plus votre propre table de mois.
@@ -304,7 +306,8 @@ n'a pas de frontmatter `date:`, juicer retombe sur la date de modification (mtim
 du fichier markdown source. Cela signifie qu'un article fraîchement écrit obtient
 la date courante même quand vous avez oublié de définir le frontmatter — pratique
 pour les brouillons, mais bon à savoir quand vous faites `git mv` sur des fichiers
-et trouvez l'URL déplacée.
+et trouvez l'URL déplacée. C'est le seul usage de cette date : les gabarits ne voient
+toujours aucune date pour la page.
 [= /tip =]
 
 ### Ce qui se passe sur le disque
@@ -341,8 +344,7 @@ complète ; n'en livrez aucun et `dateArchives = true` ne fait rien de visible.
 
 [= note =]
 Seules les pages avec un frontmatter `date:` **explicite** entrent dans les
-archives. Les pages dont le `.page.date` provient du repli sur la mtime du système
-de fichiers sont exclues — sinon un site de documentation qui active la
+archives — sinon un site de documentation qui active la
 fonctionnalité trouverait soudain chaque page de référence dans l'archive de
 l'année courante. La règle est « si vous avez défini une date, vous y êtes ; sinon,
 vous n'y êtes pas ».

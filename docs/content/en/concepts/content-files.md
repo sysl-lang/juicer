@@ -71,7 +71,7 @@ content/iceland-2024/
   skogafoss.jpg
 ```
 
-`hero.jpg` is copied to the section's output directory and served from `/iceland-2024/hero.jpg`. Templates iterate `.page.assets` to render a gallery or attachments list, and `imageVariants 'hero.jpg'` (no leading slash) resolves bundle-relative — move the bundle, the markup follows.
+`hero.jpg` is copied to the section's output directory and served from `/iceland-2024/hero.jpg`. Templates iterate `.page.assets` to render a gallery or attachments list, and `imageVariants 'hero.jpg'` (no leading slash) resolves bundle-relative — move the bundle, the markup follows. The same goes for a picture that frontmatter names: `cover: hero.jpg` is found from any page that shows it.
 
 Full reference (record shape, resolution rules, when NOT to use a bundle) in [Template data → Page bundles](/reference/template-data/#page-bundles).
 
@@ -115,7 +115,7 @@ juicer serve -s docs -F
 `--future` and `--drafts` are independent flags. A post with `draft: true` *and* a future `date` requires both flags to render.
 
 [= note =]
-The future-skip rule only applies to pages with **explicit** `date:` frontmatter. Pages relying on the filesystem-mtime fallback are never future-skipped — `mtime` can't be in the future under any normal workflow, but the safer rule is "only authored future-dating counts".
+The future-skip rule only applies to pages with a `date:` in their frontmatter. A page without one is never future-skipped, whatever its file's modification time is.
 [= /note =]
 
 ## Summaries

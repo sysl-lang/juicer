@@ -12,7 +12,7 @@
       {{ if .page.title }}<h1 class="juicergallery-detail-title">{{ .page.title }}</h1>{{ end }}
       <p class="juicergallery-detail-meta">
         {{ if .page.dateLong }}<time datetime="{{ .page.dateISO }}">{{ .page.dateLong }}</time>{{ end }}
-        {{ if .page.photos }}{{ if .page.dateLong }} · {{ end }}<span>{{ length .page.photos }} photos</span>{{ end }}
+        {{ if .page.photos }}{{ if .page.dateLong }} · {{ end }}<span>{{ if (length .page.photos) = 1 }}1 photo{{ else }}{{ length .page.photos }} photos{{ end }}</span>{{ end }}
       </p>
       {{ if .content }}<div class="juicergallery-detail-blurb">{{ .content }}</div>{{ end }}
     </header>

@@ -42,7 +42,7 @@ juicer build -s blog -D -F
 | `-s`, `--source <p>`  | `.`                  | Répertoire source du site. |
 | `-d`, `--dest <p>`    | `<src>/<publicDir>`  | Répertoire de sortie. Supplante la clé de configuration `publicDir`. |
 | `-D`, `--drafts`      | désactivé            | Inclut les pages avec un frontmatter `draft: true`. Les brouillons sont normalement invisibles à chaque consommateur en aval — TDM, sitemap, index de recherche, listings de section. |
-| `-F`, `--future`      | désactivé            | Inclut les pages dont la `date:` analysée est au-delà du moment de construction courant. Le saut du futur ne s'applique qu'aux pages avec un frontmatter `date:` **explicite** — les dates issues du repli sur la mtime ne sont jamais sautées comme futures. Les pages dans l'`eventsSection` (par défaut `events`) sont aussi exemptées du saut du futur. |
+| `-F`, `--future`      | désactivé            | Inclut les pages dont la `date:` analysée est au-delà du moment de construction courant. Le saut du futur ne s'applique qu'aux pages avec un frontmatter `date:` **explicite**. Les pages dans l'`eventsSection` (par défaut `events`) sont aussi exemptées du saut du futur. |
 
 [= tip =]
 La construction CI classique, p. ex. pour un workflow GitHub Pages :

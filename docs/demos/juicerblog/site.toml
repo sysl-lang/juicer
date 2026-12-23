@@ -46,7 +46,7 @@ posts = ":year/:month/:slug/"
 id     = "ed"
 name   = "Ed Maxedon"
 bio    = "Writes about Scala, languages, and the craft of small tools."
-avatar = "/img/avatar-ed.png"
+avatar = "/img/avatar-ed.svg"
 
 [[authors.links]]
 label = "GitHub"
@@ -60,7 +60,7 @@ url   = "https://hachyderm.io/@edadma"
 id     = "alice"
 name   = "Alice Romero"
 bio    = "Designer-turned-developer; writes about typography, UX, and reading on screens."
-avatar = "/img/avatar-alice.png"
+avatar = "/img/avatar-alice.svg"
 
 [[authors.links]]
 label = "Website"
@@ -70,7 +70,7 @@ url   = "https://example.com/alice"
 id     = "ben"
 name   = "Ben Iyengar"
 bio    = "Backend engineer with a soft spot for static site generators and plain HTML."
-avatar = "/img/avatar-ben.png"
+avatar = "/img/avatar-ben.svg"
 
 [[authors.links]]
 label = "GitHub"
