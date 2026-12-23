@@ -307,10 +307,13 @@ private opening_words(doc: Doc) -> string
             None -> return ""
 
         if doc.kind(n) is Paragraph then
-            val words = fields(page_text(excerpt(doc, n, summary_part)))
+            val text = page_text(excerpt(doc, n, summary_part))
 
-            if words.len > SUMMARY_WORDS then return words[0..<SUMMARY_WORDS].join(" ") + "…"
-            if words.len > 0 then return words.join(" ")
+            // A deferred shortcode's place is held by characters that are no word of the page's.
+            if fields(without_marks(text)).len > 0 then
+                val words = fields(text)
+
+                return if words.len > SUMMARY_WORDS then words[0..<SUMMARY_WORDS].join(" ") + "…" else words.join(" ")
 
         at = doc.next_sibling(n)
 end opening_words

@@ -1,0 +1,485 @@
+module sh.sysl.juicer
+
+import sh.sysl.markdown.{Doc, escape_html}
+import sh.sysl.squiggly
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.fs.metadata
+import sysl.path.{is_absolute, join, normalize}
+import sysl.text.Search
+import sysl.time.{Instant, Offset, at_offset, date_text, day_of, from_offset, month_name, month_of, parse_date, parse_datetime, parse_offset, parse_timestamp, time, timestamp_text, year_of}
+
+// From a site that has been read to the files it becomes. Each step takes what the one before it
+// answered:
+//
+//     parse_pages     every page's shortcodes, Markdown and date
+//     place_pages     where each page comes out, and what is known of it: its record, `.page`
+//     site_record     `.site`, which holds the records of all the pages
+//     finish_page     a page's deferred shortcodes, which may ask about any page of the site
+//     lay_out         a page in its layouts
+//
+// Every page is through one step before any page begins the next, so that a template can ask of any
+// page whatever is known of its own. Nothing here writes a file: `publish` does that, once all of the
+// site has been made.
+
+/** A file of the finished site: where it goes in the destination, and what is in it. */
+struct Output
+    rel: string
+    made: Made
+
+enum Made
+    /** This text. */
+    Text(text: string)
+    /** What is in this file. */
+    Copy(path: string)
+
+/** Make every file of `site`: the static files, the pages, and the templates that are neither. A page
+ * dated after `now` is left out unless `future` asks for it. Warnings are added to `warnings`, those
+ * that reading the site gave not being repeated.
+ */
+render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Result[[]Output, BuildError]
+    val config = site.config
+    val markup = site_markup(config, read_grammars(config, site.themes, warnings)?)
+    val host = host_for(site, text -> markup.html(markup.parse(text, markup.shift)))?
+    val pages = place_pages(config, markup, parse_pages(host, markup, future, now, warnings)?)?
+    val whole = site_record(host, pages, now)?
+    val finished: Buf[Finished] = buf()
+
+    for p in pages do finished.push(finish_page(markup, *p, whole)?)
+
+    // Only now, so that what a deferred shortcode sees does not depend on the order of the pages.
+    for i in 0..<pages.len() do pages[i].complete(finished[i])
+
+    val out = Outputs(config, buf(), buf(), map(), warnings)
+
+    for f in site.static_files do out.add(f.rel, Copy(f.path), f.path)?
+
+    for i in 0..<pages.len()
+        out.add_page(pages[i].place.file, lay_out(host, *pages[i], finished[i], whole)?, pages[i].parsed.page.path)?
+
+    for f in site.others
+        val data = squiggly.new_obj()
+
+        data.put("site", whole)
+        out.add(f.rel, Text(host.render(host.template(f.path)?, data)?), f.path)?
+
+    Ok(out.files.into_view())
+end render_site
+
+// ## Parsing
+
+/** A page that has been parsed, and nothing yet decided about it that depends on another page. */
+private struct Parsed
+    page: &Page
+
+    /** Its front matter, with whatever it inherits. */
+    front: squiggly.Value
+    date: PageDate
+
+    /** Its Markdown, which holds the deferred shortcodes, and that Markdown read. */
+    text: Expanded
+    doc: Doc
+
+/** The pages there are to publish, parsed. */
+private parse_pages(host: Host, markup: Markup, future: bool, now: Instant,
+                    warnings: Buf[string]) -> Result[Buf[&Parsed], BuildError]
+    val config = host.site.config
+    val events = config.settings.text("eventsSection", "events")?
+    val out: Buf[&Parsed] = buf()
+
+    for p in host.site.pages
+        val date = page_date(*p, warnings)
+
+        // An event is announced before it happens, so its date does not hold it back.
+        val is_event = p.section.len > 0 && p.section[0] == events
+
+        if !future && !is_event && date.given && date.at > now then continue
+
+        check_slug_style(p.front, p.path, warnings)
+
+        val shift = markup.page_shift(p.front, p.path, warnings)
+        val text = expand_shortcodes(host, p.path, p.body_line, p.body)?
+
+        out.push(Parsed(p, p.front, date, text, markup.parse(text.text, shift)))
+
+    Ok(out)
+end parse_pages
+
+/** When a page is from: its front matter's `date`, or else when its file was last changed. */
+private struct PageDate
+    at: Instant
+    offset: Offset
+
+    /** Whether the front matter says so. */
+    given: bool
+
+/** A `date` that is not one is a warning, and the page has its file's. */
+private page_date(page: Page, warnings: Buf[string]) -> PageDate
+    page.front.get("date").unwrap_or(squiggly.Null) match
+        squiggly.Null -> ()
+        v ->
+            read_date(squiggly.text_of(v)) match
+                Some((at, offset)) -> return PageDate(at, offset, true)
+                None ->
+                    val why = "'date' must be a date such as 2026-01-31 or 2026-01-31T09:30:00+01:00; the file's is used"
+
+                    warnings.push(mistake_in(page.path, why).to_string())
+
+    PageDate(metadata(page.path).map(_.modified).unwrap_or(Instant(0)), Offset(0), false)
+end page_date
+
+/** A date, a date and a time, or those with an offset from UTC, which is none where it is not given. */
+private[juicer] read_date(written: string) -> Option[(Instant, Offset)]
+    val s = written.trim()
+
+    parse_timestamp(s) match
+        Ok(at) ->
+            // The offset is the last thing in it: `Z`, or six characters such as `+01:00`.
+            val offset = if s.ends_with("Z") then Offset(0) else parse_offset(s[s.len - 6..]).unwrap_or(Offset(0))
+
+            return Some((at, offset))
+        Err(_) -> ()
+
+    parse_datetime(s) match
+        Ok(t) -> return Some((from_offset(t, Offset(0)), Offset(0)))
+        Err(_) -> ()
+
+    parse_date(s) match
+        Ok(d) -> Some((from_offset(sysl.time.DateTime(d, time(0, 0, 0)), Offset(0)), Offset(0)))
+        Err(_) -> None
+end read_date
+
+/** `January 31, 2026`. */
+private long_date(at: Instant, offset: Offset) -> string
+    val d = at_offset(at, offset).date
+
+    s"${month_name(month_of(d))} ${day_of(d)}, ${year_of(d)}"
+
+private short_date(at: Instant, offset: Offset) -> string = date_text(at_offset(at, offset).date)
+
+// ## Placing
+
+/** Where a page comes out. */
+private[juicer] struct Place
+    /** Its address in the site, not counting the path of `baseURL`: `/guide/start/`. */
+    url: string
+
+    /** Its file in the destination: `guide/start/index.html`, under `htmlDir` if it is in a section. */
+    file: string
+
+    /** The last part of its address, empty for the home page. */
+    slug: string
+
+private[juicer] place_of(config: Config, page: Page) -> Place
+    val parts: Buf[string] = buf()
+
+    parts.extend(page.section)
+
+    if !page.is_index then parts.push(page.name)
+
+    val dir = parts.join("/")
+    val file = join(dir, "index.html")
+
+    Place(if dir == "" then "/" else s"/$dir/",
+          if page.section.len > 0 then normalize(join(config.html_dir, file)) else file,
+          if parts.is_empty() then "" else parts[parts.len() - 1])
+end place_of
+
+/** A page that has its place, and its record: what a template sees as `.page`, and in `.site.pages`. */
+private struct Placed
+    parsed: &Parsed
+    place: Place
+    contents: []ContentsEntry
+    summary: Summary
+    record: squiggly.Value
+
+    /** Put in the record what depended on the page's deferred shortcodes. */
+    complete(self, f: Finished)
+        set_words(self.record, f.summary.html, f.text)
+        self.record.put("content", squiggly.Str(f.html))
+        self.record.put("contents", contents_data(f.contents))
+end Placed
+
+/** Each page with its place and its record. The record has the front matter under its own keys, over
+ * which come those that are juicer's. Until the page's deferred shortcodes have been expanded its
+ * summary and its number of words are what they are without them, and it has no `content`.
+ */
+private place_pages(config: Config, markup: Markup, parsed: Buf[&Parsed]) -> Result[Buf[&Placed], BuildError]
+    val at = address(config.base_url)
+    val out: Buf[&Placed] = buf()
+
+    for p in parsed
+        val place = place_of(config, *p.page)
+        val record = squiggly.new_obj()
+
+        p.front match
+            squiggly.Obj(entries) -> for e in entries do record.put(e.key, e.value)
+            _ -> ()
+
+        val url = squiggly.Str(at.path_to(place.url))
+
+        record.put("url", url)
+        record.put("relPermalink", url)
+        record.put("permalink", squiggly.Str(at.url_of(place.url)))
+        record.put("slug", squiggly.Str(place.slug))
+        record.put("isSection", squiggly.Bool(p.page.is_index))
+        record.put("draft", squiggly.Bool(p.page.is_draft()))
+
+        val iso = squiggly.Str(timestamp_text(p.date.at, p.date.offset))
+
+        record.put("date", iso)
+        record.put("dateISO", iso)
+        record.put("dateLong", squiggly.Str(long_date(p.date.at, p.date.offset)))
+        record.put("dateShort", squiggly.Str(short_date(p.date.at, p.date.offset)))
+
+        val summary = markup.summary(p.front, p.doc)
+        val text = page_text(p.doc)
+        val words = if p.text.is_deferred() then html_text(p.text.without_calls(escape_html(text))?) else text
+
+        set_words(record, p.text.without_calls(summary.html)?.trim(), words)
+        out.push(Placed(p, place, contents(p.doc), summary, record))
+    end for
+
+    Ok(out)
+end place_pages
+
+private set_words(record: squiggly.Value, summary: string, text: string)
+    val words = word_count(text)
+
+    record.put("summary", squiggly.Str(summary))
+    record.put("wordCount", squiggly.Int(words))
+    record.put("readingTime", squiggly.Int(reading_time(words)))
+
+// ## The site
+
+/** What a template sees as `.site`: the settings, the data files and the words, and with them the
+ * pages in the order they were read, the same by address, the navigation and the time of the build.
+ */
+private site_record(host: Host, pages: Buf[&Placed], now: Instant) -> Result[squiggly.Value, BuildError]
+    val out = host.site_data()
+    val all = squiggly.new_list()
+    val by_path = squiggly.new_obj()
+
+    for p in pages
+        all.push(p.record)
+        by_path.put(squiggly.text_of(p.record.get("url").expect("a page's address")), p.record)
+
+    val time = squiggly.new_obj()
+
+    time.put("iso", squiggly.Str(timestamp_text(now, Offset(0))))
+    time.put("date", squiggly.Str(short_date(now, Offset(0))))
+    time.put("long", squiggly.Str(long_date(now, Offset(0))))
+    time.put("year", squiggly.Int(year_of(at_offset(now, Offset(0)).date)))
+
+    out.put("pages", all)
+    out.put("pagesByPath", by_path)
+    out.put("toc", navigation(host.site.config, pages)?)
+    out.put("now", time)
+    Ok(out)
+end site_record
+
+/** `.site.toc`: a list of labels, each `{label}`, and of runs of pages, each `{headings}`, where a
+ * page is `{href, html}`: its address for `relURL`, and its first heading or else its title.
+ *
+ * It follows the configuration's `nav`, where a string that names a Markdown file is that page, any
+ * other string is a label, and `{ "Words" = "file.md" }` is a page under words of its own. Without a
+ * `nav` it is every page but the home page, each section's under a label that is the section's name.
+ */
+private navigation(config: Config, pages: Buf[&Placed]) -> Result[squiggly.Value, BuildError]
+    var nav = Navigation(squiggly.new_list(), None)
+
+    config.settings.find("nav") match
+        Some(sh.sysl.toml.Arr(items)) ->
+            for item in items do add_nav(config, pages, &nav, item)?
+        Some(_) -> return Err(config.settings.wrong("nav", "'nav' must be an array"))
+        None ->
+            var section: []string = []
+
+            for p in pages
+                if p.place.url == "/" then continue
+
+                val own = p.parsed.page.section
+
+                if own.join("/") != section.join("/") then
+                    section = own
+
+                    if own.len > 0 then nav.label(own[own.len - 1])
+
+                nav.page(*p, None)?
+
+    Ok(nav.out)
+end navigation
+
+private add_nav(config: Config, pages: Buf[&Placed], nav: *Navigation, item: sh.sysl.toml.Value) -> Result[unit, BuildError]
+    val (file, words) = item match
+        sh.sysl.toml.Str(s) ->
+            if !is_markdown(s) then
+                nav.label(s)
+                return Ok(())
+
+            (s, None)
+        sh.sysl.toml.Table(entries) if entries.len() == 1 && entries[0].value is sh.sysl.toml.Str(_) ->
+            (entries[0].value.as_str().unwrap_or(""), Some(entries[0].key))
+        _ -> return Err(config.settings.wrong("nav", "an element of 'nav' must be a string or a table of one string, " +
+                                                     "such as { \"Words\" = \"page.md\" }"))
+
+    for p in pages do if p.parsed.page.rel == file then return nav.page(*p, words)
+
+    Err(config.settings.wrong("nav", s"'nav' names '$file', and no such page of '${config.content_dir}' is published"))
+end add_nav
+
+private struct Navigation
+    out: squiggly.Value
+
+    /** The run of pages being added to. */
+    run: Option[squiggly.Value]
+
+    label(*self, words: string)
+        val item = squiggly.new_obj()
+
+        item.put("label", squiggly.Str(words))
+        self.out.push(item)
+        self.run = None
+
+    page(*self, p: Placed, words: Option[string]) -> Result[unit, BuildError]
+        val link = squiggly.new_obj()
+        val title = p.parsed.front.get("title").unwrap_or(squiggly.Null) match
+            squiggly.Null -> p.parsed.page.name
+            v -> squiggly.text_of(v)
+
+        link.put("href", squiggly.Str(p.place.url))
+        link.put("html", squiggly.Str(words match
+            Some(s) -> escape_html(s)
+            None ->
+                if p.contents.len > 0 then p.parsed.text.without_calls(p.contents[0].html)? else escape_html(title)))
+
+        val run = self.run match
+            Some(r) -> r
+            None ->
+                val r = squiggly.new_list()
+                val item = squiggly.new_obj()
+
+                item.put("headings", r)
+                self.out.push(item)
+                self.run = Some(r)
+                r
+
+        run.push(link)
+        Ok(())
+    end page
+end Navigation
+
+// ## Finishing
+
+/** A page with its deferred shortcodes expanded, in every piece that is taken from it. */
+private struct Finished
+    html: string
+    summary: Summary
+    contents: []ContentsEntry
+
+    /** Its words, for counting and for a search index. */
+    text: string
+
+private finish_page(markup: Markup, p: Placed, site: squiggly.Value) -> Result[Finished, BuildError]
+    val text = p.parsed.text
+    val html = text.finish(markup.html(p.parsed.doc), p.record, site)?
+    val words = page_text(p.parsed.doc)
+
+    if !text.is_deferred() then return Ok(Finished(html, p.summary, p.contents, words))
+
+    val summary = text.finish_part(p.summary.html, p.record, site)?.trim()
+
+    // As HTML, since that is what a shortcode writes among the words.
+    val all = html_text(text.finish_part(escape_html(words), p.record, site)?)
+
+    Ok(Finished(html, Summary(summary, html_text(summary)), finish_contents(text, p.contents, p.record, site)?, all))
+end finish_page
+
+private finish_contents(text: Expanded, entries: []const ContentsEntry, page: squiggly.Value,
+                        site: squiggly.Value) -> Result[[]ContentsEntry, BuildError]
+    val out: Buf[ContentsEntry] = buf()
+
+    for e in entries
+        val html = text.finish_part(e.html, page, site)?
+
+        out.push(ContentsEntry(e.level, e.id, html, html_text(html), finish_contents(text, e.sub, page, site)?))
+
+    Ok(out.into_view())
+end finish_contents
+
+// ## Laying out
+
+/** A page's contents as a template sees them. `heading` is HTML. */
+private contents_data(entries: []const ContentsEntry) -> squiggly.Value
+    val out = squiggly.new_list()
+
+    for e in entries
+        val v = squiggly.new_obj()
+
+        v.put("level", squiggly.Int(e.level))
+        v.put("id", squiggly.Str(e.id))
+        v.put("heading", squiggly.Str(e.html))
+        v.put("text", squiggly.Str(e.text))
+        v.put("sub", contents_data(e.sub))
+        out.push(v)
+
+    out
+end contents_data
+
+/** The page as its layouts write it. They see `.page` and `.site`, the page's HTML as `.content`, its
+ * table of contents as `.tocList`, and what is under its first heading as `.sub`.
+ */
+private lay_out(host: Host, p: Placed, f: Finished, site: squiggly.Value) -> Result[string, BuildError]
+    val data = squiggly.new_obj()
+
+    data.put("site", site)
+    data.put("page", p.record)
+    data.put("content", squiggly.Str(f.html))
+    data.put("tocList", contents_data(f.contents))
+    data.put("sub", if f.contents.len > 0 then contents_data(f.contents[0].sub) else squiggly.new_list())
+
+    host.render_page(host.page_layout(*p.parsed.page, p.parsed.front)?, data)
+end lay_out
+
+// ## The files
+
+/** The files made so far, each place taken once. */
+private struct Outputs
+    config: Config
+    files: Buf[Output]
+
+    /** The file each of them was made from, and whether that is a page. */
+    origins: Buf[(string, bool)]
+    places: Map[string, usize]
+    warnings: Buf[string]
+
+    /** Add a file made from `origin`. It replaces one that has its place, with a warning. */
+    add(self, rel: string, made: Made, origin: string) -> Result[unit, BuildError] = self.take(rel, made, origin, false)
+
+    /** Add a page. Two pages in one place are an error, since a reader could reach only one. */
+    add_page(self, rel: string, text: string, origin: string) -> Result[unit, BuildError] =
+        self.take(rel, Text(text), origin, true)
+
+    private take(self, rel: string, made: Made, origin: string, page: bool) -> Result[unit, BuildError]
+        if is_absolute(rel) || rel == ".." || rel.starts_with("../") then
+            return Err(mistake_in(origin, s"this would be written outside the destination, to '$rel'"))
+
+        self.places.get(rel) match
+            None ->
+                self.places.put(rel, self.files.len())
+                self.files.push(Output(rel, made))
+                self.origins.push((origin, page))
+            Some(i) ->
+                val (other, was_page) = self.origins[i]
+                val rival = path_from(self.config.source, other)
+
+                if page && was_page then
+                    return Err(mistake_in(origin, s"this page and '$rival' both come out at '$rel'"))
+
+                self.warnings.push(mistake_in(origin, s"this and '$rival' both come out at '$rel'; this is used").to_string())
+                self.files[i] = Output(rel, made)
+                self.origins[i] = (origin, page)
+
+        Ok(())
+    end take
+end Outputs

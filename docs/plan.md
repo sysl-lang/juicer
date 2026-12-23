@@ -232,7 +232,8 @@ sh/sysl/juicer/
     host.sysl             the functions templates call
     graph.sysl            sections, cascade, permalinks, languages
     collect.sysl          taxonomies, authors, series, archives, events, photos
-    render.sysl           pages, archives, bundle assets
+    render.sysl           pages: parsed, placed, finished and laid out; later archives, bundle assets
+    publish.sysl          the finished site put in its destination
     outputs.sysl          feeds, sitemap, robots, search, aliases, 404
     assets.sysl           Sass, esbuild, fingerprints
     images.sysl           dimensions and variants
@@ -348,3 +349,10 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 18 | Code is coloured without any `grammars/` in the site, by grammars juicer has. A site's own win, then its themes' | The Scala juicer colours nothing until a site supplies grammars | – |
 | 19 | Only permissively licensed grammars are carried, so Java, HCL and Terraform are not | Theirs are EPL 2.0 and MPL 2.0. A site can add them itself | Carrying every grammar VS Code has |
 | 20 | A grammar that does not load is a warning naming its file | The site still builds, with that language plain | An error |
+| 21 | A build is written whole into a directory inside the destination, then moved into place a file at a time. A record, `.juicer-files`, names what juicer wrote; of that, what the site no longer has is removed | A failed build leaves the last one alone, and a stale page or a withdrawn draft does not stay published | The Scala juicer writes in place and never removes anything. Replacing the whole directory would delete a `.git`, or what another program adds after the build |
+| 22 | A destination that is, or holds, a directory the site is read from is refused | Its files could be overwritten | – |
+| 23 | `htmlDir` keeps its meaning: pages in sections are written under it, and their addresses leave it out | The two versions' trees can be compared by path; sites that do not want it already set it to `""` | Ignoring it, or making `""` the default, which can still be done |
+| 24 | Two pages that come out in one place are an error. A page over a static file is a warning | The Scala juicer keeps whichever it wrote last | – |
+| 25 | A `date` that is not a date is a warning, and the page has its file's | The Scala juicer uses the file's in silence | An error |
+| 26 | While deferred shortcodes are expanded, every page's summary and word count are what they are without them, and no page has `.content` | What a shortcode sees then does not depend on the order of the pages | – |
+| 27 | `.site.toc` links to pages' addresses, and `{ "Words" = "page.md" }` in `nav` uses the words | The Scala juicer links to `/_index` and to addresses without the last slash, and ignores the words | – |

@@ -144,5 +144,11 @@ exit_statuses()
     assert_eq(run(["juicer", "serve", "-s", f.dir]), 1)
     assert(!sysl.fs.exists(sysl.path.join(f.dir, "public")), "nothing is written")
 
+    f.write("layouts/_default/folder.html", "{{ .page.title }}")
+    assert_eq(run(["juicer", "build", "-s", f.dir]), 0)
+    assert_eq(f.out("index.html"), "home")
+    assert_eq(run(["juicer", "build", "-s", f.dir, "-d", sysl.path.join(f.dir, "elsewhere/site")]), 0)
+    assert_eq(sysl.fs.read_text(sysl.path.join(f.dir, "elsewhere/site/index.html")).unwrap_or("none"), "home")
+
     f.write("site.toml", "title = \n")
     assert_eq(run(["juicer", "config", "-s", f.dir]), 1)

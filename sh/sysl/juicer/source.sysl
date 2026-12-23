@@ -160,7 +160,7 @@ private read_content(config: Config, root: string, hidden: Buf[Meta], drafts: bo
         var has_pages = false
 
         for name in folder.files
-            if !has_extension(name, MARKDOWN) then continue
+            if !is_markdown(name) then continue
 
             has_pages = true
 
@@ -172,7 +172,7 @@ private read_content(config: Config, root: string, hidden: Buf[Meta], drafts: bo
         if !has_pages then continue
 
         for name in folder.files
-            if !has_extension(name, MARKDOWN) && !has_extension(name, DATA) && !has_extension(name, TEMPLATES) then
+            if !is_markdown(name) && !has_extension(name, DATA) && !has_extension(name, TEMPLATES) then
                 assets.push(Asset(join(folder.path, name), section, name))
 
     Ok(())
@@ -457,6 +457,9 @@ private struct Folder
     path: string
     rel: string
     files: []string
+
+/** Whether a file's name is one of a Markdown file, which is a page if it is content. */
+private[juicer] is_markdown(name: string) -> bool = has_extension(name, MARKDOWN)
 
 private place(root: string, dir: string) -> string = sysl.path.normalize(join(root, dir))
 

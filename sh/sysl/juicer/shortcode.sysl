@@ -46,10 +46,37 @@ struct Expanded
     finish(self, html: string, page: squiggly.Value, site: squiggly.Value) -> Result[string, BuildError]
         if self.calls.is_empty() then return Ok(html)
 
-        var a = Assembly(self.host, self.calls, page, site, html, str_builder(), buf())
+        var a = Assembly(self.host, self.calls, page, site, false, buf(), html, str_builder(), buf())
 
         a.run()
     end finish
+
+    /** The same for a part cut out of the page, such as its summary, which may hold one end of a
+     * call's body and not the other. Such a call is left out, and what is there of its body is kept.
+     */
+    finish_part(self, html: string, page: squiggly.Value, site: squiggly.Value) -> Result[string, BuildError]
+        if self.calls.is_empty() then return Ok(html)
+
+        var a = Assembly(self.host, self.calls, page, site, false, torn_marks(html, self.calls.len()), html,
+                         str_builder(), buf())
+
+        a.run()
+    end finish_part
+
+    /** The page, or a part of it, with its deferred calls left out and the text of their bodies kept:
+     * what can be said of a page before any deferred call is expanded.
+     */
+    without_calls(self, html: string) -> Result[string, BuildError]
+        if self.calls.is_empty() then return Ok(html)
+
+        var a = Assembly(self.host, self.calls, squiggly.Null, squiggly.Null, true, torn_marks(html, self.calls.len()),
+                         html, str_builder(), buf())
+
+        a.run()
+    end without_calls
+
+    /** Whether the page has deferred calls. */
+    is_deferred(self) -> bool = !self.calls.is_empty()
 end Expanded
 
 /** Read the shortcodes in `text`, which is a page's Markdown, and expand those that are not
@@ -395,6 +422,9 @@ private const END: u8 = 0x83
 private const STOP: u8 = 0x84
 private const ZERO: u8 = 0x90
 
+// More than the number of any call a mark can hold.
+private const ANY_CALL: usize = 2000000000
+
 // `LEAD` as a renderer writes it in a link's address.
 private val LEAD_IN_ADDRESS = "%F4%8F%BC%80"
 
@@ -445,6 +475,13 @@ private struct Assembly
     calls: Buf[&Call]
     page: squiggly.Value
     site: squiggly.Value
+
+    /** Whether a call gives way to its body alone, and one with no body to nothing. */
+    bare: bool
+
+    /** The marks that give way to nothing, by where the text after each begins. */
+    skipped: Buf[usize]
+
     html: string
     out: StrBuilder
     open: Buf[&Open]
@@ -454,7 +491,7 @@ private struct Assembly
         var from: usize = 0
 
         loop
-            val (at, m) = self.next_mark(from) match
+            val (at, m) = next_mark(html, from, self.calls.len()) match
                 Some(found) -> found
                 None -> break
             val before = html[from..<at]
@@ -494,22 +531,8 @@ private struct Assembly
         Ok(done)
     end run
 
-    /** The next mark of a call of this page, and where it is. */
-    private next_mark(self, from: usize) -> Option[(usize, Mark)]
-        var at = from
-
-        loop
-            at = self.html.index_of_byte_from(0xF4, at)?
-
-            mark_at(self.html, at) match
-                Some(m) -> if m.number < self.calls.len() then return Some((at, m))
-                None -> ()
-
-            at += 1
-    end next_mark
-
     private replace(*self, m: Mark) -> Result[unit, BuildError]
-        if m.number >= self.calls.len() then return Ok(())
+        if m.number >= self.calls.len() || self.skipped.contains(m.after) then return Ok(())
 
         val call = self.calls[m.number]
 
@@ -533,8 +556,80 @@ private struct Assembly
     end replace
 
     private expansion(self, call: Call, content: Option[string]) -> Result[string, BuildError] =
-        render_call(self.host, call, content, Some((self.page, self.site)))
+        if self.bare then Ok(content.unwrap_or(""))
+        else render_call(self.host, call, content, Some((self.page, self.site)))
 end Assembly
+
+// The next mark in `html` of one of a page's `calls` calls, and where it is.
+private next_mark(html: string, from: usize, calls: usize) -> Option[(usize, Mark)]
+    var at = from
+
+    loop
+        at = html.index_of_byte_from(0xF4, at)?
+
+        mark_at(html, at) match
+            Some(m) -> if m.number < calls then return Some((at, m))
+            None -> ()
+
+        at += 1
+end next_mark
+
+// The marks in `html` that begin a body it does not hold the end of, or end one it does not hold the
+// beginning of, by where the text after each begins.
+private torn_marks(html: string, calls: usize) -> Buf[usize]
+    val marks: Buf[Mark] = buf()
+    val whole: Buf[bool] = buf()
+    val open: Buf[usize] = buf()
+    var from: usize = 0
+
+    loop
+        val m = next_mark(html, from, calls) match
+            Some((_, m)) -> m
+            None -> break
+
+        if m.kind == BEGIN then open.push(marks.len())
+        elif m.kind == END then
+            // A body that began inside this one and has not ended is not whole.
+            var i = open.len()
+
+            while i > 0 && marks[open[i - 1]].number != m.number do i -= 1
+
+            if i > 0 then
+                whole[open[i - 1]] = true
+                open.truncate(i - 1)
+
+                marks.push(m)
+                whole.push(true)
+                from = m.after
+                continue
+
+        marks.push(m)
+        whole.push(m.kind == ALONE)
+        from = m.after
+
+    val torn: Buf[usize] = buf()
+
+    for i in 0..<marks.len() do if !whole[i] then torn.push(marks[i].after)
+
+    torn
+end torn_marks
+
+/** `text` without the marks of any deferred calls in it, to see whether it says anything besides. */
+private[juicer] without_marks(text: string) -> string
+    var out = str_builder()
+    var from: usize = 0
+
+    loop
+        val (at, m) = next_mark(text, from, ANY_CALL) match
+            Some(found) -> found
+            None -> break
+
+        out.push(text[from..<at])
+        from = m.after
+
+    out.push(text[from..<text.len])
+    out.finish()
+end without_marks
 
 private torn(name: string) -> string =
     s"the body of the shortcode '$name' is not whole after Markdown: its beginning and its end are in different places"

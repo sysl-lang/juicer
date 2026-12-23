@@ -1,0 +1,491 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.text.Search
+
+// A site whose layouts are these, and whose pages come out without `htmlDir`.
+private site_with(folder: string, file: string = "{{ .content }}", settings: string = "") -> Fixture
+    val f = fixture("htmlDir = \"\"\n" + settings)
+
+    f.write("layouts/_default/folder.html", folder)
+    f.write("layouts/_default/file.html", file)
+    f
+
+/** Write a page with a title, any other front matter and a body. */
+private page(f: Fixture, rel: string, title: string, body: string = "", more: string = "") =
+    f.write(s"content/$rel", s"---\ntitle: $title\n$more---\n\n$body\n")
+
+// The home page of a site with this for its front matter and body, laid out by `layout`.
+private home(layout: string, body: string, more: string = "", settings: string = "") -> string
+    val f = site_with(layout, settings = settings)
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", body, more)
+
+    val said = f.build()
+
+    if said == "built" then f.out("index.html") else said
+
+private has(text: string, part: string) = assert(text.contains(part), s"'$part' should be in:\n$text")
+
+private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' should not be in:\n$text")
+
+// ## Pages
+
+@test("a site is built from its content and layouts")
+minimal()
+    val f = site_with("<title>{{ .page.title }} — {{ .site.title }}</title>{{ .content }}")
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "# Welcome\n\nHello.")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "<title>Home — S</title><h3 id=\"welcome\">Welcome</h3>\n<p>Hello.</p>")
+
+@test("each page has a directory of its own, and a section's index is the section's")
+places()
+    val f = site_with("[{{ .page.url }}]", "{{ .page.url }}")
+
+    defer f.remove()
+
+    page(f, "about.md", "About")
+    page(f, "02-guide/_index.md", "Guide")
+    page(f, "02-guide/01-start.md", "Start")
+    page(f, "02-guide/deep/er/x.md", "X")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "[/]")
+    assert_eq(f.out("about/index.html"), "/about/")
+    assert_eq(f.out("guide/index.html"), "[/guide/]")
+    assert_eq(f.out("guide/start/index.html"), "/guide/start/")
+    assert_eq(f.out("guide/deep/er/x/index.html"), "/guide/deep/er/x/")
+end places
+
+@test("htmlDir holds the pages of sections, and is not in their addresses")
+html_dir()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("layouts/_default/folder.html", "{{ .page.url }}")
+    f.write("layouts/_default/file.html", "{{ .page.url }}")
+    page(f, "about.md", "About")
+    page(f, "guide/start.md", "Start")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "/")
+    assert_eq(f.out("about/index.html"), "/about/")
+    assert_eq(f.out("html/guide/start/index.html"), "/guide/start/")
+end html_dir
+
+@test("a page's addresses are under the base URL")
+addresses()
+    val f = site_with("{{ .page.permalink }} {{ .page.relPermalink }} {{ .page.url }} [{{ .page.slug }}]",
+                      "{{ .page.permalink }} {{ .page.relPermalink }} {{ .page.url }} [{{ .page.slug }}]")
+
+    defer f.remove()
+
+    f.write("zz.toml", "baseURL = \"https://example.com/docs/\"\n")
+    page(f, "about.md", "About")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "https://example.com/docs/ /docs/ /docs/ []")
+    assert_eq(f.out("about/index.html"), "https://example.com/docs/about/ /docs/about/ /docs/about/ [about]")
+end addresses
+
+@test("two pages that come out in one place are an error naming both")
+same_place()
+    val f = site_with("x")
+
+    defer f.remove()
+
+    page(f, "01-a.md", "One")
+    page(f, "02-a.md", "Two")
+    assert_eq(f.build(), "content/02-a.md: this page and 'content/01-a.md' both come out at 'a/index.html'")
+    assert(!f.has("index.html"), "nothing is written")
+
+// ## What a page says of itself
+
+@test("front matter is under .page by its own keys, but juicer's keys are juicer's")
+front_matter_of_page()
+    assert_eq(home("{{ .page.published }} {{ for t <- .page.tags }}<{{ t }}>{{ end }} {{ .page.url }}", "",
+                   "published: true\ntags: [intro, demo]\nurl: /elsewhere/\n"),
+              "true <intro><demo> /")
+
+@test("words are counted, and the time they take is rounded up")
+words()
+    var body = ""
+
+    for i in 1..250 do body = body + s"word$i "
+
+    val layout = "W={{ .page.wordCount }} R={{ .page.readingTime }}"
+
+    assert_eq(home(layout, body), "W=250 R=2")
+    assert_eq(home(layout, "Just three words."), "W=3 R=1")
+    assert_eq(home(layout, ""), "W=0 R=0")
+end words
+
+@test("a page's date is given in each form, with the offset it was written with")
+dates()
+    val layout = "{{ .page.dateISO }}|{{ .page.dateLong }}|{{ .page.dateShort }}"
+
+    assert_eq(home(layout, "", "date: 2024-01-05\n"), "2024-01-05T00:00:00Z|January 5, 2024|2024-01-05")
+    assert_eq(home(layout, "", "date: 2024-01-05T09:30:00\n"), "2024-01-05T09:30:00Z|January 5, 2024|2024-01-05")
+    assert_eq(home(layout, "", "date: \"2024-01-05T23:30:00-05:00\"\n"),
+              "2024-01-05T23:30:00-05:00|January 5, 2024|2024-01-05")
+end dates
+
+@test("a page without a date has its file's, and one that is no date is a warning")
+file_dates()
+    val f = site_with("{{ .page.dateISO }}")
+
+    defer f.remove()
+
+    val file = sysl.path.join(f.dir, "content/_index.md")
+    val warnings: Buf[string] = buf()
+
+    page(f, "_index.md", "Home")
+    sysl.fs.set_modified(file, sysl.time.Instant(1000000)).expect("a time")
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(f.out("index.html"), "1970-01-01T00:00:01Z")
+    assert_eq(warnings.len(), 0)
+
+    page(f, "_index.md", "Home", "", "date: soon\n")
+    sysl.fs.set_modified(file, sysl.time.Instant(2000000)).expect("a time")
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(f.out("index.html"), "1970-01-01T00:00:02Z")
+    assert_eq(warnings.len(), 1)
+    has(warnings[0], "_index.md: 'date' must be a date such as")
+end file_dates
+
+@test("a page dated in the future is left out, unless it is asked for or is an event")
+future_pages()
+    val f = site_with("{{ for p <- .site.pages }}{{ p.title }};{{ end }}")
+
+    defer f.remove()
+
+    page(f, "later.md", "Later", "", "date: 2026-06-16\n")
+    page(f, "today.md", "Today", "", "date: 2026-06-15\n")
+    page(f, "events/party.md", "Party", "", "date: 2027-01-01\n")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "home;Today;Party;")
+    assert(!f.has("later/index.html"), "it is not written")
+    assert_eq(f.build(future = true), "built")
+    assert_eq(f.out("index.html"), "home;Later;Today;Party;")
+end future_pages
+
+@test("a draft is left out, and says that it is one where it is asked for")
+drafts_built()
+    val f = site_with("{{ for p <- .site.pages }}{{ p.title }}:{{ p.draft }};{{ end }}", "{{ .page.title }}")
+
+    defer f.remove()
+
+    page(f, "wip.md", "Work", "", "draft: true\n")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "home:false;")
+    assert(!f.has("wip"), "it is not written")
+    assert_eq(f.build(drafts = true), "built")
+    assert_eq(f.out("index.html"), "home:false;Work:true;")
+    assert_eq(f.out("wip/index.html"), "Work")
+    assert_eq(f.build(), "built")
+    assert(!f.has("wip"), "it is taken away again")
+end drafts_built
+
+// ## Summary and contents
+
+@test("a page's summary is its front matter's, or what is before the mark, or its first words")
+summaries()
+    assert_eq(home("{{ .page.summary }}", "Other.", "summary: A *custom* one.\n"), "A *custom* one.")
+    assert_eq(home("{{ .page.summary }}", "The lead stops *here*.\n\n<!--more-->\n\nThe rest."),
+              "<p>The lead stops <em>here</em>.</p>")
+    assert_eq(home("{{ .page.summary }}", "# A heading\n\nThe **first** words."), "The first words.")
+
+@test("a page's contents are lists in lists, and .sub is what is under the first heading")
+contents_of_page()
+    val text = "# One\n\n## Two *x*\n\n### Three\n\n# Four"
+    val all = "{{ for h <- .tocList }}{{ h.level }}{{ h.id }}({{ for s <- h.sub }}{{ s.heading }}/{{ s.text }}" +
+              "({{ for t <- s.sub }}{{ t.id }}{{ end }}){{ end }}){{ end }}"
+
+    assert_eq(home(all, text), "3one(Two <em>x</em>/Two x(three))3four()")
+    assert_eq(home("{{ for h <- .sub }}{{ h.id }};{{ end }}", text), "two-x;")
+    assert_eq(home("{{ if .sub }}yes{{ else }}no{{ end }}{{ if .tocList }}yes{{ else }}no{{ end }}", "Text."), "nono")
+end contents_of_page
+
+@test("the site's pages have what is known of each, their HTML and contents included")
+site_pages()
+    val f = site_with("{{ for p <- .site.pages }}<{{ p.url }} {{ p.title }}: {{ p.summary }} {{ p.wordCount }} {{ p.content }} " +
+                      "{{ for h <- p.contents }}{{ h.id }}{{ end }}>{{ end }}")
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "Hi.")
+    page(f, "about.md", "About", "## Us\n\nWe are.")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"),
+              "</ Home: Hi. 1 <p>Hi.</p> ></about/ About: We are. 3 <h4 id=\"us\">Us</h4>\n<p>We are.</p> us>")
+end site_pages
+
+@test("a page is found by its address, under the base URL's path")
+pages_by_path()
+    val f = site_with("{{ for k, p <- .site.pagesByPath }}{{ k }}={{ p.title }};{{ end }}")
+
+    defer f.remove()
+
+    f.write("zz.toml", "baseURL = \"http://x/docs\"\n")
+    page(f, "about.md", "About")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "/docs/=home;/docs/about/=About;")
+end pages_by_path
+
+@test("the time of the build is under .site.now")
+build_time()
+    assert_eq(home("{{ .site.now.iso }}|{{ .site.now.date }}|{{ .site.now.long }}|{{ .site.now.year }}", ""),
+              "2026-06-15T12:00:00Z|2026-06-15|June 15, 2026|2026")
+
+// ## Headings
+
+private shifted(site: string, own: string) -> string =
+    home("{{ .content }}", "## Functions\n\n### push", own, site)
+
+@test("a page's headings are moved by the site's shift, or by its own")
+heading_shift()
+    val both = "<h4 id=\"functions\">Functions</h4>\n<h5 id=\"push\">push</h5>"
+
+    assert_eq(shifted("headingShift = 2\n", ""), both)
+    assert_eq(shifted("headingShift = 2\n", "headingShift: yes\n"), both)
+    has(shifted("headingShift = 2\n", "headingShift: 0\n"), "<h2 id=\"functions\">Functions</h2>\n<h3")
+    has(shifted("headingShift = 2\n", "headingShift: \"0\"\n"), "<h2")
+    has(shifted("headingShift = 0\n", "headingShift: 3\n"), "<h5 id=\"functions\">Functions</h5>\n<h6")
+end heading_shift
+
+@test("a page's shift is its own alone")
+heading_shift_of_one()
+    val f = site_with("{{ .content }}", settings = "headingShift = 2\n")
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "## Home")
+    page(f, "api.md", "API", "## Functions", "headingShift: 0\n")
+    assert_eq(f.build(), "built")
+    has(f.out("index.html"), "<h4")
+    has(f.out("api/index.html"), "<h2")
+end heading_shift_of_one
+
+// ## Layouts and partials
+
+@test("a page's front matter chooses its layout, and a section's index's does too")
+chosen_layouts()
+    val f = site_with("DEFAULT", "DEFAULT={{ .page.title }}")
+
+    defer f.remove()
+
+    f.write("layouts/_default/long.html", "LONG={{ .page.title }}")
+    page(f, "_index.md", "Front", "", "layout: long\n")
+    page(f, "post.md", "Special", "", "layout: long\n")
+    page(f, "plain.md", "Plain")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "LONG=Front")
+    assert_eq(f.out("post/index.html"), "LONG=Special")
+    assert_eq(f.out("plain/index.html"), "DEFAULT=Plain")
+end chosen_layouts
+
+@test("a partial in a partial sees the page, and the head's metadata is the page's")
+nested_partials()
+    val f = site_with("x", "{{ .page.title }}{{ partial 'level1' . }}")
+
+    defer f.remove()
+
+    f.write("partials/level1.html", "1{{ .page.title }}{{ partial 'level2' . }}")
+    f.write("partials/level2.html", "2{{ .page.title }}{{ ogTags .page }}")
+    page(f, "post.md", "Hello", "Body.", "summary: A summary.\n")
+    assert_eq(f.build(), "built")
+    has(f.out("post/index.html"), "Hello1Hello2Hello<meta")
+    has(f.out("post/index.html"), "<meta property=\"og:title\" content=\"Hello\" />")
+    has(f.out("post/index.html"), "<meta property=\"og:url\" content=\"http://x/post/\" />")
+end nested_partials
+
+@test("a theme's layouts, partials, shortcodes and static files are used where the site has none")
+theme_files()
+    val f = fixture("htmlDir = \"\"\ntheme = [\"a\", \"b\"]\n")
+
+    defer f.remove()
+
+    f.write("themes/a/layouts/_default/folder.html", "[a] {{ partial 'top' . }}{{ .content }}")
+    f.write("themes/a/static/style.css", "a")
+    f.write("themes/a/static/a.css", "a")
+    f.write("themes/b/layouts/_default/folder.html", "[b]")
+    f.write("themes/b/layouts/_default/file.html", "[b-file] {{ .page.title }}")
+    f.write("themes/b/partials/top.html", "<{{ .site.title }}>")
+    f.write("themes/b/shortcodes/alert.html", "<b>{{ .content }}</b>")
+    f.write("static/style.css", "site")
+    page(f, "_index.md", "Home", "[= alert =]out[= /alert =]")
+    page(f, "about.md", "About")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "[a] <S><p><b>out</b></p>")
+    assert_eq(f.out("about/index.html"), "[b-file] About")
+    assert_eq(f.out("style.css"), "site")
+    assert_eq(f.out("a.css"), "a")
+end theme_files
+
+@test("a settings table such as [comments] is under .site")
+comments_in_layout()
+    val f = site_with("{{ if .site.comments }}{{ .site.comments.provider }}{{ else }}none{{ end }}")
+
+    defer f.remove()
+
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "none")
+    f.write("zz.toml", "[comments]\nprovider = \"giscus\"\n")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "giscus")
+end comments_in_layout
+
+@test("inside a loop the site is reached from the root, and .site is the element's")
+root_scope()
+    assert_eq(home("{{ for p <- .site.pages }}{{ $.site.title }}{{ p.title }}{{ end }}", ""), "SHome")
+    has(home("{{ for p <- .site.pages }}{{ relURL .site.title }}{{ end }}", ""), "layouts/_default/folder.html:1: ")
+
+@test("a function that is not there yet is an error naming it, at the call")
+missing_function()
+    val said = home("a\n{{ asset 'main.scss' }}", "")
+
+    has(said, "layouts/_default/folder.html:2: ")
+    has(said, "asset")
+
+// ## Shortcodes
+
+@test("a shortcode is expanded before Markdown, and a deferred one after it, seeing the page and the site")
+shortcodes_in_pages()
+    val f = site_with("{{ .content }}")
+
+    defer f.remove()
+
+    f.write("shortcodes/note.html", "<aside>{{ .content }}</aside>")
+    f.write("shortcodes/badge.html", "<b>{{ .page.title }}, {{ .site.title }}</b>")
+    f.write("shortcodes/list.html", "<ul>{{ for p <- .site.pages }}<li>{{ p.url }} {{ p.title }}</li>{{ end }}</ul>")
+    page(f, "_index.md", "Welcome", "Before.\n\n[~ badge /~]\n\n[= note =]Hi[= /note =]\n\n[~ list /~]")
+    page(f, "about.md", "About", "Plain.")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "<p>Before.</p>\n<b>Welcome, S</b>\n<aside>Hi</aside>\n" +
+                                   "<ul><li>/ Welcome</li><li>/about/ About</li></ul>")
+    assert_eq(f.out("about/index.html"), "<p>Plain.</p>")
+end shortcodes_in_pages
+
+// The home page's pieces, its deferred shortcodes writing its title or wrapping their body.
+private pieces(layout: string, body: string) -> string
+    val f = site_with(layout)
+
+    defer f.remove()
+
+    f.write("shortcodes/title.html", "<b>{{ .page.title }}</b>")
+    f.write("shortcodes/box.html", "<div>{{ .content }}</div>")
+    page(f, "_index.md", "Home", body)
+
+    val said = f.build()
+
+    if said == "built" then f.out("index.html") else said
+
+@test("a deferred shortcode is expanded in the summary, the contents and the words")
+deferred_pieces()
+    assert_eq(pieces("{{ .page.summary }}", "At [~ title /~] now."), "At <b>Home</b> now.")
+    assert_eq(pieces("{{ .page.summary }}", "At [~ title /~] & now.\n\n<!--more-->\n\nRest."), "<p>At <b>Home</b> &amp; now.</p>")
+    assert_eq(pieces("{{ for h <- .tocList }}{{ h.heading }}|{{ h.text }}|{{ h.id }}{{ end }}", "# See [~ title /~]"),
+              "See <b>Home</b>|See Home|see-")
+    assert_eq(pieces("{{ .page.wordCount }}", "One [~ title /~] [~ box ~]two three[~ /box ~]"), "4")
+end deferred_pieces
+
+@test("a summary that holds only one end of a deferred shortcode's body has the text without it")
+torn_summary()
+    assert_eq(pieces("{{ .page.summary }}", "[~ box ~]\n\nInside.\n\n[~ /box ~]"), "Inside.")
+    assert_eq(pieces("{{ .page.summary }}", "[~ box ~]\n\nInside.\n\n<!--more-->\n\nMore.\n\n[~ /box ~]"), "<p>Inside.</p>")
+    assert_eq(pieces("{{ .content }}", "[~ box ~]\n\nInside.\n\n[~ /box ~]"), "<div>\n<p>Inside.</p>\n</div>")
+end torn_summary
+
+@test("a summary passes over a paragraph of deferred shortcodes alone")
+summary_after_calls()
+    assert_eq(pieces("{{ .page.summary }}", "[~ title /~]\n\nThe words."), "The words.")
+    assert_eq(pieces("{{ .page.summary }}", "[~ title /~]"), "")
+
+@test("a deferred shortcode sees every page's summary and words as they are without such shortcodes")
+deferred_sees()
+    val f = site_with("{{ .content }}", "{{ .content }}{{ .page.summary }}")
+
+    defer f.remove()
+
+    f.write("shortcodes/all.html", "{{ for p <- .site.pages }}<i>{{ p.summary }} {{ p.wordCount }}{{ p.content }}</i>{{ end }}")
+    page(f, "_index.md", "Home", "One [~ all /~]")
+    page(f, "b.md", "B", "Two [~ all /~]")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "<p>One <i>One 1</i><i>Two 1</i></p>")
+    assert_eq(f.out("b/index.html"), "<p>Two <i>One 1</i><i>Two 1</i></p>Two <i>One 1</i><i>Two 1</i>")
+end deferred_sees
+
+// ## Navigation
+
+private val NAV = "{{ for i <- .site.toc }}{{ if i.label }}[{{ i.label }}]{{ end }}{{ for h <- i.headings }}<{{ h.href }} {{ h.html }}>{{ end }}{{ end }}"
+
+@test("the navigation follows nav: labels, pages, and pages under words of their own")
+configured_nav()
+    val f = site_with(NAV, settings = "nav = [\"Start\", \"_index.md\", \"g/a.md\", \"More\", { \"B & b\" = \"g/b.md\" }]\n")
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "# Welcome *all*")
+    page(f, "g/a.md", "A < a")
+    page(f, "g/b.md", "B", "# Not this")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"),
+              "[Start]</ Welcome <em>all</em>></g/a/ A &lt; a>[More]</g/b/ B &amp; b>")
+end configured_nav
+
+@test("without a nav the navigation is every page but the home page, by section")
+default_nav()
+    val f = site_with(NAV)
+
+    defer f.remove()
+
+    page(f, "about.md", "About")
+    page(f, "guide/a.md", "A")
+    page(f, "guide/b.md", "B")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("index.html"), "</about/ About>[guide]</guide/a/ A></guide/b/ B>")
+end default_nav
+
+@test("a nav that names no page, or is not a list of names, is an error in the file that has it")
+wrong_nav()
+    assert_eq(home("x", "", "", "nav = [\"gone.md\"]\n"),
+              "site.toml: 'nav' names 'gone.md', and no such page of 'content' is published")
+    has(home("x", "", "", "nav = [1]\n"), "site.toml: an element of 'nav' must be")
+    has(home("x", "", "", "nav = \"a.md\"\n"), "site.toml: 'nav' must be an array")
+
+// ## Other files
+
+@test("HTML and style sheets elsewhere in the site are templates that see the site")
+other_templates()
+    val f = site_with("x")
+
+    defer f.remove()
+
+    f.write("extra/list.html", "{{ for p <- .site.pages }}{{ p.title }}{{ end }}")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("extra/list.html"), "home")
+
+@test("a page takes the place of a static file, with a warning, and static files are copied as they are")
+static_and_pages()
+    val f = site_with("page")
+
+    defer f.remove()
+
+    val warnings: Buf[string] = buf()
+
+    f.write("static/index.html", "static")
+    f.write("static/deep/x.txt", "{{ not a template")
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(f.out("index.html"), "page")
+    assert_eq(f.out("deep/x.txt"), "{{ not a template")
+    assert_eq(warnings.len(), 1)
+    has(warnings[0], "content/_index.md: this and 'static/index.html' both come out at 'index.html'; this is used")
+end static_and_pages
+
+@test("markdownify writes Markdown as the pages have it")
+markdownify_in_layout()
+    assert_eq(home("{{ markdownify 'a **bold** word' }}", ""), "<p>a <strong>bold</strong> word</p>")

@@ -1,0 +1,226 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.fs.{exists, is_dir, make_dir_all, read_text, remove_file, symlink, write_text}
+import sysl.path.join
+import sysl.text.Search
+
+// A site of one page and a static file.
+private small() -> Fixture
+    val f = fixture("htmlDir = \"\"\n")
+
+    f.write("layouts/_default/folder.html", "{{ .page.title }}")
+    f.write("layouts/_default/file.html", "{{ .page.title }}")
+    f.write("static/s.css", "s")
+    f
+
+/** What is at the top of the destination, by name. */
+private top_of(f: Fixture) -> string
+    val names = sysl.fs.entries(join(f.dir, "public")).expect("the destination")
+
+    names.sort_stable()
+    names.join(" ")
+
+private refusal_of(f: Fixture, destination: string) -> string
+    val c = f.config().expect("a configuration")
+
+    check_destination(c, c.at(destination)) match
+        Ok(_) -> "accepted"
+        Err(e) -> e.seen_from(c.source).to_string()
+
+// ## A build that fails
+
+@test("a build that fails leaves the last site as it was")
+failure_keeps_site()
+    val f = small()
+
+    defer f.remove()
+
+    assert_eq(f.build(), "built")
+
+    f.write("content/_index.md", "---\ntitle: new\n---\n")
+    f.write("content/z.md", "---\ntitle: z\nlayout: gone\n---\n")
+    has_text(f.build(), "there is no layout 'gone'")
+    assert_eq(f.out("index.html"), "home")
+    assert_eq(top_of(f), ".juicer-files index.html s.css")
+end failure_keeps_site
+
+@test("a file that cannot be copied leaves the last site as it was, and nothing beside it")
+copy_failure_keeps_site()
+    val f = small()
+
+    defer f.remove()
+
+    assert_eq(f.build(), "built")
+
+    val c = f.config().expect("a configuration")
+    val out = join(f.dir, "public")
+    val files = [Output("index.html", Text("new")), Output("t.css", Copy(join(f.dir, "static/gone.css")))]
+
+    has_text(publish(out, files) match
+        Ok(_) -> "written"
+        Err(e) -> e.seen_from(f.dir).to_string(), "static/gone.css: ")
+    assert_eq(f.out("index.html"), "home")
+    assert_eq(top_of(f), ".juicer-files index.html s.css")
+
+    // One that was not there is not left empty.
+    assert(publish(join(f.dir, "fresh"), files).is_err(), "it fails")
+    assert(!exists(join(f.dir, "fresh")), "nothing is left")
+end copy_failure_keeps_site
+
+private has_text(text: string, part: string) = assert(text.contains(part), s"'$part' should be in: $text")
+
+// ## Files the site no longer has
+
+@test("a file the site no longer has is removed, with the directories it leaves empty")
+stale_files()
+    val f = small()
+
+    defer f.remove()
+
+    f.write("content/a/b/c.md", "---\ntitle: c\n---\n")
+    assert_eq(f.build(), "built")
+    assert(f.has("a/b/c/index.html"), "it is written")
+    remove_file(join(f.dir, "content/a/b/c.md")).expect("removed")
+    remove_file(join(f.dir, "static/s.css")).expect("removed")
+    assert_eq(f.build(), "built")
+    assert_eq(top_of(f), ".juicer-files index.html")
+end stale_files
+
+@test("what juicer did not write stays, whatever it is")
+foreign_files()
+    val f = small()
+
+    defer f.remove()
+
+    f.write("content/a.md", "---\ntitle: a\n---\n")
+    f.write("public/.git/HEAD", "ref")
+    f.write("public/mine.txt", "mine")
+    assert_eq(f.build(), "built")
+    f.write("public/a/extra.txt", "extra")
+    remove_file(join(f.dir, "content/a.md")).expect("removed")
+    assert_eq(f.build(), "built")
+    assert_eq(top_of(f), ".git .juicer-files a index.html mine.txt s.css")
+    assert_eq(f.out("a/extra.txt"), "extra")
+    assert(!f.has("a/index.html"), "the page is gone")
+end foreign_files
+
+@test("a record that names files outside the destination removes nothing there")
+hostile_record()
+    val f = small()
+
+    defer f.remove()
+
+    val outside = join(f.dir, "keep.txt")
+
+    f.write("keep.txt", "keep")
+    f.write("public/.juicer-files", s"../keep.txt\na/../../keep.txt\n$outside\n\n.\n..\n")
+    assert_eq(f.build(), "built")
+    assert_eq(read_text(outside).unwrap_or("gone"), "keep")
+
+@test("a file may become a directory and a directory a file, where both were juicer's")
+file_and_directory()
+    val f = small()
+
+    defer f.remove()
+
+    f.write("static/x", "file")
+    f.write("static/y/z.txt", "z")
+    assert_eq(f.build(), "built")
+    remove_file(join(f.dir, "static/x")).expect("removed")
+    remove_file(join(f.dir, "static/y/z.txt")).expect("removed")
+    sysl.fs.remove_dir(join(f.dir, "static/y")).expect("removed")
+    f.write("static/x/in.txt", "in")
+    f.write("static/y", "file")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("x/in.txt"), "in")
+    assert_eq(f.out("y"), "file")
+end file_and_directory
+
+@test("a file or directory in the way that is not juicer's stops the build before anything changes")
+in_the_way()
+    val f = small()
+
+    defer f.remove()
+
+    assert_eq(f.build(), "built")
+    f.write("public/about", "mine")
+    f.write("content/_index.md", "---\ntitle: new\n---\n")
+    f.write("content/about.md", "---\ntitle: about\n---\n")
+    assert_eq(f.build(), "public/about: the site needs a directory here, and this file is not one juicer wrote")
+    assert_eq(f.out("index.html"), "home")
+
+    remove_file(join(f.dir, "public/about")).expect("removed")
+    f.write("public/t.css/mine.txt", "mine")
+    f.write("static/t.css", "t")
+    assert_eq(f.build(), "public/t.css: the site needs a file here, and this directory holds what juicer did not write")
+    assert_eq(f.out("index.html"), "home")
+    assert_eq(f.out("t.css/mine.txt"), "mine")
+end in_the_way
+
+@test("a page renamed only in the case of its letters is still there")
+case_of_name()
+    val f = small()
+
+    defer f.remove()
+
+    f.write("content/About.md", "---\ntitle: one\n---\n")
+    assert_eq(f.build(), "built")
+    remove_file(join(f.dir, "content/About.md")).expect("removed")
+    f.write("content/about.md", "---\ntitle: two\n---\n")
+    assert_eq(f.build(), "built")
+    assert_eq(f.out("about/index.html"), "two")
+    has_text(top_of(f), " about ")
+end case_of_name
+
+// ## Where a site may be written
+
+@test("a destination that is, or holds, what the site is read from is refused")
+refused_destinations()
+    val f = small()
+
+    defer f.remove()
+
+    make_dir_all(join(f.dir, "content/inside")).expect("a directory")
+    make_dir_all(join(f.dir, "public")).expect("a directory")
+
+    for d in [".", "..", "content", "static", "layouts", "content/inside/.."]
+        has_text(refusal_of(f, d), "the site cannot be written here: this is, or holds, ")
+
+    assert_eq(refusal_of(f, "public"), "accepted")
+    assert_eq(refusal_of(f, "not/there/yet"), "accepted")
+    assert_eq(refusal_of(f, "site.toml"), "site.toml: the site cannot be written here: this is not a directory")
+end refused_destinations
+
+@test("a link to the site, or to what a part of it is a link into, is refused")
+refused_links()
+    val f = small()
+
+    defer f.remove()
+
+    val elsewhere = empty_fixture()
+
+    defer elsewhere.remove()
+
+    symlink(f.dir, join(elsewhere.dir, "site")).expect("a link")
+    symlink(join(elsewhere.dir, "shared/data"), join(f.dir, "data")).expect("a link")
+    make_dir_all(join(elsewhere.dir, "shared/data")).expect("a directory")
+
+    val c = f.config().expect("a configuration")
+
+    assert(check_destination(c, join(elsewhere.dir, "site")).is_err(), "it is the site")
+    assert(check_destination(c, join(elsewhere.dir, "shared")).is_err(), "it holds the data directory")
+end refused_links
+
+@test("a refused destination is left alone")
+refusal_touches_nothing()
+    val f = small()
+
+    defer f.remove()
+
+    assert_eq(run(["juicer", "build", "-s", f.dir, "-d", f.dir]), 1)
+    assert(!exists(join(f.dir, "index.html")), "nothing is written")
+    assert(!exists(join(f.dir, ".juicer-files")), "nor recorded")
+    assert_eq(run(["juicer", "build", "-s", f.dir, "-d", join(f.dir, "content")]), 1)
+    assert(exists(join(f.dir, "content/_index.md")), "the content is there")
+end refusal_touches_nothing

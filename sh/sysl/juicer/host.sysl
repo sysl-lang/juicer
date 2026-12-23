@@ -266,7 +266,7 @@ private word(strings: squiggly.Value, language: string, key: string) -> Option[s
         None -> None
 
 /** Where a site is served from: `https://example.com` and `/docs`, the path empty at the top. */
-private struct Address
+private[juicer] struct Address
     origin: string
     path: string
 
@@ -279,7 +279,7 @@ private struct Address
     url_of(self, url: string) -> string = if names_its_place(url) then url else self.origin + self.path_to(url)
 end Address
 
-private address(base_url: string) -> Address
+private[juicer] address(base_url: string) -> Address
     val host_at = base_url.index_of("://") match
         Some(i) -> i + 3
         None -> 0

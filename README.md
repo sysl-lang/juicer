@@ -3,7 +3,10 @@
 A static site generator written in [sysl](https://sysl.sh): Markdown content, TOML configuration and
 themes in, a finished site out.
 
-**Status: early. It reads a site and reports mistakes in it, and cannot render one yet.** This is the port of the Scala
+**Status: early. It builds the pages of a site, and not yet everything around them.** Still missing are
+sections as trees with previous and next pages, permalinks, links between Markdown files, files kept
+beside a page, languages, tags, feeds and the sitemap, Sass and image sizes, and `serve`. A template that
+calls a function that is not there yet stops the build with a message naming it. This is the port of the Scala
 [juicer](https://github.com/edadma/juicer), which is the one to use until this one replaces it.
 
 It is built on sysl's own packages: [markdown](https://github.com/sysl-lang/markdown),
@@ -17,12 +20,49 @@ It needs sysl 0.22.0 or later and libyaml (`brew install libyaml`, or Debian's `
 
 ```
 sysl build .
-./juicer config -s <site>
+sysl test .
 ```
 
-`config` prints a site's settings. `build` and `serve` read the whole site and report the first
-mistake as `juicer: <file>:<line>: <message>`, then stop without writing anything. `sysl test .` runs
-the tests.
+## Use
+
+A site is a directory with a `site.toml`, Markdown in `content/` and templates in `layouts/`, or a theme
+in `themes/` that has them. The smallest:
+
+```
+site.toml                       title = "My site"
+content/_index.md               # Hello
+layouts/_default/folder.html    <title>{{ .site.title }}</title>{{ .content }}
+```
+
+`folder.html` lays out the index of a directory, `_index.md`, and `file.html` any other page.
+
+```
+juicer build -s <site>
+```
+
+This writes the site to its `public` directory, or to the one that `-d` names. `-D` includes drafts and
+`-F` pages dated in the future; `-v` says what was found. Two settings are worth knowing at first:
+`baseURL` is where the site will be served from, and `htmlDir = ""` puts the pages of sections at their
+addresses rather than under `html/`.
+
+A mistake in the site is reported as `juicer: <file>:<line>: <message>`, and the site that was built
+before it is left as it was. Files that a page or a static file no longer accounts for are removed. What
+juicer did not write is never removed: it keeps the list of its own files in `.juicer-files`, in the
+destination. A destination that is, or holds, the site or one of the directories it is read from is
+refused.
+
+```
+juicer theme add <git-url> -s <site>
+juicer theme upgrade [<name>] -s <site>
+```
+
+`theme add` fetches a theme with `git` into the site's `themes` directory, under the repository's name or
+the one that `--name` gives. `--ref` picks a branch, tag or commit, and `--subdir` a directory of the
+repository that is the theme. Name the theme in `site.toml` to use it: `theme = "<name>"`. The themes
+that it inherits have to be added too, and it says which are missing. `theme upgrade` fetches a theme
+again from where it came from, or every installed theme if none is named.
+
+`juicer config -s <site>` prints a site's settings, and `juicer <command> --help` each command's options.
 
 ## License
 

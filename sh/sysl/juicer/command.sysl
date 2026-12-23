@@ -4,6 +4,7 @@ import sysl.args.{Opt, Options, Parsed, flag, long_flag, long_option, option, op
 import sysl.fs.current_dir
 import sysl.buf.{Buf, buf}
 import sysl.text.{parse_int, str_builder}
+import sysl.time.now
 
 /** What the options of the whole program say, and the command. */
 struct Invocation
@@ -257,28 +258,54 @@ private execute(i: Invocation) -> Result[unit, BuildError] = i.command match
         warn(c.warnings)
         prints(describe_config(c))
         Ok(())
-    Build(o) -> check_site(i, o, "build")
-    Serve(o) -> check_site(i, o.build, "serve")
+    Build(o) -> build_site(i, o)
+    Serve(o) -> check_site(i, o.build)
     ThemeAdd(o) -> add_theme_from(load_config(o.source, i.base, i.base_url)?, o, terminal())
     ThemeUpgrade(o) -> upgrade_themes(load_config(o.source, i.base, i.base_url)?, o, terminal())
 
 private terminal() -> Console =
     Console((text) -> println(text), (text) -> eprintln(s"juicer: warning: $text"))
 
-/** Read the whole site, reporting any mistake in it, and then refuse: there is no renderer. */
-private check_site(i: Invocation, o: BuildOptions, command: string) -> Result[unit, BuildError]
+/** `juicer build`: read the site, make all of it, and only then write it, so that a mistake in it
+ * leaves what is in the destination as it was.
+ */
+private build_site(i: Invocation, o: BuildOptions) -> Result[unit, BuildError]
+    val (site, destination) = open_site(i, o)?
+    val warnings: Buf[string] = buf()
+    val made = render_site(site, o.future, now(), warnings)
+
+    // Before a mistake is reported, which one of them may explain.
+    warn(warnings.view())
+    publish(destination, made?)?
+
+    if i.verbose then eprintln(s"written to $destination")
+
+    Ok(())
+end build_site
+
+/** Read the whole site, reporting any mistake in it, and then refuse: there is no server. */
+private check_site(i: Invocation, o: BuildOptions) -> Result[unit, BuildError]
+    _ = open_site(i, o)?
+
+    Err(mistake("'serve' is not available in this version; the site was read and nothing was written"))
+
+/** The site a command is about and where it is to be written, which has been found fit to write to. */
+private open_site(i: Invocation, o: BuildOptions) -> Result[(Site, string), BuildError]
     val c = load_config(o.source, i.base, i.base_url)?
     val destination = o.destination match
         Some(d) -> absolute(d)?
         None -> c.at(c.public_dir)
+
+    check_destination(c, destination)?
+
     val site = read_site(c, destination, o.drafts)?
 
     warn(site.warnings)
 
     if i.verbose then eprints(describe_site(site))
 
-    Err(mistake(s"'$command' is not available in this version; the site was read and nothing was written"))
-end check_site
+    Ok((site, destination))
+end open_site
 
 private warn(warnings: []const string) = for w in warnings do eprintln(s"juicer: warning: $w")
 

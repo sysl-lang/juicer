@@ -1,0 +1,247 @@
+module sh.sysl.juicer
+
+import sysl.buf.{Buf, buf}
+import sysl.container.{Set, set, set_of}
+import sysl.fs.{IoError, canonicalize, copy_file, exists, is_dir, link_metadata, make_dir, make_dir_all, metadata, pending_name, remove_dir, remove_dir_all, remove_file, rename, walk, write_text, write_text_atomic}
+import sysl.path.{is_absolute, join, normalize, parent, relative_to}
+import sysl.text.{Search, str_builder}
+
+// Writing a finished site into its destination.
+//
+// The whole site is first written into a directory of its own inside the destination, and then moved
+// from there a file at a time. What can go wrong with a build (a mistake in the site, a full disk, a
+// file that cannot be read) goes wrong before the first of those moves, and leaves the destination as
+// it was.
+//
+// A record in the destination names the files juicer put there. A file that the last build wrote and
+// this one did not is removed; one that juicer did not write is never touched, so a `.git`, or
+// something another program adds to the site after it is built, stays.
+
+/** Where the record is, under the destination: a line about itself, then a file's path on each. */
+private[juicer] const WRITTEN = ".juicer-files"
+
+private const HEADER = "# Written by juicer: the files it put here, which it removes once the site no longer has them."
+
+/** Refuse a destination that is, or holds, the site or a directory the site is read from. Directories
+ * are told apart by what they are on disk, so a link or a difference in case hides nothing.
+ */
+check_destination(config: Config, destination: string) -> Result[unit, BuildError]
+    val there = metadata(destination) match
+        Ok(m) -> m
+        Err(IoError.NotFound) -> return Ok(())
+        Err(e) -> return Err(refused(destination, e))
+
+    if !there.is_dir() then return Err(mistake_in(destination, "the site cannot be written here: this is not a directory"))
+
+    val read = [config.source, config.at(config.content_dir), config.at(config.layout_dir), config.at(config.partial_dir),
+                config.at(config.shortcode_dir), config.at(config.static_dir), config.at(config.data_dir),
+                config.at(config.theme_dir)]
+
+    for dir in read
+        var at = canonicalize(dir).ok()
+
+        loop
+            val here = at match
+                Some(d) -> d
+                None -> break
+
+            if metadata(here).map(_.same_file(there)).unwrap_or(false) then
+                return Err(mistake_in(destination, s"the site cannot be written here: this is, or holds, $dir, which it is read from"))
+
+            at = parent(here)
+
+    Ok(())
+end check_destination
+
+/** Write `files` as the site in `destination`, which is made if it is not there. On an error found
+ * before the site is in place, the destination is as it was.
+ */
+publish(destination: string, files: []const Output) -> Result[unit, BuildError]
+    val made = !exists(destination)
+
+    done(destination, make_dir_all(destination))?
+
+    val work = pending_name(join(destination, ".juicer-build"))
+    val result = done(work, make_dir(work)).and_then(_ -> fill(work, files)).and_then(_ -> replace(destination, work, files))
+
+    // Nothing in it is wanted now, whatever happened.
+    _ = remove_dir_all(work)
+
+    // It is empty unless some of the site got there, and only an empty directory can be removed.
+    if made && result.is_err() then _ = remove_dir(destination)
+
+    result
+end publish
+
+private done(file: string, r: Result[unit, IoError]) -> Result[unit, BuildError] = r match
+    Ok(_) -> Ok(())
+    Err(e) -> Err(refused(file, e))
+
+private directory_of(file: string) -> string = parent(file).expect("a file in a directory")
+
+private fill(work: string, files: []const Output) -> Result[unit, BuildError]
+    for f in files
+        val file = join(work, f.rel)
+
+        done(file, make_dir_all(directory_of(file)))?
+
+        f.made match
+            Text(text) -> done(file, write_text(file, text))?
+            Copy(from) -> done(from, copy_file(from, file))?
+
+    Ok(())
+end fill
+
+private replace(destination: string, work: string, files: []const Output) -> Result[unit, BuildError]
+    val old = recorded(destination)?
+    val stale: Set[string] = set()
+
+    val now: Buf[string] = buf()
+
+    for f in files do now.push(f.rel)
+
+    val wanted = set_of(now.view())
+
+    for rel in old do if !wanted.has(rel) then stale.add(rel)
+
+    check_ways(destination, files, stale)?
+
+    // Until all is in place the record names the files of both sites, so that a build that is stopped
+    // here leaves nothing that the next one would not know for juicer's.
+    val both: Buf[string] = buf()
+
+    both.extend(now.view())
+
+    for rel in old do if stale.has(rel) then both.push(rel)
+
+    record(destination, both.view())?
+
+    // The old files go first: one may be where a directory is to be, or be a new one's name in
+    // another case, which on some filesystems is the same file.
+    for rel in old
+        if !stale.has(rel) then continue
+
+        val file = join(destination, rel)
+
+        remove_file(file) match
+            Ok(_) -> prune(destination, rel)
+            Err(IoError.NotFound) -> ()
+            Err(e) -> return Err(refused(file, e))
+
+    for f in files
+        val file = join(destination, f.rel)
+
+        done(file, make_dir_all(directory_of(file)))?
+        done(file, rename(join(work, f.rel), file))?
+
+    record(destination, now.view())
+end replace
+
+/** Remove the directories that `rel` was in, from the innermost out, as far as they are empty. */
+private prune(destination: string, rel: string)
+    var at = parent(rel)
+
+    loop
+        val dir = at match
+            Some(d) if d != "" && d != "." -> d
+            _ -> return
+
+        if remove_dir(join(destination, dir)).is_err() then return
+
+        at = parent(dir)
+end prune
+
+/** Refuse a site that needs a directory where there is a file, or a file where there is a directory,
+ * unless what is there is `stale` and about to be removed.
+ */
+private check_ways(destination: string, files: []const Output, stale: Set[string]) -> Result[unit, BuildError]
+    val seen: Set[string] = set()
+
+    for f in files
+        var at = parent(f.rel)
+
+        loop
+            val dir = at match
+                Some(d) if d != "" && d != "." -> d
+                _ -> break
+
+            if !seen.add(dir) then break
+
+            val there = join(destination, dir)
+
+            if link_metadata(there).is_ok() && !is_dir(there) && !stale.has(dir) then
+                return Err(mistake_in(there, "the site needs a directory here, and this file is not one juicer wrote"))
+
+            at = parent(dir)
+
+        val file = join(destination, f.rel)
+
+        // A link is replaced, whatever it leads to.
+        link_metadata(file) match
+            Ok(m) -> if m.is_dir() && !all_stale(destination, file, stale) then
+                return Err(mistake_in(file, "the site needs a file here, and this directory holds what juicer did not write"))
+            Err(_) -> ()
+    end for
+
+    Ok(())
+end check_ways
+
+/** Whether removing the stale files under `dir` would leave nothing of it. */
+private all_stale(destination: string, dir: string, stale: Set[string]) -> bool
+    // The directories in it that will be left empty by that, and so removed.
+    val emptied: Set[string] = set()
+
+    for rel in stale
+        var at = parent(rel)
+
+        loop
+            val d = at match
+                Some(d) if d != "" && d != "." -> d
+                _ -> break
+
+            emptied.add(d)
+            at = parent(d)
+
+    for item in walk(dir)
+        val e = item match
+            Ok(e) -> e
+            Err(_) -> return false
+        val rel = relative_to(e.path, destination).unwrap_or(e.path)
+
+        if !(if e.is_dir() then emptied else stale).has(rel) then return false
+
+    true
+end all_stale
+
+/** The files the last build put here; none where there is no record. What is not a path under the
+ * destination is passed over, since what the record names is removed.
+ */
+private recorded(destination: string) -> Result[[]string, BuildError]
+    val file = join(destination, WRITTEN)
+
+    if !exists(file) then return Ok([])
+
+    val out: Buf[string] = buf()
+
+    for line in sysl.text.split(read_source(file)?, "\n")
+        if line == "" || line == HEADER || line == WRITTEN then continue
+        if is_absolute(line) || normalize(line) != line || line == "." || line == ".." || line.starts_with("../") then
+            continue
+
+        out.push(line)
+
+    Ok(out.into_view())
+end recorded
+
+private record(destination: string, files: []const string) -> Result[unit, BuildError]
+    val file = join(destination, WRITTEN)
+    var b = str_builder()
+
+    b.push(HEADER)
+    b.push("\n")
+
+    // A name with a line's end in it could not be read back, so that file is left out and stays.
+    for rel in files do if !rel.contains("\n") then b.push(s"$rel\n")
+
+    done(file, write_text_atomic(file, b.finish()))
+end record
