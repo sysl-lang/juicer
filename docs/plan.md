@@ -133,8 +133,8 @@ Reported from other work and **not reproduced here**:
 
 - The Scala juicer ends a definition-list item at its first line break. sysl markdown has a test for
   lazy continuation there, so the port needs a test that juicer turns `definition_lists()` on.
-- Long inline code in table cells overflows in juicerdocs. The Scala repository's `theme-polish`
-  branch is meant to fix it, so the themes are copied after that branch lands.
+- Long inline code in table cells overflows in juicerdocs. The juicerdocs theme at `464dbd7`
+  wraps code in tables and scrolls a table that is still too wide.
 
 ### Finishing the comparison
 
@@ -226,7 +226,10 @@ extension that juicer turns it on.
 
 ### S7: the cut-over check
 
-Themes are copied after `theme-polish` lands. The alert CSS is then changed, with before and after
+Themes are copied from the Scala repository at `464dbd7` or later, where juicerdocs has folding sidebar
+sections, `nav` and `editURL` in `site.toml`, section card icons, heading permalinks, a print stylesheet
+and its script's words in the language files. `JuicerdocsThemeSpec` lists the markup those templates
+write and is ported with them. The alert CSS is then changed, with before and after
 screenshots of the same pages in light and dark.
 
 Build the sysl, texish and fettle docs with the released Scala juicer and with this one, from the
