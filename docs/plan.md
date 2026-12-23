@@ -506,3 +506,11 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | T7 | A `button` whose address begins with `/` is given the site's base path | It led out of a site that is not at the top of its host | – |
 | T8 | A theme links to tags with `relLangURL` and `slugify`, in `juicerblog`, `juicercook`, `juicerpodcast` and `juicerwiki` | Each language has its own tags (C13) | – |
 | T9 | The search of `juicerdocs` shows the pages of the reader's language and those in none | – | Pages of every language, the reader's first |
+
+<!-- themes-shows -->
+| TS1 | The home page of `juicergallery` has the galleries in the order of their dates, the newest first, as its documentation says | Sections of one weight are in the order of their names, which said nothing of the date. The Scala juicer has them in whatever order it read the directories | The order of names; `sortBy` for sections too, which would move every site's sidebar |
+| TS2 | An address in `juicerlanding`'s settings that begins with `#` leads, from the bars above and below every page, to that part of the home page in the reader's language, and from the home page's own sections to that part of the page. Any other is given the base path | "Start free" led nowhere from every page but the home page | – |
+| TS3 | A photo in `juicercook` and `juicergallery` may be only a path, as their documentation says | The templates asked a text for its `src`, which stops the build in both versions | Taking it out of the documentation |
+| TS4 | The addresses that `juicercook`, `juicergallery`, `juicerlanding` and `juicerportfolio` give to search engines as JSON-LD are whole, with the base path | A path alone names nothing outside the site, and these lacked the base path too | – |
+| TS5 | GitHub's alerts have a coloured rule at their side in these four themes, whose Scala versions show them as plain paragraphs | A reader could not tell a warning from the text | `juicerdocs`' boxes with icons, which do not go with these themes |
+| TS6 | The recipes for mains in `juicercook`'s demo are in `mains/`, with aliases at their old addresses, and `juicerlanding`'s demo leads outside itself for the documentation and the sign-up that it does not have | The demos linked to pages that do not exist | Taking the links out, which would change how the demos look |
