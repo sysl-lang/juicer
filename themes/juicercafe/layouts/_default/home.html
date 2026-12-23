@@ -5,31 +5,36 @@
        2. Upcoming events (next three from .site.events)
        3. Recent photos (six newest from .site.photos)
        4. "Working from here" CTA panel — cafe analogue of juicerchurch's
-          "I'm new" panel. Wi-fi/outlets/quiet-hours blurb with two CTAs.
+          "I'm new" panel. Its words are `summary` in [working].
 
      Each strip is gated on data availability — empty surfaces silently
      omit the section so a fresh site (no menu, no events on the
-     calendar) doesn't render skeletons. -->
+     calendar) doesn't render skeletons. A button or link is there if the
+     site has the page it leads to. -->
 {{ define content }}
+  {{ hasMenu := .site.pagesByPath[relLangURL '/menu/'] }}
+  {{ hasVisit := .site.pagesByPath[relLangURL '/visit/'] }}
   <section class="juicercafe-hero">
     <div class="juicercafe-hero-inner">
       {{ if .page.title }}<h1 class="juicercafe-hero-title">{{ .page.title }}</h1>{{ end }}
       {{ if .site.tagline }}<p class="juicercafe-hero-tagline">{{ .site.tagline }}</p>{{ end }}
       {{ if .content }}<div class="juicercafe-hero-intro">{{ .content }}</div>{{ end }}
+      {{ if hasMenu or hasVisit }}
       <div class="juicercafe-hero-actions">
-        <a class="juicercafe-hero-cta" href="{{ relLangURL '/menu/' }}">See the menu →</a>
-        <a class="juicercafe-hero-cta juicercafe-hero-cta--secondary" href="{{ relLangURL '/visit/' }}">Plan a visit</a>
+        {{ if hasMenu }}<a class="juicercafe-hero-cta" href="{{ relLangURL '/menu/' }}">See the menu →</a>{{ end }}
+        {{ if hasVisit }}<a class="juicercafe-hero-cta juicercafe-hero-cta--secondary" href="{{ relLangURL '/visit/' }}">Plan a visit</a>{{ end }}
       </div>
+      {{ end }}
     </div>
   </section>
 
   {{ if .site.hours }}{{ partial 'hours-widget' . }}{{ end }}
 
-  {{ if .site.visit }}
+  {{ address := partial 'address' . }}
+  {{ if (trim address) or .site.visit.transit or .site.visit.mapURL }}
   <aside class="juicercafe-visit-card" aria-label="Visit">
     <p class="juicercafe-visit-title">Find us</p>
-    <p>{{ .site.visit.address }}</p>
-    <p>{{ .site.visit.city }}, {{ .site.visit.state }} {{ .site.visit.zip }}</p>
+    {{ address }}
     {{ if .site.visit.transit }}<p style="color: var(--ink-faint); font-size: 0.9375rem;">{{ .site.visit.transit }}</p>{{ end }}
     {{ if .site.visit.mapURL }}<p><a href="{{ .site.visit.mapURL }}">Open in maps →</a></p>{{ end }}
   </aside>
@@ -40,7 +45,7 @@
   <section class="juicercafe-home-strip juicercafe-home-menu">
     <div class="juicercafe-home-strip-head">
       <h2 class="juicercafe-home-strip-title">On the bar today</h2>
-      <a class="juicercafe-home-strip-more" href="{{ relLangURL '/menu/' }}">Full menu →</a>
+      {{ if hasMenu }}<a class="juicercafe-home-strip-more" href="{{ relLangURL '/menu/' }}">Full menu →</a>{{ end }}
     </div>
     <ul class="juicercafe-home-menu-grid">
       {{ shown := 0 }}
@@ -63,7 +68,7 @@
   <section class="juicercafe-home-strip juicercafe-home-events">
     <div class="juicercafe-home-strip-head">
       <h2 class="juicercafe-home-strip-title">Upcoming events</h2>
-      <a class="juicercafe-home-strip-more" href="{{ relLangURL '/events/' }}">All events →</a>
+      {{ if .site.pagesByPath[relLangURL '/events/'] }}<a class="juicercafe-home-strip-more" href="{{ relLangURL '/events/' }}">All events →</a>{{ end }}
     </div>
     <ol class="juicercafe-home-events-list">
       {{ shown := 0 }}
@@ -93,7 +98,7 @@
   <section class="juicercafe-home-strip juicercafe-home-photos">
     <div class="juicercafe-home-strip-head">
       <h2 class="juicercafe-home-strip-title">Recent photos</h2>
-      <a class="juicercafe-home-strip-more" href="{{ relLangURL '/photos/' }}">All albums →</a>
+      {{ if .site.pagesByPath[relLangURL '/photos/'] }}<a class="juicercafe-home-strip-more" href="{{ relLangURL '/photos/' }}">All albums →</a>{{ end }}
     </div>
     <ul class="juicercafe-home-photo-strip">
       {{ shown := 0 }}
@@ -108,16 +113,19 @@
   </section>
   {{ end }}
 
+  {{ if .site.working.summary }}
+  {{ hasWorking := .site.pagesByPath[relLangURL '/working/'] }}
   <section class="juicercafe-home-strip juicercafe-home-working">
     <div class="juicercafe-working-cta-inner">
       <h2 class="juicercafe-working-cta-title">Working from here?</h2>
-      <p class="juicercafe-working-cta-body">
-        Stratus-Guest wi-fi, outlets at every two-top, quiet hours after 5pm, and the kind of room you can sit in for four hours without anyone giving you a look. Calls under five minutes are fine; longer ones go in the back room. Stay as long as you like.
-      </p>
+      <p class="juicercafe-working-cta-body">{{ inlinify .site.working.summary }}</p>
+      {{ if hasWorking or hasVisit }}
       <div class="juicercafe-working-cta-actions">
-        <a class="juicercafe-working-cta" href="{{ relLangURL '/working/' }}">Working policy →</a>
-        <a class="juicercafe-working-cta juicercafe-working-cta--secondary" href="{{ relLangURL '/visit/' }}">Plan a visit</a>
+        {{ if hasWorking }}<a class="juicercafe-working-cta" href="{{ relLangURL '/working/' }}">Working policy →</a>{{ end }}
+        {{ if hasVisit }}<a class="juicercafe-working-cta juicercafe-working-cta--secondary" href="{{ relLangURL '/visit/' }}">Plan a visit</a>{{ end }}
       </div>
+      {{ end }}
     </div>
   </section>
+  {{ end }}
 {{ end }}

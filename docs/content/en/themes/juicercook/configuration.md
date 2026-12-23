@@ -97,7 +97,7 @@ Optional intro shown above the category chips.
 | `topnav`           | `[[topnav]]` | unset  | Topbar nav entries, `{label, url}`. |
 | `links`            | `[[links]]` | unset   | Footer link entries, `{label, url}`. |
 | `sortBy`           | `String`    | `"weight"` | Order of the recipes on a section's page. Set it to `"date"` for the newest first. The home page and the tag pages are by date whatever it says. |
-| `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS, except on the tag pages and the 404 page. |
+| `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. |
 | `[images]`         | `Table`     | unset   | Image-variants pipeline. Strongly recommended — the hero and recipe-card images use it. |
 
 ## Per-recipe frontmatter
@@ -157,4 +157,4 @@ url   = "/breads/"
 | `logo`        | unset                    | Path of a picture shown before the site's name in the topbar. |
 | `categories`  | unset                    | `{label, url}` entries, the chips above the home page's recipes. |
 
-The table's colours are written after the theme's stylesheet, so a colour you set holds in dark mode too. If you set `brand` or `accent`, set its dark key as well. `brandStrong` and `brandSoft` have no dark key: choose a value that suits both modes.
+A colour that you set is for light mode alone. In dark mode the theme has its own until you set the key that ends in `Dark`: `brandDark`, `brandStrongDark`, `brandSoftDark`, `accentDark`.

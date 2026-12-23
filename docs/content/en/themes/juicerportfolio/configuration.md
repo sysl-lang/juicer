@@ -116,7 +116,7 @@ All optional. Anything you don't set keeps the warm-paper / rust defaults. The f
 | `radiusLg`         | `--radius-lg`    | `0.375rem` | Border-radius of the pictures in the home grid and the gallery. |
 | `logo`             | (none)           | unset | Path to a small image; rendered next to the brand name in the topbar. |
 
-A `*Dark` key is not derived from its light one. A light colour that you set without its dark one holds in dark mode too, so set both.
+A `*Dark` key is not derived from its light one. Where you set only the light one, dark mode has the theme's own colour.
 
 ## Per-project frontmatter
 

@@ -142,6 +142,15 @@ Use the `markdownify` builtin to render the body as markdown:
 </div>
 ```
 
+Links and images in the body work as they do in the rest of the page:
+`[next](next.md)` leads to that page, a reference link finds its
+definition anywhere in the page, and a link that leads nowhere is a
+warning at the line of the call. The same goes for an argument that the
+template passes to `markdownify` or `inlinify`. A link that the template
+writes itself as HTML stays as it is: use `relURL` there. In a deferred
+shortcode, Markdown taken from `.page` or `.site` has its relative links
+from the top of the site, as in a layout.
+
 ## Two passes: immediate vs. deferred
 
 Juicer runs shortcodes in **two passes**:

@@ -13,12 +13,13 @@
     <header class="juicerchurch-topbar">
       <div class="juicerchurch-topbar-inner">
         <a class="juicerchurch-brand" href="{{ relLangURL '/' }}">{{ .site.title }}</a>
+        {{ partial 'theme-toggle' . }}
       </div>
     </header>
     <main class="juicerchurch-main">
       <article class="juicerchurch-page-wrap" style="text-align: center;">
         <h1 class="juicerchurch-page-title">Page not found</h1>
-        <p>The page you're looking for isn't here. Try the <a href="{{ relLangURL '/' }}">home page</a> or <a href="{{ relLangURL '/contact/' }}">contact the office</a> for help.</p>
+        <p>The page you're looking for isn't here. Try the <a href="{{ relLangURL '/' }}">home page</a>{{ if .site.pagesByPath[relLangURL '/contact/'] }} or <a href="{{ relLangURL '/contact/' }}">contact the office</a> for help{{ end }}.</p>
       </article>
     </main>
   </div>

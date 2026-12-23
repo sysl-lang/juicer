@@ -145,9 +145,12 @@ avatar = "/img/team/diego.svg"
 # Working-from-here info — surfaced via partials/working-card.html on
 # the /working/ page (and anywhere else the theme inlines the partial).
 # All keys optional; the card silently omits any row whose data is
-# missing. Add or remove keys as your space allows.
+# missing. Add or remove keys as your space allows. `summary` is not in
+# the card: it is what the "Working from here?" panel at the end of the
+# homepage says, and without it there is no panel.
 # ============================================================
 [working]
+summary    = "Stratus-Guest wi-fi, outlets at every two-top, quiet hours after 5pm, and the kind of room you can sit in for four hours without anyone giving you a look. Calls under five minutes are fine; longer ones go in the back room. Stay as long as you like."
 wifiSSID   = "Stratus-Guest"
 wifiNote   = "Captive portal — splash page appears after the first request."
 outlets    = "At every two-top, along the bay window, and the four-seater long table."

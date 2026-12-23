@@ -27,7 +27,7 @@ A **single-page** product theme: one `_index.md` with `layout: home`, and the se
 - **Code-snippet frame** with the three-traffic-light header and an optional language chip — used by the hero (install one-liner) and the standalone code section.
 - **Four-column footer** driven by `[[footerColumns]]` — brand blurb auto-generated from `title` + `tagline`, and you supply the link columns.
 - **Generic `file.html` and `folder.html`** for secondary pages (changelog, privacy, about, /blog/) — same prose treatment as the rest of the bundled themes.
-- **404 page** with a plain header of its own. It has the theme's style sheet, but not your palette, your `customCSS`, or dark mode.
+- **404 page** with a plain header of its own. It has your palette, your `customCSS` and dark mode.
 
 ## When to use it (and when not to)
 

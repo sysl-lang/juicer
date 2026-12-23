@@ -17,7 +17,7 @@
   <section class="juicerblog-home-recent">
     <header class="juicerblog-home-section-head">
       <h2 class="juicerblog-home-section-title">Recent posts</h2>
-      <a class="juicerblog-home-section-link" href="{{ relLangURL '/archive/' }}">All posts →</a>
+      {{ if .site.pagesByPath[relLangURL '/archive/'] }}<a class="juicerblog-home-section-link" href="{{ relLangURL '/archive/' }}">All posts →</a>{{ end }}
     </header>
     <ol class="juicerblog-postlist">
       {{ for p <- .site.posts | take 5 }}

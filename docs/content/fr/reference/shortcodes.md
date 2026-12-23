@@ -339,6 +339,11 @@ Un encadré minimal — gabarit à `<src>/shortcodes/callout.html` :
 </aside>
 ```
 
+Les liens et les images du corps fonctionnent comme dans le reste de la
+page : `[suite](next.md)` mène à cette page, un lien par référence trouve
+sa définition n'importe où dans la page, et un lien qui ne mène nulle part
+donne un avertissement à la ligne de l'appel.
+
 Invoquez-le depuis le markdown :
 
 ```markdown

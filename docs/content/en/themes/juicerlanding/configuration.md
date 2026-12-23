@@ -95,7 +95,7 @@ All optional. Anything you don't set keeps the slate / indigo defaults. The full
 | `radiusLg`         | `--radius-lg`    | `1rem` | Large border-radius (cards, screenshots, code frames). |
 | `logo`             | (none)           | unset | Path to a small image; rendered next to the brand name in the topbar + footer. |
 
-A `*Dark` key is not derived from its light one. A light colour that you set without its dark one holds in dark mode too, so set both.
+A `*Dark` key is not derived from its light one. Where you set only the light one, dark mode has the theme's own colour.
 
 ## Section blocks
 

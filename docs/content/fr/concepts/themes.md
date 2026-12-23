@@ -107,7 +107,7 @@ site différente. Choisissez le plus proche et supplantez les fichiers individue
 | `juicercafe`       | `themes/juicercafe/`       | Cafés, petites entreprises, restaurants — widget d'horaires, sections de menu, albums photo, liste d'événements. |
 | `juicercook`       | `themes/juicercook/`       | Sites de recettes — JSON-LD Recipe, fiches recettes, disposition ingrédients/étapes, feuille de style adaptée à l'impression. |
 | `juicerchurch`     | `themes/juicerchurch/`     | Églises, ministères — archive de sermons, grille de calendrier d'événements récurrents, section ministères, albums photo. |
-| `juicerpodcast`    | `themes/juicerpodcast/`    | Balados — liste d'épisodes, lecteur par épisode + notes d'émission, liens d'abonnement RSS. |
+| `juicerpodcast`    | `themes/juicerpodcast/`    | Balados — liste d'épisodes, lecteur par épisode + notes d'émission, un lien RSS. |
 | `juicerwiki`       | `themes/juicerwiki/`       | Wikis personnels / jardins numériques — rétroliens, nuage de mots-clés, recherche de style wiki. |
 | `juicerapi`        | `themes/juicerapi/`        | Référence d'API générée — en-têtes de module, index de symboles, blocs de signature, tableaux de paramètres. Posé sur `juicerdocs` plutôt qu'autonome. |
 

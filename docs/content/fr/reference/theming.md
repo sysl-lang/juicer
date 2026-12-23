@@ -41,10 +41,10 @@ utilise `leaf`.
 Pour chaque jeton clair il y a une variante sombre : `brandDark`,
 `brandStrongDark`, `brandSoftDark`, `accentDark`, `leafDark`. Définissez-les pour
 supplanter la palette sombre codée en dur du thème sans déborder dans le mode clair.
-Un jeton clair vaut aussi en mode sombre quand sa variante sombre n'est pas définie :
-définissez les deux ensemble. La palette sombre sert tant que `<html>` porte `data-theme="dark"`. juicerblog,
-juicercafe et juicerchurch ont la palette, mais rien qui l'active : ils restent
-clairs tant que le site ne pose pas lui-même l'attribut.
+Un jeton clair ne vaut qu'en mode clair : là où sa variante sombre n'est pas
+définie, le mode sombre a la couleur du thème. La palette sombre sert tant que
+`<html>` porte `data-theme="dark"`. `juicerblog`, `juicercafe` et `juicerchurch`
+restent clairs tant que leur table n'a pas `darkMode = true`.
 
 ### Jetons de typographie
 

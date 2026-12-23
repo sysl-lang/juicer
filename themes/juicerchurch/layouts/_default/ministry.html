@@ -52,8 +52,10 @@
     </p>
     {{ end }}
 
+    {{ if .site.pagesByPath[relLangURL '/ministries/'] }}
     <p class="juicerchurch-ministry-back">
       <a href="{{ relLangURL '/ministries/' }}">← All ministries</a>
     </p>
+    {{ end }}
   </article>
 {{ end }}

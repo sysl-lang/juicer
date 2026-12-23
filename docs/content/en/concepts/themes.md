@@ -107,7 +107,7 @@ site. Pick the closest match and override individual files from your own
 | `juicercafe`       | `themes/juicercafe/`       | Cafés, small businesses, restaurants — hours widget, menu sections, photo albums, events list. |
 | `juicercook`       | `themes/juicercook/`       | Recipe sites — Recipe JSON-LD, recipe cards, ingredient/step layout, print-friendly stylesheet. |
 | `juicerchurch`     | `themes/juicerchurch/`     | Churches, ministries — sermon archive, recurring-event calendar grid, ministries section, photo albums. |
-| `juicerpodcast`    | `themes/juicerpodcast/`    | Podcasts — episode list, per-episode player + show notes, RSS subscribe links. |
+| `juicerpodcast`    | `themes/juicerpodcast/`    | Podcasts — episode list, per-episode player + show notes, an RSS link. |
 | `juicerwiki`       | `themes/juicerwiki/`       | Personal wikis / digital gardens — backlinks, tag cloud, wiki-style search. |
 | `juicerapi`        | `themes/juicerapi/`        | Generated API reference — module headers, symbol indexes, signature blocks, parameter tables. Layered on `juicerdocs` rather than standing alone. |
 

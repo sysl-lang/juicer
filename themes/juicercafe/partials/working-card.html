@@ -12,12 +12,14 @@
        calls       = "Calls under 5 min are fine; longer ones use the back room."
        groups      = "Groups of 4+ on weekdays — please email ahead."
        stay        = "Stay as long as you like. We don't watch the clock."
--->
-{{ if .site.working }}
+
+     `summary`, the home page's words about working here, is not a row. -->
+{{ w := .site.working }}
+{{ if w.wifiSSID or w.outlets or w.quietHours or w.calls or w.groups or w.stay }}
 <aside class="juicercafe-working-card" aria-label="Working from here">
   <div class="juicercafe-working-head">
     <p class="juicercafe-working-title">Working from here</p>
-    <a class="juicercafe-working-more" href="{{ relLangURL '/working/' }}">Full policy →</a>
+    {{ if .site.pagesByPath[relLangURL '/working/'] }}<a class="juicercafe-working-more" href="{{ relLangURL '/working/' }}">Full policy →</a>{{ end }}
   </div>
 
   <ul class="juicercafe-working-list">

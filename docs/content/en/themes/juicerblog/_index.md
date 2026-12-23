@@ -16,7 +16,7 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerb
 ## What's in the box
 
 - Warm-neutral palette (cream paper, deep ink, amber brand, indigo links) tuned for prose readability.
-- A light and a dark palette in CSS custom properties, the dark one under `[data-theme="dark"]`. The theme has no switch for it: see [Configuration](./configuration/).
+- A light and a dark palette in CSS custom properties. With `darkMode = true` the site follows the reader's system and has a button to switch: see [Configuration](./configuration/#juicerblog-keys).
 - **Server-side syntax highlighting** via the bundled `highlighter` library — TextMate grammars, no JavaScript highlighter, no FOUC, no dark-mode flicker. The common languages need nothing; for others, add `<src>/grammars/<lang>.tmLanguage.json`.
 - **Author bylines** — avatars (overlapping when multi-author), serial-comma name joining ("By Ed, Alice and Ben"), each name linked to the per-author archive.
 - **Series support** — progress badge ("Reading on screens · Part 2 of 3") above the body and an "In this series" sidebar at the bottom.

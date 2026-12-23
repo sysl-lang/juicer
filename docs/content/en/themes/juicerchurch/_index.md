@@ -29,8 +29,8 @@ calendar, and photo albums in a calm, reverent palette.
 - **Calm, reverent aesthetic** — sage green and terracotta on a light
   ground, serif headings. Reads more like a parish bulletin than a
   marketing site.
-- **A light and a dark palette**, the dark one under
-  `[data-theme="dark"]`. The theme has no switch for it: see
+- **A light and a dark palette**. With `darkMode = true` the site
+  follows the reader's system and has a button to switch: see
   [Configuration](./configuration/).
 - **Sermon archive** (`layout: sermon-archive` + `layout: sermon`) —
   the sermons by series, and a page for each with scripture reference,
@@ -48,7 +48,9 @@ calendar, and photo albums in a calm, reverent palette.
   for each album, and one with a card for each.
 - **Service-times block** on the home page and in the footer
   (`[[services]]`) — what time the regular weekly services are at.
-- **Visit block** — address and a link to a map — in the footer.
+- **Visit block** — address and a link to a map — in the footer, and a
+  panel on the home page with your words to those who come for the
+  first time.
 - **Author registry** for the team page, and for the preacher on each
   sermon.
 - **404 page**.

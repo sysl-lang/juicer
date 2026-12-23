@@ -1,29 +1,34 @@
+{{ // What the site says of itself and nothing else: a column without
+     anything to say is not there, and a link is there if the site has the
+     page it leads to. }}
+{{ hasContact := .site.pagesByPath[relLangURL '/contact/'] }}
+{{ hasVisit := .site.pagesByPath[relLangURL '/visit/'] }}
+{{ address := partial 'address' . }}
 <footer class="juicerchurch-footer">
   <div class="juicerchurch-footer-inner">
+    {{ if .site.services }}
     <div>
       <h3>Service Times</h3>
-      {{ if .site.services }}
-        {{ for s <- .site.services }}
-        <p>{{ s.day }} · {{ s.time }} <span style="color: var(--ink-faint);">— {{ s.name }}</span></p>
-        {{ end }}
-      {{ else }}
-        <p>Sundays at 10:30 AM</p>
+      {{ for s <- .site.services }}
+      <p>{{ s.day }} · {{ s.time }} <span style="color: var(--ink-faint);">— {{ s.name }}</span></p>
       {{ end }}
     </div>
+    {{ end }}
+    {{ if (trim address) or .site.visit.mapURL }}
     <div>
       <h3>Where to Find Us</h3>
-      {{ if .site.visit }}
-      <p>{{ .site.visit.address }}</p>
-      <p>{{ .site.visit.city }}, {{ .site.visit.state }} {{ .site.visit.zip }}</p>
+      {{ address }}
       {{ if .site.visit.mapURL }}<p><a href="{{ .site.visit.mapURL }}">Open in maps →</a></p>{{ end }}
-      {{ end }}
     </div>
+    {{ end }}
+    {{ if hasContact or .site.feedURL or hasVisit }}
     <div>
       <h3>Stay In Touch</h3>
-      <p><a href="{{ relLangURL '/contact/' }}">Contact the office</a></p>
+      {{ if hasContact }}<p><a href="{{ relLangURL '/contact/' }}">Contact the office</a></p>{{ end }}
       {{ if .site.feedURL }}<p><a href="{{ relURL .site.feedURL }}">Sermon feed (RSS)</a></p>{{ end }}
-      <p><a href="{{ relLangURL '/visit/' }}">Plan your first visit</a></p>
+      {{ if hasVisit }}<p><a href="{{ relLangURL '/visit/' }}">Plan your first visit</a></p>{{ end }}
     </div>
+    {{ end }}
   </div>
   <div class="juicerchurch-footer-attribution">
     © {{ if .site.author }}{{ .site.author }}{{ else }}{{ .site.title }}{{ end }}{{ if not .site.hideJuicerCredit }} ·

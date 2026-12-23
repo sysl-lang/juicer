@@ -102,9 +102,27 @@ The dark palette has keys of its own, which are not derived from the light ones:
 | `juicerblog.accentDark`      | `#a5b4fc`                  |
 | `juicerblog.leafDark`        | `#4ade80`                  |
 
-[= note =]
-The dark palette applies when `<html>` has `data-theme="dark"`. juicerblog has no switch for it and does not follow the reader's system. To follow the system, copy the theme's `partials/head.html` into your site and add `{{ partial 'dark-mode-init' . }}` to it.
-[= /note =]
+The site is light for everyone unless you turn the dark palette on:
+
+```toml
+[juicerblog]
+darkMode = true
+```
+
+Every page then follows the reader's system, and the topbar has a button that switches between light and dark. The reader's choice is remembered in the browser. Printed pages are always light. `darkMode` is `false` by default.
+
+## What the topbar links to
+
+The topbar has a link for each of these that the site has:
+
+| Link      | Is there when |
+|-----------|---------------|
+| Archive   | there is a page at `/archive/`; the home page's "All posts" goes there too |
+| Tags      | a post has a tag |
+| Authors   | `[[authors]]` has anyone in it |
+| About     | there is a page at `/about/` |
+
+In a site with several languages, what counts is the page in the reader's language. For other links, put a `partials/topbar.html` of your own in the site.
 
 ## Per-page frontmatter
 

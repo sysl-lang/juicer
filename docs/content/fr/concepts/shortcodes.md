@@ -142,6 +142,15 @@ Utilisez la fonction native `markdownify` pour rendre le corps comme du markdown
 </div>
 ```
 
+Les liens et les images du corps fonctionnent comme dans le reste de la
+page : `[suite](next.md)` mène à cette page, un lien par référence trouve
+sa définition n'importe où dans la page, et un lien qui ne mène nulle part
+donne un avertissement à la ligne de l'appel. Il en va de même pour un
+argument que le gabarit passe à `markdownify` ou à `inlinify`. Un lien que
+le gabarit écrit lui-même en HTML reste tel quel : utilisez-y `relURL`.
+Dans un shortcode différé, les liens relatifs du markdown pris dans `.page`
+ou `.site` partent du haut du site, comme dans un layout.
+
 ## Deux passes : immédiate vs différée
 
 Juicer exécute les shortcodes en **deux passes** :

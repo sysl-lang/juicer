@@ -87,7 +87,7 @@ Standard juicer keys plus a few gallery-specific ones.
 | `contact`          | `Table`     | unset   | `{email, location}` — shown in the footer brand block. |
 | `links`            | `[[links]]` | unset   | Array of `{label, url}` entries shown in the footer. |
 | `[images]`         | `Table`     | unset   | Enables the image-variants pipeline. See the [reference](/reference/config/#images--image-variant-generation) for the full surface — required for responsive `<picture>` markup. |
-| `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS, except on the 404 page. |
+| `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. |
 
 ## Per-page frontmatter (gallery sections)
 
@@ -125,7 +125,7 @@ accentDark   = "#f59e0b"
 | `radiusLg`        | `0.375rem`             | Corners of covers and photos. |
 | `logo`            | unset                  | Path of a picture shown before the site's name in the topbar. |
 
-The table's colors are written after the theme's stylesheet, so an `accent` you set holds in dark mode too, unless you set `accentDark` as well.
+An `accent` that you set is for light mode alone. In dark mode the theme has its own until you set `accentDark`.
 
 These keys set a CSS variable that no rule of the theme uses. They are there for a stylesheet of your own:
 

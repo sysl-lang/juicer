@@ -38,13 +38,11 @@ juicerpodcast don't use `brandSoft`, and none of these but juicerlanding
 uses `leaf`.
 
 For each light token there is a dark variant: `brandDark`,
-`brandStrongDark`, `brandSoftDark`, `accentDark`, `leafDark`. Set them to
-override the theme's hardcoded dark palette without leaking into
-light mode. A light token holds in dark mode too when its dark variant
-isn't set, so set the two together. The dark palette is used while `<html>` has
-`data-theme="dark"`. juicerblog, juicercafe and juicerchurch have the
-palette but nothing that turns it on: they are light until the site
-sets the attribute itself.
+`brandStrongDark`, `brandSoftDark`, `accentDark`, `leafDark`. A light
+token is for light mode alone: where its dark variant isn't set, dark
+mode has the theme's own colour. The dark palette is used while `<html>`
+has `data-theme="dark"`. `juicerblog`, `juicercafe` and `juicerchurch`
+are light only until their table has `darkMode = true`.
 
 ### Typography tokens
 

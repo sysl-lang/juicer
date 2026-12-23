@@ -348,6 +348,11 @@ A minimal callout — template at `<src>/shortcodes/callout.html`:
 </aside>
 ```
 
+Links and images in the body work as they do in the rest of the page:
+`[next](next.md)` leads to that page, a reference link finds its
+definition anywhere in the page, and a link that leads nowhere is a
+warning at the line of the call.
+
 Invoke it from markdown:
 
 ```markdown

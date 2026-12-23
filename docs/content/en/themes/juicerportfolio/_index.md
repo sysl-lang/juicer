@@ -48,8 +48,8 @@ prev/next nav across the project series.
   curated image-led view.
 - **`file.html`** for prose pages (about, contact, CV, press, etc.)
   with a constrained measure for comfortable reading.
-- **404 page** with a plain header of its own. It has the theme's
-  style sheet, but not your palette, your `customCSS`, or dark mode.
+- **404 page** with a plain header of its own. It has your
+  palette, your `customCSS` and dark mode.
 - **Theme toggle** in the topbar with localStorage persistence.
 
 ## When to use it (and when not to)

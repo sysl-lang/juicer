@@ -80,7 +80,7 @@ Optional intro shown in the hero.
 | `topnav`           | `[[topnav]]` | unset  | Topbar nav entries, `{label, url}`. |
 | `links`            | `[[links]]` | unset   | Footer link entries, `{label, url}`. |
 | `sortBy`           | `String`    | `"weight"` | Order of the episodes on a season's page. Set it to `"date"` for the newest first. The home page, the tag pages and the feed are by date whatever it says. |
-| `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS, except on the tag pages and the 404 page. |
+| `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. |
 | `feeds`            | `Boolean`   | `true`  | Set `false` to disable the Atom feeds entirely, and with them the topbar's RSS icon (you almost never want this for a podcast). |
 
 ## Per-episode frontmatter
@@ -150,4 +150,4 @@ url   = "https://podcasts.apple.com/..."
 | `logo`        | unset                    | Path of a picture shown before the show's name in the topbar. |
 | `subscribe`   | unset                    | `{label, url}` entries, the buttons in the home page's hero. |
 
-The table's colours are written after the theme's stylesheet, so a colour you set holds in dark mode too. If you set `brand` or `accent`, set its dark key as well. `brandStrong` and `brandSoft` have no dark key: choose a value that suits both modes.
+A colour that you set is for light mode alone. In dark mode the theme has its own until you set the key that ends in `Dark`: `brandDark`, `brandStrongDark`, `brandSoftDark`, `accentDark`.
