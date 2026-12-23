@@ -22,7 +22,7 @@ Si vous avez juicer 0.4 depuis `edadma/tap`, retirez-le d'abord avec `brew unins
 
 ## Le paquet d'une version
 
-Chaque [version](https://github.com/sysl-lang/juicer/releases) a un paquet par système : `macos-arm64`, pour macOS 15 et suivants, et `linux-arm64`, pour Ubuntu 26.04, Debian 13 et les autres systèmes du même âge ou plus récents. Il contient le programme, les thèmes et les licences, disposés pour aller dans `/usr/local`.
+Chaque [version](https://github.com/sysl-lang/juicer/releases) a un paquet par système : `macos-arm64`, pour macOS 15 et suivants, et `linux-arm64`, pour Ubuntu 24.04, Debian 13 et les autres systèmes du même âge ou plus récents. Il contient le programme, les thèmes et les licences, disposés pour aller dans `/usr/local`.
 
 Sous Ubuntu ou Debian :
 

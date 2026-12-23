@@ -180,4 +180,4 @@ juicer serve -s docs -b http://localhost:8080/<repo>/
 
 ### `juicer: error while loading shared libraries`
 
-Les bibliothèques sont celles d'Ubuntu 26.04. Gardez `runs-on: ubuntu-26.04-arm` ; d'autres systèmes ont d'autres versions.
+L'étape qui installe les bibliothèques manque ou a été modifiée. Leurs noms sont ceux d'Ubuntu 24.04 et 26.04 : gardez `runs-on` à `ubuntu-24.04-arm` ou `ubuntu-26.04-arm`.
