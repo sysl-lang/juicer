@@ -333,8 +333,13 @@ cacheDir = ".image-cache"          # under dst; variants land here
 | `cacheDir` | `".image-cache"`                   | Directory under `dst` where generated variants live. Content-hashed filenames mean re-runs on unchanged sources make nothing again. |
 
 **Encoder.** Juicer resizes and encodes the images itself; there is nothing to
-install. GIF and SVG images are used as they are, and so, with a warning, is an
-image whose colours are not sRGB.
+install. Animations and SVG images are used as they are.
+
+**Colours.** Variants are in sRGB, whatever colour profile the source has, so a
+phone's Display P3 photo keeps its colours in them. An image that cannot be
+converted is used as it is, with a warning: an HDR image, a CMYK JPEG with a
+profile, or one whose profile is damaged. The variant at the source's own width
+and format is the source itself, with its own profile.
 
 Template side: see
 [Template syntax → `imageVariants` and `srcset`](template-syntax.md#imagevariants-and-srcset)

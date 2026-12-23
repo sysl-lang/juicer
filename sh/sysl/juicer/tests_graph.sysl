@@ -32,7 +32,8 @@ private val BELOW = "{{ for s <- .section.subsections }}{{ s.title }}={{ s.url }
 
 @test("a section has its pages, on its index and on each of them, and .page.section is the same")
 section_pages()
-    val f = site_of(INSIDE + "{{ .section.index.title }}", INSIDE + "{{ .page.section.index.title }}{{ .page.section.pages.length }}")
+    val f = site_of(INSIDE + "{{ .section.index.title }} {{ .page.isSection }}",
+                    INSIDE + "{{ .page.section.index.title }}{{ .page.section.pages.length }} {{ .page.isSection }}")
 
     defer f.remove()
 
@@ -41,9 +42,9 @@ section_pages()
     page(f, "docs/two.md", "Two")
     page(f, "docs/deep/three.md", "Three")
     built(f)
-    assert_eq(f.out("docs/index.html"), "One;Two;Docs")
-    assert_eq(f.out("docs/one/index.html"), "One;Two;Docs2")
-    assert_eq(f.out("index.html"), "home")
+    assert_eq(f.out("docs/index.html"), "One;Two;Docs true")
+    assert_eq(f.out("docs/one/index.html"), "One;Two;Docs2 false")
+    assert_eq(f.out("index.html"), "home true")
 end section_pages
 
 @test("a section's pages are by weight, then by name on disk, and those without a weight are last")
@@ -196,7 +197,7 @@ end no_home
 
 @test("the whole tree is reached from .site.root, with what is known of each page")
 site_root()
-    val f = site_of("x", "{{ .site.root.title }}:{{ for s <- .site.root.subsections }}{{ s.title }}(" +
+    val f = site_of("x", "{{ .site.root.title }}:{{ for s <- .site.root.subsections }}{{ s.title }}{{ s.url }}(" +
                          "{{ for p <- s.pages }}{{ p.title }} {{ p.content }}{{ p.wordCount }}{{ end }}" +
                          "{{ for t <- s.subsections }}{{ t.title }}{{ t.isSection }}{{ end }}){{ end }}")
 
@@ -208,7 +209,7 @@ site_root()
     page(f, "s/q.md", "Q", "", "Two words.")
     page(f, "s/t/_index.md", "T")
     built(f)
-    assert_eq(f.out("p/index.html"), "Home:S(Q <p>Two words.</p>2Ttrue)")
+    assert_eq(f.out("p/index.html"), "Home:S/s/(Q <p>Two words.</p>2Ttrue)")
 end site_root
 
 @test("an index's record has its pages and sections wherever it is met, and a deferred shortcode sees them")
@@ -256,6 +257,9 @@ cascade()
     assert_eq(f.out("a/index.html"), "warm")
     assert_eq(f.out("s/index.html"), "[warm]")
     assert_eq(f.out("s/t/b/index.html"), "warm")
+    page(f, "_index.md", "Home")
+    built(f)
+    assert_eq(f.out("a/index.html"), "", "nothing is passed down now")
 end cascade
 
 @test("a nearer section's value wins, the page's own wins over both, and others are not touched")
@@ -332,7 +336,7 @@ private val URL = "{{ .page.url }} {{ .page.slug }}"
 
 @test("a section's pages have the addresses of its pattern, and other pages their own")
 permalinks()
-    val f = site_of(URL, URL, "[permalinks]\nposts = \"/:year/:month/:slug/\"\n")
+    val f = site_of(URL + "{{ for p <- .section.pages }} {{ p.url }}{{ end }}", URL, "[permalinks]\nposts = \"/:year/:month/:slug/\"\n")
 
     defer f.remove()
 
@@ -344,7 +348,7 @@ permalinks()
     assert_eq(f.build(), "content/posts/_index.md: this page and 'content/posts.md' both come out at '/posts/'")
     sysl.fs.remove_file(sysl.path.join(f.dir, "content/posts.md")).expect("the file goes")
     built(f)
-    assert_eq(f.out("posts/index.html"), "/posts/ posts")
+    assert_eq(f.out("posts/index.html"), "/posts/ posts /2024/03/hello/")
     assert_eq(f.out("2024/03/hello/index.html"), "/2024/03/hello/ hello")
     assert_eq(f.out("2023/11/x/index.html"), "/2023/11/x/ x")
     assert_eq(f.out("notes/n/index.html"), "/notes/n/ n")
@@ -449,6 +453,24 @@ relative_links()
     assert_eq(leads("<my file.md>"), "/guide/my-file/")
 end relative_links
 
+@test("folderContent names the file that is a section's index, for its page and for links to it")
+named_index()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x\"\nfolderContent = \"README\"\n")
+    f.write("layouts/_default/folder.html", "FOLDER {{ .page.title }} " + INSIDE)
+    f.write("layouts/_default/file.html", "{{ .page.parent.title }} {{ .content }}")
+    page(f, "README.md", "Home")
+    page(f, "guide/README.md", "Guide")
+    page(f, "guide/types.md", "Types", "", "[g](README.md) [h](../README.md#top)")
+    built(f)
+    assert_eq(f.out("index.html"), "FOLDER Home ")
+    assert_eq(f.out("guide/index.html"), "FOLDER Guide Types;")
+    assert_eq(f.out("guide/types/index.html"), "Guide <p><a href=\"/guide/\">g</a> <a href=\"/#top\">h</a></p>")
+end named_index
+
 @test("a link's fragment and query stay")
 link_suffixes()
     assert_eq(leads("02-next.md#some-part"), "/guide/next/#some-part")
@@ -484,6 +506,11 @@ foreign_links()
         assert_eq(leads(dest), dest)
         assert_eq(leads(dest, "baseURL = \"http://x/docs\"\n"), dest)
 
+@test("a link from the top of the site stays as it is where that is the top of its host")
+links_from_the_top()
+    assert_eq(leads("/about/"), "/about/")
+    assert_eq(leads("/library/"), "/library/", "whether or not there is anything there")
+
 @test("under a base URL with a path every link in the site has it")
 subpath_links()
     val base = "baseURL = \"https://e.com/docs/\"\n"
@@ -492,6 +519,7 @@ subpath_links()
     assert_eq(leads("../02-lib/", base), "/docs/lib/")
     assert_eq(leads("pic.png", base), "/docs/guide/pic.png")
     assert_eq(leads("/about/", base), "/docs/about/")
+    assert_eq(leads("/library/opcodes/", base), "/docs/library/opcodes/", "whether or not there is anything there")
     assert_eq(leads("/", base), "/docs/")
     assert_eq(leads("#here", base), "#here")
 end subpath_links
@@ -632,6 +660,21 @@ backlinks()
     assert_eq(f.out("index.html"), "")
     assert_eq(f.out("z/index.html"), "")
 end backlinks
+
+@test("an address with a fragment or a query links to its page, and a page that nothing links to has an empty list")
+backlinks_of_addresses()
+    val count = "{{ if .page.backlinks }}some{{ else }}none{{ end }} {{ .page.backlinks.length }}"
+    val f = site_of(count, count)
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "", "[a](/target/#section) [b](/target/?utm=x) [c](https://e.com/orphan/) [d](#orphan)")
+    page(f, "target.md", "Target")
+    page(f, "orphan.md", "Orphan", "", "[me](/orphan/)")
+    built(f)
+    assert_eq(f.out("target/index.html"), "some 1")
+    assert_eq(f.out("orphan/index.html"), "none 0")
+end backlinks_of_addresses
 
 @test("backlinks are under the base URL's path, and on a page wherever it is met")
 backlinks_subpath()

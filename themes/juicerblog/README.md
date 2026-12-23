@@ -6,8 +6,10 @@ measure, warm-neutral palette by default.
 
 ## Features it exercises
 
-- `.section.paginator` — the post list paginates at the configured
-  `paginate` size (`paginate = 10` by default; the demo overrides to 3).
+- `.site.posts` — the home page has the five latest, and `/archive/` all of
+  them, by year (`.site.pagesByYear`).
+- `.section.paginator` — a section's list is divided into pages of
+  `paginate` posts.
 - `.page.tags` + `/tags/<slug>/` archive pages.
 - `.page.dateLong` / `.page.readingTime` rendered into post meta.
 - `[juicerblog]` table in `site.toml` lets a consuming site override
@@ -16,27 +18,27 @@ measure, warm-neutral palette by default.
 ## Smoke build
 
 A working demo site that exercises this theme end-to-end lives at
-`examples/blog-site/`. From the juicer repo root:
+`docs/demos/juicerblog/`. From the juicer repo root:
 
 ```
-sbt 'juicerJVM/run build -s examples/blog-site -d /tmp/blog-out'
+juicer build -s docs/demos/juicerblog -d /tmp/blog-out
 ```
 
 Then point a browser at `/tmp/blog-out/index.html`. To live-preview:
 
 ```
-sbt 'juicerJVM/run serve -s examples/blog-site -L'
+juicer serve -s docs/demos/juicerblog
 ```
 
-The example resolves the theme via `themeDir = "../../docs/themes"` —
-keep this layout when copying for your own blog.
+The example resolves the theme via `themeDir = "../../../themes"`. Your own
+blog has the theme in its `themes/`, where `juicer theme add` puts it.
 
 ## Layout
 ```
 juicerblog/
 ├── layouts/_default/
 │   ├── baseof.html       (HTML envelope)
-│   ├── folder.html       (home / archive — paginated post list)
+│   ├── folder.html       (section — paginated post list)
 │   ├── file.html         (single post)
 │   ├── tag-list.html     (/tags/index.html)
 │   ├── tag-page.html     (per-tag archive)

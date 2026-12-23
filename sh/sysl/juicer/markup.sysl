@@ -171,22 +171,18 @@ private trim_before(d: Doc, n: NodeId)
         None -> ()
 
 /** Give every heading its id: its own as it is written, else its slug, numbered past every other id in
- * the page. `slugs` are those of the headings in order.
+ * the page. An own id is numbered only where an earlier heading has the same. `slugs` are those of the
+ * headings in order.
  */
 private identify_headings(doc: Doc, slugs: []const string)
     val heads: Buf[(NodeId, u8, Option[string])] = buf()
     val taken = slugger()
 
+    // All of the headings' own ids first, so that a slug gives way to one further down the page too.
     for n in nodes_in(doc)
         doc.kind(n) match
-            Heading(level, _) -> heads.push((n, level, own_id(doc, n)))
+            Heading(level, _) -> heads.push((n, level, own_id(doc, n).map(id -> taken.unique(id))))
             _ -> ()
-
-    // All of these first, so that a slug gives way to an id further down the page too.
-    for (_, _, own) in heads
-        own match
-            Some(id) -> _ = taken.unique(id)
-            None -> ()
 
     for i in 0..<heads.len()
         val (n, level, own) = heads[i]

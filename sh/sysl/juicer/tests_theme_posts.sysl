@@ -1,0 +1,186 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.fs.read_text
+
+// The links that `juicerblog`, `juicerchurch`, `juicercafe` and `juicerpodcast` write, over small sites under
+// `/sub/`, and their style sheets. How they look is compared by `tools/compare.py`, and is not covered here.
+
+private const LANGUAGES = "languages = [\"en\", \"fr\"]\ndefaultLanguage = \"en\"\n"
+
+private write_page(f: Fixture, rel: string, title: string, more: string = "") =
+    f.write(s"content/$rel", s"---\ntitle: $title\n$more---\n\nBody\n")
+
+/** A site of this theme with these settings, and without any page. */
+private themed(theme: string, settings: string = "") -> Fixture
+    val f = empty_fixture()
+
+    f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x.org/sub/\"\nthemeDir = \"${repository("themes")}\"\n" +
+                         s"theme = \"$theme\"\n$settings")
+    f
+end themed
+
+private holds(theme: string, text: string, part: string) = assert(text.contains(part), s"$theme: '$part' is not in: $text")
+
+private never(theme: string, text: string, part: string) = assert(!text.contains(part), s"$theme: '$part' is in: $text")
+
+@test("the feed is linked to in the footer unless feeds are off, and is that of the page's language")
+footer_feeds()
+    for (theme, words) in [("juicerblog", "RSS"), ("juicerchurch", "Sermon feed"), ("juicercafe", "RSS feed")]
+        val one = themed(theme)
+        val none = themed(theme, "feeds = false\n")
+        val two = themed(theme, LANGUAGES)
+
+        defer one.remove()
+        defer none.remove()
+        defer two.remove()
+
+        for f in [one, none]
+            write_page(f, "_index.md", "Home")
+            write_page(f, "a.md", "A", "date: 2026-01-01\n")
+
+        for l in ["en", "fr"]
+            write_page(two, s"$l/_index.md", s"Home $l")
+            write_page(two, s"$l/a.md", s"Page $l", "date: 2026-01-01\n")
+
+        for f in [one, none, two] do assert_eq(f.build(), "built")
+
+        holds(theme, one.out("a/index.html"), s"<a href=\"/sub/feed.xml\">$words")
+        never(theme, none.out("a/index.html"), "feed.xml")
+        holds(theme, two.out("fr/a/index.html"), s"<a href=\"/sub/fr/feed.xml\">$words")
+    end for
+end footer_feeds
+
+@test("juicerblog's links to its home page, archive, years and authors are in the reader's language")
+blog_languages()
+    val f = themed("juicerblog", s"${LANGUAGES}dateArchives = true\n\n[[authors]]\nid = \"ann\"\nname = \"Ann\"\n" +
+                                 "avatar = \"/img/ann.png\"\n")
+
+    defer f.remove()
+
+    write_page(f, "en/_index.md", "Home")
+    write_page(f, "fr/_index.md", "Accueil", "layout: home\n")
+    write_page(f, "fr/archive.md", "Archives", "layout: archive\nstatic: true\n")
+    write_page(f, "fr/a.md", "A", "date: 2026-01-02\nauthor: ann\n")
+    assert_eq(f.build(), "built")
+
+    val post = f.out("fr/a/index.html")
+
+    for part in ["href=\"/sub/fr/\"", "href=\"/sub/fr/archive/\"", "href=\"/sub/fr/about/\"", "href=\"/sub/fr/authors/\"",
+                 "href=\"/sub/fr/authors/ann/\"", "src=\"/sub/img/ann.png\""]
+        holds("juicerblog", post, part)
+
+    holds("juicerblog", f.out("fr/index.html"), "href=\"/sub/fr/archive/\">All posts")
+    holds("juicerblog", f.out("fr/archive/index.html"), "href=\"/sub/fr/2026/\"")
+    holds("juicerblog", f.out("fr/2026/01/index.html"), "href=\"/sub/fr/2026/\"")
+
+    for page in ["fr/authors/index.html", "fr/authors/ann/index.html"]
+        holds("juicerblog", f.out(page), "src=\"/sub/img/ann.png\"")
+end blog_languages
+
+/** A site in two languages whose French pages each have one of a theme's layouts, and `/img/a.png` for a photograph. */
+private in_french(theme: string, pages: [](string, string), settings: string = "") -> Fixture
+    val f = themed(theme, s"$LANGUAGES$settings")
+
+    write_page(f, "en/_index.md", "Home")
+    write_page(f, "fr/_index.md", "Accueil", "layout: home\n")
+
+    for (rel, front) in pages do write_page(f, s"fr/$rel", "Titre", front)
+
+    assert_eq(f.build(), "built")
+    f
+end in_french
+
+private const STAFF = "\n[[authors]]\nid = \"ann\"\nname = \"Ann\"\navatar = \"/img/ann.png\"\n"
+
+@test("the links that juicerchurch and juicercafe write are in the reader's language, and their images under the base path")
+place_languages()
+    val photos = "layout: album\ndate: 2026-01-03\nphotos:\n  - { src: \"/img/a.png\", caption: \"A\" }\n"
+    val event = ("events/e.md", "layout: event\ndate: 2026-01-02\nauthor: ann\n")
+    val albums = [("photos/_index.md", "layout: photo-album\n"), ("photos/p.md", photos)]
+    val church = in_french("juicerchurch",
+                           [event, albums[0], albums[1],
+                            ("sermons/s.md", "layout: sermon\ndate: 2026-01-01\nauthor: ann\naudioURL: /a.mp3\n"),
+                            ("ministries/m.md", "layout: ministry\nleader: ann\n")], STAFF)
+    val cafe = in_french("juicercafe", [event, albums[0], albums[1], ("menu/t.md", "layout: menu-section\n")], STAFF)
+
+    defer church.remove()
+    defer cafe.remove()
+
+    for (theme, f, sections) in [("juicerchurch", church, ["visit", "sermons", "events", "calendar", "ministries", "beliefs"]),
+                                 ("juicercafe", cafe, ["visit", "menu", "working", "events", "photos", "about"])]
+        val home = f.out("fr/index.html")
+
+        for section in sections do holds(theme, home, s"href=\"/sub/fr/$section/\"")
+
+        for page in ["fr/index.html", "fr/events/e/index.html", "fr/authors/index.html", "fr/authors/ann/index.html"]
+            holds(theme, f.out(page), "href=\"/sub/fr/\"")
+            never(theme, f.out(page), "href=\"/sub/events/\"")
+
+        for page in ["fr/index.html", "fr/photos/index.html", "fr/photos/p/index.html"]
+            holds(theme, f.out(page), "src=\"/sub/img/a.png\"")
+
+        for page in ["fr/authors/index.html", "fr/authors/ann/index.html"]
+            holds(theme, f.out(page), "src=\"/sub/img/ann.png\"")
+
+        holds(theme, f.out("fr/authors/index.html"), "href=\"/sub/fr/authors/ann/\"")
+    end for
+
+    holds("juicerchurch", church.out("fr/sermons/s/index.html"), "src=\"/sub/a.mp3\"")
+    holds("juicerchurch", church.out("fr/sermons/s/index.html"), "src=\"/sub/img/ann.png\"")
+    holds("juicerchurch", church.out("fr/ministries/m/index.html"), "src=\"/sub/img/ann.png\"")
+    holds("juicercafe", cafe.out("fr/menu/t/index.html"), "href=\"/sub/fr/menu/\"")
+end place_languages
+
+@test("a pastor's page names the series of each sermon, and not all that is known of it")
+sermon_series()
+    val f = in_french("juicerchurch",
+                      [("sermons/a.md", "layout: sermon\ndate: 2026-01-01\nauthor: ann\nseries: Romains\n"),
+                       ("sermons/b.md", "layout: sermon\ndate: 2026-01-08\nauthor: ann\n")], STAFF)
+
+    defer f.remove()
+
+    val page = f.out("fr/authors/ann/index.html")
+
+    holds("juicerchurch", page, "sermon-card-series\">· Romains</span>")
+    never("juicerchurch", page, "sermon-card-series\">· {")
+end sermon_series
+
+@test("juicerpodcast links to the feed of the page's language, at the top and in its data, unless feeds are off")
+podcast_feeds()
+    val on = in_french("juicerpodcast", [("a.md", "date: 2026-01-01\naudio: /a.mp3\nimage: /a.jpg\n")])
+    val off = in_french("juicerpodcast", [("a.md", "date: 2026-01-01\naudio: /a.mp3\n")], "feeds = false\n")
+
+    defer on.remove()
+    defer off.remove()
+
+    val home = on.out("fr/index.html")
+    val episode = on.out("fr/a/index.html")
+
+    holds("juicerpodcast", home, "class=\"juicerpodcast-rss\" href=\"/sub/fr/feed.xml\"")
+    holds("juicerpodcast", home, "\"webFeed\": \"http://x.org/sub/fr/feed.xml\"")
+    holds("juicerpodcast", episode, "\"contentUrl\": \"http://x.org/sub/a.mp3\"")
+    holds("juicerpodcast", episode, "\"image\": \"http://x.org/sub/a.jpg\"")
+    holds("juicerpodcast", episode, "\"url\": \"http://x.org/sub/fr/\"")
+
+    for page in ["fr/index.html", "fr/a/index.html"]
+        never("juicerpodcast", off.out(page), "feed.xml")
+        never("juicerpodcast", off.out(page), "juicerpodcast-rss")
+end podcast_feeds
+
+@test("the style sheets have every kind of alert that Markdown makes, in light and dark")
+post_alert_styles()
+    for (theme, text) in [("juicerblog", "content"), ("juicerchurch", "content"), ("juicercafe", "content"),
+                          ("juicerpodcast", "main")]
+        val css = read_text(repository(s"themes/$theme/static/$theme.css")).expect("the theme's style sheet")
+
+        // The note is the colour that an alert has if it says no other.
+        holds(theme, css, s".$theme-$text .markdown-alert {\n  --alert:")
+
+        for kind in ["tip", "important", "warning", "caution"]
+            holds(theme, css, s"\n.$theme-$text .markdown-alert-$kind ")
+
+        for kind in ["note", "tip", "important", "warning", "caution"]
+            holds(theme, css, s"[data-theme=\"dark\"] .$theme-$text .markdown-alert-$kind ")
+    end for
+end post_alert_styles

@@ -20,7 +20,7 @@
       <li class="juicerchurch-album-card">
         <a href="{{ a.url }}">
           {{ if a.photos }}
-          <img class="juicerchurch-album-cover" src="{{ a.photos[0].src }}" alt="{{ a.title }}" loading="lazy">
+          <img class="juicerchurch-album-cover" src="{{ relURL a.photos[0].src }}" alt="{{ a.title }}" loading="lazy">
           {{ else }}
           <div class="juicerchurch-album-cover juicerchurch-album-cover--empty" aria-hidden="true"></div>
           {{ end }}

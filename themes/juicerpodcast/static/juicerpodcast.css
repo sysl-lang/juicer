@@ -503,6 +503,42 @@ p { margin: 0 0 1em 0; }
 .juicerpodcast-episode-nav a:hover { color: var(--accent); }
 
 /* ============================================================
+   Alerts — `> [!NOTE]` and its four siblings
+   ============================================================
+   The title is the alert's first child, beside its text. Each kind sets
+   one colour, which the rest is mixed from. */
+.juicerpodcast-main .markdown-alert {
+  --alert: #1d4ed8;
+  margin: 1.5rem 0;
+  padding: 0.875rem 1.125rem;
+  border: 1px solid color-mix(in srgb, var(--alert) 30%, transparent);
+  border-left: 3px solid var(--alert);
+  border-radius: var(--radius);
+  background: color-mix(in srgb, var(--alert) 7%, transparent);
+  color: var(--ink);
+}
+.juicerpodcast-main .markdown-alert > * { margin: 0.625rem 0 0; }
+.juicerpodcast-main .markdown-alert > .markdown-alert-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--alert);
+}
+.juicerpodcast-main .markdown-alert-tip       { --alert: #166534; }
+.juicerpodcast-main .markdown-alert-important { --alert: #6d28d9; }
+.juicerpodcast-main .markdown-alert-warning   { --alert: #854d0e; }
+.juicerpodcast-main .markdown-alert-caution   { --alert: #b91c1c; }
+[data-theme="dark"] .juicerpodcast-main .markdown-alert-note      { --alert: #60a5fa; }
+[data-theme="dark"] .juicerpodcast-main .markdown-alert-tip       { --alert: #4ade80; }
+[data-theme="dark"] .juicerpodcast-main .markdown-alert-important { --alert: #a78bfa; }
+[data-theme="dark"] .juicerpodcast-main .markdown-alert-warning   { --alert: #facc15; }
+[data-theme="dark"] .juicerpodcast-main .markdown-alert-caution   { --alert: #f87171; }
+@media print {
+  .juicerpodcast-main .markdown-alert { break-inside: avoid; }
+}
+
+/* ============================================================
    Section (folder) + tag pages
    ============================================================ */
 .juicerpodcast-section {

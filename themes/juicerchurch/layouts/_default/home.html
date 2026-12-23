@@ -16,7 +16,7 @@
       {{ if .page.title }}<h1 class="juicerchurch-hero-title">{{ .page.title }}</h1>{{ end }}
       {{ if .site.tagline }}<p class="juicerchurch-hero-tagline">{{ .site.tagline }}</p>{{ end }}
       {{ if .content }}<div class="juicerchurch-hero-intro">{{ .content }}</div>{{ end }}
-      <a class="juicerchurch-hero-cta" href="{{ relURL '/visit/' }}">
+      <a class="juicerchurch-hero-cta" href="{{ relLangURL '/visit/' }}">
         Plan your visit →
       </a>
     </div>
@@ -39,7 +39,7 @@
   <section class="juicerchurch-home-strip juicerchurch-home-latest">
     <div class="juicerchurch-home-strip-head">
       <h2 class="juicerchurch-home-strip-title">Latest sermon</h2>
-      <a class="juicerchurch-home-strip-more" href="{{ relURL '/sermons/' }}">All sermons →</a>
+      <a class="juicerchurch-home-strip-more" href="{{ relLangURL '/sermons/' }}">All sermons →</a>
     </div>
     {{ for s, i <- sermons }}{{ if i = 0 }}
     <article class="juicerchurch-latest-sermon">
@@ -51,7 +51,7 @@
         {{ if s.summary }}<p class="juicerchurch-latest-sermon-summary">{{ s.summary }}</p>{{ end }}
       </div>
       {{ if s.audioURL }}
-      <audio class="juicerchurch-latest-sermon-audio" controls preload="none" src="{{ s.audioURL }}"></audio>
+      <audio class="juicerchurch-latest-sermon-audio" controls preload="none" src="{{ relURL s.audioURL }}"></audio>
       {{ end }}
     </article>
     {{ end }}{{ end }}
@@ -64,7 +64,7 @@
   <section class="juicerchurch-home-strip juicerchurch-home-events">
     <div class="juicerchurch-home-strip-head">
       <h2 class="juicerchurch-home-strip-title">Upcoming events</h2>
-      <a class="juicerchurch-home-strip-more" href="{{ relURL '/calendar/' }}">Full calendar →</a>
+      <a class="juicerchurch-home-strip-more" href="{{ relLangURL '/calendar/' }}">Full calendar →</a>
     </div>
     <ol class="juicerchurch-home-events-list">
       {{ shown := 0 }}
@@ -94,14 +94,14 @@
   <section class="juicerchurch-home-strip juicerchurch-home-photos">
     <div class="juicerchurch-home-strip-head">
       <h2 class="juicerchurch-home-strip-title">Recent photos</h2>
-      <a class="juicerchurch-home-strip-more" href="{{ relURL '/photos/' }}">All albums →</a>
+      <a class="juicerchurch-home-strip-more" href="{{ relLangURL '/photos/' }}">All albums →</a>
     </div>
     <ul class="juicerchurch-home-photo-strip">
       {{ shown := 0 }}
       {{ for p <- .site.photos }}{{ if shown < 6 }}{{ shown := shown + 1 }}
       <li class="juicerchurch-home-photo">
         {{ if p.page }}<a href="{{ p.page.url }}">{{ end }}
-          <img src="{{ p.src }}" alt="{{ if p.alt }}{{ p.alt }}{{ else }}{{ p.caption }}{{ end }}" loading="lazy">
+          <img src="{{ relURL p.src }}" alt="{{ if p.alt }}{{ p.alt }}{{ else }}{{ p.caption }}{{ end }}" loading="lazy">
         {{ if p.page }}</a>{{ end }}
       </li>
       {{ end }}{{ end }}
@@ -116,8 +116,8 @@
         We'd love to meet you. Sundays at 10:30 — traditional liturgy, a real sermon, free coffee, no awkward "stand up if you're new" moments. Childcare for ages 0–4.
       </p>
       <div class="juicerchurch-imnew-actions">
-        <a class="juicerchurch-imnew-cta" href="{{ relURL '/visit/' }}">What to expect →</a>
-        <a class="juicerchurch-imnew-cta juicerchurch-imnew-cta--secondary" href="{{ relURL '/contact/' }}">Get in touch</a>
+        <a class="juicerchurch-imnew-cta" href="{{ relLangURL '/visit/' }}">What to expect →</a>
+        <a class="juicerchurch-imnew-cta juicerchurch-imnew-cta--secondary" href="{{ relLangURL '/contact/' }}">Get in touch</a>
       </div>
     </div>
   </section>

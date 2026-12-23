@@ -116,7 +116,7 @@ definition_continues()
 @test("raw HTML is passed through")
 passes_html() = assert_eq(html_of("<div class=\"x\">\n<b>y</b>\n</div>"), "<div class=\"x\">\n<b>y</b>\n</div>")
 
-@test("attributes are text, as on GitHub")
+@test("braces with more in them than an id are text, as on GitHub")
 attributes_are_text() = has(html_of("## Hello {#own .big}"), ">Hello {#own .big}</h2>")
 
 @test("a mermaid block is code, which a theme's script draws")
@@ -269,6 +269,7 @@ own_id_in_contents()
 own_ids_and_slugs()
     assert_eq(ids("## Facts\n\n## More {#facts}\n"), "2:facts-1 2:facts")
     assert_eq(ids("## Options {#run-options}\n\n## Options\n"), "2:run-options 2:options")
+    assert_eq(ids("## A {#x}\n\n## B {#x}\n\n## X\n"), "2:x 2:x-1 2:x-2")
 
 @test("an own id may stand before a heading's closing marks, and alone")
 own_id_forms()

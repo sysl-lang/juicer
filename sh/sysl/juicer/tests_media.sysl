@@ -59,6 +59,7 @@ build_writes_assets()
     f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x\"\n")
     built(f)
     assert(!f.has("x"), "nothing asks for it now")
+    assert_eq(f.out("index.html"), "/a.txt a.txt", "a site without assets has the name back")
 end build_writes_assets
 
 @test("a build that fails leaves the assets of the last one")
@@ -172,6 +173,28 @@ end asset_images
 // ## Copies of images
 
 private const ONE_COPY = "{{ srcset '/p.png' 'webp' }}"
+
+@test("a template is given every copy of an image with its width, format and type, and each is published")
+copies_in_template()
+    val f = laid_out("", "{{ v := imageVariants '/img/p.png' }}{{ v.original }} {{ v.originalWidth }} {{ v.variants.length }}" +
+                         "{{ for c <- v.variants }}[{{ c.width }}|{{ c.format }}|{{ c.mime }}]{{ end }}")
+
+    defer f.remove()
+
+    place(f, "static/img/p.png", png_of(16, 12))
+    built(f)
+    assert_eq(f.out("index.html"), "/img/p.png 16 0")
+    f.write("zz.toml", "[images]\nenabled = true\nwidths = [8, 12]\nformats = [\"webp\", \"original\"]\n")
+    built(f)
+    assert_eq(f.out("index.html"), "/img/p.png 16 6[8|webp|image/webp][12|webp|image/webp][16|webp|image/webp]" +
+                                   "[8|original|image/png][12|original|image/png][16|original|image/png]")
+
+    val names = split(inside(f, ".image-cache"), " ")
+
+    assert_eq(names.len, 6)
+    assert_eq(names.iter().filter(n -> n.ends_with(".webp")).count(), 3)
+    assert_eq(names.iter().filter(n -> n.ends_with(".png")).count(), 3)
+end copies_in_template
 
 @test("a build keeps the copies it made, and makes them once")
 copies_survive()
@@ -317,14 +340,14 @@ end copies_at_destination
 
 @test("what is to be said of an image is among the build's warnings, once, and also where the build fails")
 image_warnings()
-    val f = laid_out(COPIES, "{{ srcset '/c.avif' 'webp' }}")
+    val f = laid_out(COPIES, "{{ srcset '/c.png' 'webp' }}")
 
     defer f.remove()
 
-    place(f, "static/c.avif", sample("cropped.avif"))
+    place(f, "static/c.png", with_chunk(png_of(16, 16), "cICP", [9, 16, 0, 1]))
     f.write("content/a.md", "A")
 
-    val want = s"${f.named("static/c.avif")}: the image is cropped, which cannot be read yet, so it has no size and no copies"
+    val want = s"${f.named("static/c.png")}: the image has no smaller copies: it is HDR, whose light sRGB has no room for. It is used as it is"
 
     assert_eq(warned(f), want)
     f.write("content/bad.md", "---\ntitle: Bad\nlayout: gone\n---\n")
