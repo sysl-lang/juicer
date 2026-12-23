@@ -23,7 +23,7 @@ page](https://juicer.build/getting-started/installation/) has the other ways.
 
 ## Building
 
-It needs sysl 0.22.0 or later, and libyaml, libuv 1.49, libwebp, libavif 1.1, Oniguruma and Little CMS or later
+It needs sysl 0.22.0 or later, and libyaml, libuv 1.48, libwebp, libavif 1.0, Oniguruma and Little CMS or later
 ones (`brew install libyaml libuv webp libavif oniguruma little-cms2`, or Debian's `libyaml-dev libuv1-dev
 libwebp-dev libavif-dev libonig-dev liblcms2-dev`).
 

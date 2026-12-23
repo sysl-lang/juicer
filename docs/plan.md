@@ -41,7 +41,7 @@ this repository writes. Versions are the packages' latest tags.
 | Aliases, sitemap, robots, Atom feeds, `search.json`, `404.html` | `SiteBuild.scala` | new |
 | Sass, esbuild and copied assets, fingerprinting | `AssetPipeline.scala`, `AssetBuilderBackend.scala` | `sysl.process.capture`, new |
 | Image dimensions from headers | `ImageDimensions.scala` | `probe` in stb 0.2.3 and libwebp 0.1.4 |
-| Image variants, cached by content hash | `ImageVariants.scala`, `ImageVariantGenerator.scala` | stb 0.2.3 (decode, resize, JPEG, PNG), libwebp 0.1.4, libavif 0.2.0, lcms2 0.1.0 (colours) |
+| Image variants, cached by content hash | `ImageVariants.scala`, `ImageVariantGenerator.scala` | stb 0.2.3 (decode, resize, JPEG, PNG), libwebp 0.1.4, libavif 0.2.1, lcms2 0.1.0 (colours) |
 | Development server | `serve.scala` | GAP 1: httpd is not a library |
 | Live reload: watch, debounce, rebuild, long-poll | `serve.scala` | kairos 0.1.21 `uv.watch`; Linux is gap 2 |
 | `theme add`, `theme upgrade` through `git` | `ThemeCommands.scala` | `sysl.process`, `sysl.fs.copy_dir_all`, new |
@@ -572,7 +572,7 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | R2 | A package is a prefix: `bin/juicer`, `share/juicer/themes` and `share/doc/juicer` | It unpacks into `/usr/local` as it is, and the formula installs it as it is | A bare program, as the Scala juicer's, whose themes and licences would have to be found elsewhere |
 | R3 | The packaged themes are there to be copied into a site. juicer reads a site's themes in its `themeDir` alone, as before | A site is then built with the same themes on every machine, and an upgrade of juicer does not change how it looks | Falling back on the installed themes, with which a site would build for its author and fail elsewhere |
 | R4 | The program is linked with the system's libraries, not with copies of its own | Homebrew and Debian mend a fault in libwebp or libavif without a new juicer | `--link static`, which Homebrew's and Debian's packages do not all have archives for |
-| R5 | The packages are built on macOS 15 and Ubuntu 26.04, and tried on fresh machines: with Homebrew on macOS 26, Ubuntu 24.04 and 26.04, and without it on Ubuntu 26.04 and Debian 13 | macOS 15 is the oldest that Homebrew supports fully. libavif 0.2.0 and libuv 0.1.25 do not compile with Ubuntu 24.04's libraries | – |
+| R5 | The packages are built on macOS 15 and Ubuntu 24.04, and tried on fresh machines: with Homebrew on macOS 26, Ubuntu 24.04 and 26.04, and without it on Ubuntu 24.04, Ubuntu 26.04 and Debian 13 | macOS 15 is the oldest that Homebrew supports fully, and Ubuntu 24.04 the oldest that has libuv 1.48 and libavif 1.0 | – |
 | R6 | One workflow builds, tests, packs and tries the packages, for every push to `dev`, every pull request and every release. A release adds the publishing alone | Nothing but the publishing is done for the first time on release day | A release workflow with steps of its own |
 | R7 | A tag is refused if it is not the version in `sysl.hocon`, or if the documentation shows or installs another, or if there are no notes in `docs/releases/`. The release is a draft until its files are attached | 0.3.0 of the Scala juicer went out saying it was 0.2.0 | – |
 | R8 | The formula is made by the workflow and pushed to the tap by hand | The tap needs a token of its own, and the formula is tried by installing it in every run anyway | Pushing it from the workflow |

@@ -22,7 +22,7 @@ If you have juicer 0.4 from `edadma/tap`, remove it first with `brew uninstall j
 
 ## A release's package
 
-Each [release](https://github.com/sysl-lang/juicer/releases) has a package for each system: `macos-arm64`, for macOS 15 and later, and `linux-arm64`, for Ubuntu 26.04, Debian 13 and other systems of their age or newer. It holds the program, the themes and the licences, laid out to go into `/usr/local`.
+Each [release](https://github.com/sysl-lang/juicer/releases) has a package for each system: `macos-arm64`, for macOS 15 and later, and `linux-arm64`, for Ubuntu 24.04, Debian 13 and other systems of their age or newer. It holds the program, the themes and the licences, laid out to go into `/usr/local`.
 
 On Ubuntu or Debian:
 

@@ -15,8 +15,8 @@ author. What they hold of others' work is in part 1.
   sysl-lang/json           0.5.0
   sysl-lang/kairos         0.1.21
   sysl-lang/lcms2          0.1.0
-  sysl-lang/libavif        0.2.0
-  sysl-lang/libuv          0.1.25
+  sysl-lang/libavif        0.2.1
+  sysl-lang/libuv          0.1.26
   sysl-lang/libwebp        0.1.4
   sysl-lang/llhttp         0.2.7
   sysl-lang/markdown       0.5.6

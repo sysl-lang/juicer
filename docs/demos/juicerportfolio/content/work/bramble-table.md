@@ -3,6 +3,7 @@ title: Bramble Side Table
 layout: project
 category: furniture
 date: 2024-04-08
+weight: 2
 year: "2024"
 tagline: Cantilevered side table
 summary: A small side table with a cantilevered oak top, designed to sit beside a low chair without bumping the chair's arm. Made in solid white oak.

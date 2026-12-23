@@ -67,6 +67,9 @@
             c.classList.toggle('is-active', on);
             c.setAttribute('aria-pressed', on ? 'true' : 'false');
           });
+          grid.querySelectorAll('.juicerportfolio-work-card').forEach(function (card) {
+            card.classList.toggle('is-match', card.getAttribute('data-category') === filter);
+          });
           grid.setAttribute('data-active-filter', filter);
         });
       });

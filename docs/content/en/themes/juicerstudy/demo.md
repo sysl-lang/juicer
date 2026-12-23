@@ -17,8 +17,8 @@ A fictional reader's notebook ("Marginalia") populated with two short
 studies and the conventions a long-form prose site actually needs:
 
 - **Two authored sections** — *On Reading* and *On Time* — each with
-  an `_index.md` that reads as editorial introduction, not as an
-  auto-cataloged TOC.
+  an `_index.md` that reads as editorial introduction, above the
+  list of the section's pieces.
 - **Nested subsections** — `on-reading/practices/` to exercise the
   arbitrarily-deep section tree.
 - **KaTeX math** — both inline (`$10^9$`) and display (`$$ … $$`)
@@ -30,7 +30,8 @@ studies and the conventions a long-form prose site actually needs:
 - **Slate-and-amber palette** retuned via `[juicerstudy]` overrides —
   intentionally distinct from juicerdocs's defaults so the two themes
   don't read as the same site.
-- **Read-time hints** — `minutes:` frontmatter on each page.
+- **Read-time hints** — `minutes:` frontmatter on most pieces, shown
+  in the sidebar.
 
 ## Preview locally
 

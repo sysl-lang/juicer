@@ -1,0 +1,61 @@
+name: Package
+
+# Builds juicer for one platform, runs its suite there and makes the package, the artifact
+# `juicer-<platform>`.
+on:
+  workflow_call:
+    inputs:
+      platform:
+        description: What the package is called after, such as linux-arm64
+        required: true
+        type: string
+      runner:
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: package
+    runs-on: ${{ inputs.runner }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/toolchain
+
+      # Two of the tests run the real programs, and pass over themselves where these are missing.
+      - name: Install sass and esbuild
+        run: npm install --global sass esbuild
+
+      - name: Check the third-party notices
+        run: packaging/check-notices.sh
+
+      - name: Build
+        run: sysl build .
+
+      - name: Test
+        run: sysl test .
+
+      - name: Pack
+        run: packaging/package.sh "${{ inputs.platform }}" dist
+
+      - name: Show what the program needs
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            otool -L juicer
+            vtool -show-build juicer
+          else
+            objdump -p juicer | grep -E 'NEEDED|GLIBC_'
+          fi
+
+      - name: Try the package
+        run: packaging/smoke.sh dist/juicer-*.tar.gz
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: juicer-${{ inputs.platform }}
+          path: dist/juicer-*
+          if-no-files-found: error

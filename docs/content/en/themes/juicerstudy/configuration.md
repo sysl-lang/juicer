@@ -24,7 +24,6 @@ A complete `site.toml` exercising every juicerstudy-aware feature:
 
 ```toml
 title    = "Marginalia"
-tagline  = "notes from the margins of books"
 author   = "a slow reader"
 baseURL  = "https://example.com"
 
@@ -59,12 +58,13 @@ leafDark        = "#a3e635"
 | Key             | Type    | Default      | What it does |
 |-----------------|---------|--------------|--------------|
 | `title`         | string  | `"Untitled"` | Wordmark in the topbar; appears in `<title>` tags |
-| `author`        | string  | `"Unnamed"`  | Footer copyright line (only when `showCopyright = true`) |
+| `author`        | string  | `"Unnamed"`  | Footer copyright line (only when `showCopyright = true`), and the author of the Atom feed |
 | `baseURL`       | string  | `"http://localhost:8080"` | Used for absolute permalinks, sitemap, atom feed |
 | `theme`         | string  | (required)   | Set this to `"juicerstudy"` |
 | `headingShift`  | int     | `2`          | The juicerstudy layout already provides an outer `<h1>{{ .page.title }}</h1>`, so set this to `0` if your markdown bodies start at `##` (the natural prose convention) |
 | `favicon`       | string  | (none)       | Path (relative to your site root) of the `<link rel=icon>`. When unset, `[juicerstudy].logo` is used as fallback. |
 | `customCSS`     | array   | `[]`         | Site-supplied stylesheets, loaded after `juicerstudy.css` so they can override anything. See [Theming](/reference/theming/). |
+| `repoURL`       | string  | (none)       | Address of the "View on GitHub" button in the hero, which `juicerstudy.repoCTA` turns on |
 | `showCopyright` | bool    | `false`      | When true, the footer renders a `© {{ .site.author }}` line beside the "Built with Juicer" attribution |
 | `hideJuicerCredit` | bool | `false`      | When true, suppresses the "Built with Juicer · Theme: juicerstudy" line in the footer |
 
@@ -74,18 +74,18 @@ leafDark        = "#a3e635"
 
 | Key                       | Type   | Default | What |
 |---------------------------|--------|---------|------|
-| `juicerstudy.math`        | bool   | `false` | When true, loads KaTeX (CSS + JS + auto-render) from CDN and renders `$…$`, `$$…$$`, `\( … \)`, `\[ … \]` math in the body. Pinned to a recent KaTeX major. Sites that don't need math leave it off so the page stays zero-asset. |
-| `juicerstudy.logo`        | string | (none)  | Path of the logo image used in the topbar wordmark and (when no top-level `favicon` is set) as the `<link rel=icon>` fallback |
+| `juicerstudy.math`        | bool   | `false` | When true, loads KaTeX (CSS + JS + auto-render) from CDN, at a fixed version, and renders `$…$` and `$$…$$` math in the body. Sites that don't need math leave it off, and their pages don't load it. |
+| `juicerstudy.logo`        | string | (none)  | Path of the logo image used in the topbar wordmark, in the hero's meta row above the title, on the 404 page, and (when no top-level `favicon` is set) as the `<link rel=icon>` fallback |
 
 ### Palette — light mode
 
 | Key                          | Type   | Default               | What |
 |------------------------------|--------|-----------------------|------|
-| `juicerstudy.brand`          | color  | `#1e3a8a` (ink blue)  | Primary brand color — body link color, sidebar active border, code-highlight underlines |
-| `juicerstudy.brandStrong`    | color  | `#1e40af`             | Hover state for primary links and buttons |
-| `juicerstudy.brandSoft`      | color  | `rgba(30,58,138,.10)` | Soft brand tint — sidebar hover, callout backgrounds, selection highlight |
-| `juicerstudy.accent`         | color  | `#92400e`             | Secondary accent — decorative highlights, secondary links |
-| `juicerstudy.leaf`           | color  | `#166534`             | "Confirmation green" — copy-button "copied" state, success indicators |
+| `juicerstudy.brand`          | color  | `#1e3a8a` (ink blue)  | Primary brand color — body link color, primary buttons, sidebar active border, inline code |
+| `juicerstudy.brandStrong`    | color  | `#1e40af`             | Primary buttons under the pointer, and selected text |
+| `juicerstudy.brandSoft`      | color  | `rgba(30,58,138,.10)` | Soft brand tint — inline code, badges, table rows and search results under the pointer, selection highlight |
+| `juicerstudy.accent`         | color  | `#92400e`             | Secondary accent — the far end of the gradient on the hero's highlighted word, and the glow behind the hero |
+| `juicerstudy.leaf`           | color  | `#166534`             | "Confirmation green" — copy-button "copied" state |
 
 Any CSS color expression works: hex (`#...`), `rgb(...)`, `hsl(...)`, `oklch(...)`, `color-mix(...)`, named colors. The values land in a `<style>` block emitted after `juicerstudy.css`.
 
@@ -99,14 +99,14 @@ Any CSS color expression works: hex (`#...`), `rgb(...)`, `hsl(...)`, `oklch(...
 | `juicerstudy.accentDark`         | color  | `#fdba74`                     |
 | `juicerstudy.leafDark`           | color  | `#86efac`                     |
 
-Set just the ones you want to differ — anything you leave out keeps its light-mode value, which is almost certainly wrong in dark mode, so it's worth setting all five.
+A light color that you set without its dark one holds in dark mode too, which is almost certainly wrong there. So for each light color you set, set the dark one as well.
 
 ### Typography
 
 | Key                          | Type   | Default                                          | What |
 |------------------------------|--------|--------------------------------------------------|------|
-| `juicerstudy.fontSans`       | string | `'Inter', system-sans-stack`                     | Sans-serif face. Chrome (topbar, sidebar, footer) and headings are sans by default. |
-| `juicerstudy.fontSerif`      | string | `'Source Serif Pro', 'Iowan Old Style', Charter` | Serif face. The reading column inside `.juicerstudy-content` is serif by default. |
+| `juicerstudy.fontSans`       | string | `'Inter', system-sans-stack`                     | Sans-serif face. The topbar, the footer, and labels and counts are sans by default. |
+| `juicerstudy.fontSerif`      | string | `'Source Serif Pro', 'Iowan Old Style', Charter` | Serif face. The reading column inside `.juicerstudy-content`, its headings, and the names in the sidebar are serif by default. |
 | `juicerstudy.fontMono`       | string | `'JetBrains Mono', ui-monospace, Menlo`          | Monospace face for code blocks + the `kbd` shortcode. |
 
 To swap in a different font, set its `@font-face` declarations in your own `static/site.css`, add the file path to `customCSS`, and set the matching token here.
@@ -117,8 +117,8 @@ To swap in a different font, set its `@font-face` declarations in your own `stat
 |------------------------------|--------|---------|------|
 | `juicerstudy.contentMax`     | length | `38rem` | Max width of the reading column. Tuned for ~65ch of serif body. |
 | `juicerstudy.sidebarW`       | length | `16rem` | Width of the left sidebar nav. |
-| `juicerstudy.railW`          | length | `18rem` | Width of the right "On this page" rail (only emitted when a page sets `toc: true`). |
-| `juicerstudy.radiusLg`       | length | `0.5rem` | Border-radius for "large" surfaces — code-block frames, modal, callouts. |
+| `juicerstudy.railW`          | length | `18rem` | Width of the right "On this page" rail (only emitted when a page sets `toc: true`, and shown on screens at least 1280px wide). |
+| `juicerstudy.radiusLg`       | length | `0.5rem` | Border-radius for "large" surfaces — the search modal, prev/next cards, buttons, figures. |
 
 ## Per-page frontmatter
 
@@ -126,11 +126,12 @@ Keys juicerstudy reads from each page's frontmatter:
 
 | Key       | Type   | Default | What |
 |-----------|--------|---------|------|
-| `title`   | string | filename-derived | Rendered as the page's `<h1>` and the `<title>` element |
-| `summary` | string | (none)  | Rendered as the `juicerstudy-lead` line under the title (an italic dropcap-ish subtitle) and used as `<meta name=description>` |
+| `title`   | string | (none)  | Rendered as the page's `<h1>` and the `<title>` element, and as its name in the sidebar and in lists. Give every page one: without it they are empty |
+| `summary` | string | the first paragraph | Rendered as the `juicerstudy-lead` line under the title and used as `<meta name=description>`. Set `summary: ""` to have none |
 | `toc`     | bool   | `false` | When true, the right-side "On this page" rail is emitted for the page (heading IDs are auto-generated from the markdown body). Off by default — most prose doesn't want it, but reference-style notes do. |
-| `author`  | string | (none)  | Surfaces in the topbar metadata block (when present) and the atom feed |
-| `minutes` | int    | (none)  | Read-time hint, surfaced by the `section-list` shortcode for landing pages that list children |
+| `author`  | string | (none)  | The `id` of one of the `[[authors]]` in `site.toml`, whose name goes into `<meta name=author>` and the structured data. The page doesn't show it |
+| `minutes` | int    | (none)  | Read-time hint, shown beside the page's name in the sidebar and by the `section-list` shortcode |
+| `splash`  | bool   | `false` | When true, the page has no sidebar, breadcrumbs, "On this page" rail, or prev/next bar. Meant for an editorial landing |
 
 ### Root landing (`_index.md`) extras
 
@@ -139,8 +140,8 @@ landing-page hero:
 
 | Key                | Type   | Default | What |
 |--------------------|--------|---------|------|
-| `heroTitle`        | string | (none)  | Big hero headline. When set, the title text replaces the plain `<h1>` and you can highlight one word via `heroHighlight`. |
-| `heroHighlight`    | string | (none)  | One word from the hero rendered with the brand-gradient `juicerstudy-grad` treatment. |
+| `heroTitle`        | string | (none)  | Big hero headline. When set, the title text replaces the page's title in the `<h1>` and you can highlight a word after it via `heroHighlight`. |
+| `heroHighlight`    | string | (none)  | A word put after `heroTitle`, rendered with the brand-gradient `juicerstudy-grad` treatment. |
 | `heroSuffix`       | string | `.`     | Appended after the highlight word — typically a period or exclamation point. |
 | `heroImage`        | path   | (none)  | Optional hero image, rendered through `imageVariants` for responsive `<picture>` markup. |
 | `heroImageAlt`     | string | (none)  | Alt text for the hero image. |
@@ -151,13 +152,13 @@ header + subsection-card grid (and ignore the hero keys).
 
 ### Site-level landing tokens
 
-The root landing also reads two `[juicerstudy]` keys that control the
-hero's CTAs:
+The root landing also reads these `[juicerstudy]` keys for the hero's
+CTAs and its meta row:
 
 | Key                          | Type     | Default | What |
 |------------------------------|----------|---------|------|
 | `juicerstudy.startReading`   | bool or string | `false` | When `true`, emits a "Start reading" CTA pointing at `/start/`. Set to a path string (e.g. `"/intro/"`) to point elsewhere. |
-| `juicerstudy.repoCTA`        | bool     | `false` | When `true` *and* a top-level `repoURL` is set, emits a "View on GitHub" CTA. The two-flag pattern is intentional: `repoURL` is commonly set just to drive the topbar GitHub icon, and personal / editorial sites usually don't want a hero CTA tagging along. |
+| `juicerstudy.repoCTA`        | bool     | `false` | When `true` *and* a top-level `repoURL` is set, emits a "View on GitHub" CTA. `repoURL` alone shows nothing: juicerstudy's topbar has no GitHub link. |
 | `juicerstudy.logo`           | path     | (none)  | Logo image shown in the hero's meta row above the title. |
 | `juicerstudy.version`        | string   | (none)  | Optional version chip shown next to the logo. |
 
@@ -198,11 +199,10 @@ study-specific one:
   generic shortcode usage and call-site conventions.
 
 [= note =]
-The `section-list` shortcode is wired up but currently silently
-renders nothing — see the comment in
-`themes/juicerstudy/shortcodes/section-list.html` for the
-engine-side gap. It will start working when juicer threads page
-context into shortcode rendering; the template and CSS are ready.
+Write `section-list` with the deferred delimiter, `\[~ section-list /~]`.
+Written as `\[= section-list /=]` it renders nothing, since a shortcode
+of that kind doesn't see the pages of the section. The section landing
+lists its children below the prose in any case.
 [= /note =]
 
 ## Where the values land
@@ -225,7 +225,8 @@ The `<head>` partial emits a `<style>` block immediately after
 Anything not set falls through to the defaults declared at the top
 of `juicerstudy.css`. The theme always toggles between light and
 dark via the `data-theme` attribute on `<html>`, set by the
-pre-paint script in `<head>`.
+pre-paint script in `<head>` from the reader's choice, or else from
+the system's.
 
 ## Going beyond config
 

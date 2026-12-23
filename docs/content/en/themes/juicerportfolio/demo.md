@@ -18,21 +18,21 @@ by Mira Hahn in Lisbon — with content exercising every juicerportfolio
 layout:
 
 - **Project grid** on the home page — 2-up cards, each a hero image
-  + title + tagline.
+  + title + year + tagline.
 - **Filter chips** above the grid driven by `[[workCategories]]` in
-  `site.toml`. Click a chip → JS toggles a `data-active-filter`
-  attribute on the grid root. No framework, no router, no fetch.
+  `site.toml`. Click a chip → JS shows only the cards of
+  that category. No framework, no router, no fetch.
 - **Per-project pages** with hero image, sticky right-side meta
   sidebar (year / role / client / materials / external link), writeup
-  body, optional `[[gallery]]` figure grid, prev/next nav, "All work"
+  body, optional `gallery` figure grid, prev/next nav, "All work"
   back link.
 - **Materials chips** — `tools: [...]` in frontmatter renders as small
-  monospace-tabular chips in the meta sidebar.
+  chips in the meta sidebar.
 - **`/work/_index.md` archive** — `folder.html` doubles as a full
   text-list of every project, complementary to the home grid's curated
   image-led view.
-- **Prose pages** — `/about/`, `/contact/`, `/cv/`, `/press/` — using
-  the generic `file.html` layout with a constrained measure for
+- **Prose pages** — `/about/`, `/contact/`, `/cv/` and the pages under
+  `/press/` — using the generic `file.html` layout with a constrained measure for
   comfortable reading.
 
 ## Preview locally
