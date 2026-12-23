@@ -1,0 +1,581 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.fs.{entries, exists, is_dir, is_link, make_dir_all, read_text, remove_dir_all, remove_file, symlink, temp_dir, write_text}
+import sysl.path.{join, parent}
+import sysl.process.{Var, capture}
+import sysl.text.{Search, split}
+
+// Themes are fetched here with the real git from repositories made on this machine. A repository is
+// named by its path, or by a `file://` URL where what matters is that git treats it as a remote one.
+
+/** A git repository in a directory of its own. */
+private struct Repo
+    dir: string
+
+    write(self, rel: string, text: string)
+        val file = join(self.dir, rel)
+
+        make_dir_all(parent(file).expect("a file in a directory")).expect("a directory")
+        write_text(file, text).expect("a file")
+
+    /** Run git here, untouched by this machine's own git configuration, and answer what it printed. */
+    git(self, line: string) -> string
+        val args: Buf[string] = buf()
+
+        args.extend(["-c", "user.name=t", "-c", "user.email=t@example.com", "-c", "commit.gpgsign=false"])
+        args.extend(split(line, " "))
+
+        val o = capture("git", args.view(), self.dir,
+                        [Var("GIT_CONFIG_GLOBAL", "/dev/null"), Var("GIT_CONFIG_NOSYSTEM", "1")]).expect("git")
+
+        assert(o.status.ok(), line)
+        o.text.trim()
+    end git
+
+    /** Commit everything and answer the commit's hash. */
+    commit(self) -> string
+        _ = self.git("add -A")
+        _ = self.git("commit -q --allow-empty -m change")
+        self.git("rev-parse HEAD")
+
+    remove(self)
+        _ = remove_dir_all(self.dir)
+end Repo
+
+private empty_repo() -> Repo
+    val r = Repo(join(temp_dir("juicer-repo-").expect("a temporary directory"), "minty"))
+
+    make_dir_all(r.dir).expect("a directory")
+    _ = r.git("init -q -b main")
+    r
+
+/** A repository named `minty` that is a theme, with one commit on `main`. */
+private theme_repo(text: string = "one") -> Repo
+    val r = empty_repo()
+
+    r.write("layouts/_default/file.html", text)
+    _ = r.commit()
+    r
+
+/** A console that keeps what it is told. */
+private struct Heard
+    said: Buf[string]
+    warned: Buf[string]
+
+    console(self) -> Console
+        val said = self.said
+        val warned = self.warned
+
+        Console((t) -> said.push(t), (t) -> warned.push(t))
+
+    warnings(self) -> string = self.warned.join("\n")
+end Heard
+
+private listening() -> Heard = Heard(buf(), buf())
+
+private asking(url: string) -> ThemeAddOptions = ThemeAddOptions(".", url, None, None, None, false)
+
+private everything() -> ThemeUpgradeOptions = ThemeUpgradeOptions(".", None, None)
+
+private outcome(r: Result[unit, BuildError]) -> string = r match
+    Ok(_) -> "done"
+    Err(e) -> e.to_string()
+
+private add(f: Fixture, o: ThemeAddOptions, git: string = "git") -> string =
+    outcome(add_theme_from(f.config().expect("a configuration"), o, listening().console(), git))
+
+private upgrade(f: Fixture, o: ThemeUpgradeOptions, h: Heard = listening()) -> string =
+    outcome(upgrade_themes(f.config().expect("a configuration"), o, h.console()))
+
+private layout(f: Fixture, theme: string) -> string =
+    read_text(join(f.dir, s"themes/$theme/layouts/_default/file.html")).unwrap_or("absent")
+
+private record(f: Fixture, theme: string) -> string =
+    read_text(join(f.dir, s"themes/$theme/.juicer-theme.toml")).unwrap_or("absent")
+
+/** Every name in the theme directory, dotted ones included, so that leavings are seen. */
+private installed(f: Fixture) -> string
+    val names = entries(join(f.dir, "themes")).unwrap_or(buf())
+
+    names.sort_stable()
+    names.join(" ")
+
+@test("a theme's name comes from the URL, or from the subdirectory")
+names_from_urls()
+    assert_eq(default_theme_name("https://github.com/edadma/juicer-theme-foo.git", None), "juicer-theme-foo")
+    assert_eq(default_theme_name("git@github.com:edadma/juicer-theme-foo.git", None), "juicer-theme-foo")
+    assert_eq(default_theme_name("git@host:foo.git", None), "foo")
+    assert_eq(default_theme_name("https://example.com/themes/minty", None), "minty")
+    assert_eq(default_theme_name("https://example.com/themes/minty.git/", None), "minty")
+    assert_eq(default_theme_name("https://example.com/all.git", Some("themes/docs/")), "docs")
+    assert_eq(default_theme_name("https://example.com/all.git", Some("docs.git")), "docs.git")
+    assert_eq(default_theme_name("/", None), "")
+    assert_eq(default_theme_name("x/.git", None), "")
+
+@test("theme add installs plain files and a record of where they came from")
+adds()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    assert_eq(add(f, asking(r.dir)), "done")
+    assert_eq(layout(f, "minty"), "one")
+    assert(!exists(join(f.dir, "themes/minty/.git")), "git's own directory is left out")
+    assert_eq(installed(f), "minty")
+    assert(record(f, "minty").contains(s"\nurl = \"${r.dir}\"\n"))
+    assert(!record(f, "minty").contains("ref ="))
+    assert(!record(f, "minty").contains("subdir ="))
+
+    // As from another machine, with a name of its own.
+    assert_eq(add(f, asking(s"file://${r.dir}") with { name = Some("mine") }), "done")
+    assert_eq(layout(f, "mine"), "one")
+    assert_eq(installed(f), "mine minty")
+
+@test("the commands run from the command line, and a failure exits 1")
+from_the_command_line()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    assert_eq(run(["juicer", "theme", "upgrade", "-s", f.dir]), 1)
+    assert_eq(run(["juicer", "theme", "add", "-s", f.dir, "-n", "a", r.dir]), 0)
+    assert_eq(run(["juicer", "theme", "add", "-s", f.dir, "-n", "a", r.dir]), 1)
+    r.write("layouts/_default/file.html", "two")
+    _ = r.commit()
+    assert_eq(run(["juicer", "theme", "upgrade", "-s", f.dir, "a"]), 0)
+    assert_eq(layout(f, "a"), "two")
+    r.remove()
+    assert_eq(run(["juicer", "theme", "upgrade", "-s", f.dir]), 1)
+    assert_eq(layout(f, "a"), "two")
+
+@test("--ref takes a branch, a tag, or a commit in full or shortened")
+revisions()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    val first = r.git("rev-parse HEAD")
+
+    _ = r.git("tag v1")
+    _ = r.git("tag 20240101")
+    r.write("layouts/_default/file.html", "two")
+    _ = r.commit()
+    _ = r.git("checkout -q -b deadbeef")
+    r.write("layouts/_default/file.html", "three")
+    _ = r.commit()
+    _ = r.git("checkout -q main")
+
+    for url in [r.dir, s"file://${r.dir}"]
+        for (git_ref, text) in [("main", "two"), ("v1", "one"), (first, "one"), (first[0..<8], "one"),
+                                ("20240101", "one"), ("deadbeef", "three")]
+            val o = asking(url) with { git_ref = Some(git_ref), force = true }
+
+            assert_eq(add(f, o), "done")
+            assert_eq(layout(f, "minty"), text, git_ref)
+            assert(record(f, "minty").contains(s"\nref = \"$git_ref\"\n"), git_ref)
+            assert(!exists(join(f.dir, "themes/minty/.git")), git_ref)
+
+@test("--subdir installs one directory of the repository, under its own name")
+subdirectories()
+    val f = fixture()
+    val r = empty_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    r.write("README", "a repository of themes")
+    r.write("themes/docs/layouts/_default/file.html", "docs")
+    symlink("themes/docs", join(r.dir, "current")).expect("a link")
+    _ = r.commit()
+
+    assert_eq(add(f, asking(r.dir) with { subdir = Some("./themes//docs/") }), "done")
+    assert_eq(layout(f, "docs"), "docs")
+    assert(!exists(join(f.dir, "themes/docs/README")), "only the directory asked for")
+    assert_eq(upgrade(f, everything()), "done")
+
+    // A link inside the repository is followed to the directory, not installed as a link.
+    assert_eq(add(f, asking(r.dir) with { subdir = Some("current") }), "done")
+    assert(!is_link(join(f.dir, "themes/current")))
+    assert_eq(layout(f, "current"), "docs")
+    assert_eq(installed(f), "current docs")
+
+@test("an installed theme is kept unless --force is given, which replaces that theme alone")
+force()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    f.write("themes/minty/old.txt", "old")
+    f.write("themes/minty-too/old.txt", "old")
+    assert(add(f, asking(r.dir)).ends_with("the theme 'minty' is already installed; replace it with --force"))
+    assert_eq(layout(f, "minty"), "absent")
+
+    assert_eq(add(f, asking(r.dir) with { force = true }), "done")
+    assert_eq(layout(f, "minty"), "one")
+    assert(!exists(join(f.dir, "themes/minty/old.txt")), "nothing of the old theme is left in the new")
+    assert(exists(join(f.dir, "themes/minty-too/old.txt")), "the theme beside it")
+    assert_eq(installed(f), "minty minty-too")
+
+@test("--force on a link replaces the link and leaves what it leads to")
+force_on_a_link()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    f.write("work/mine.txt", "mine")
+    f.write("themes/other/x", "x")
+    symlink("../work", join(f.dir, "themes/minty")).expect("a link")
+    symlink("nowhere", join(f.dir, "themes/broken")).expect("a link")
+
+    assert_eq(add(f, asking(r.dir) with { force = true }), "done")
+    assert(!is_link(join(f.dir, "themes/minty")))
+    assert_eq(read_text(join(f.dir, "work/mine.txt")).unwrap_or("absent"), "mine")
+
+    assert(add(f, asking(r.dir) with { name = Some("broken") }).contains("already installed"))
+    assert(is_link(join(f.dir, "themes/broken")))
+
+@test("a fetch that fails leaves the installed theme as it was and nothing beside it")
+failures_change_nothing()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    r.write("a-file", "x")
+    symlink("..", join(r.dir, "up")).expect("a link")
+    _ = r.commit()
+    f.write("themes/minty/layouts/_default/file.html", "mine")
+
+    val base = asking(r.dir) with { name = Some("minty"), force = true }
+
+    for o in [base with { url = join(r.dir, "nothing-here") }, base with { git_ref = Some("no-such-ref") },
+              base with { git_ref = Some("0123456789") }, base with { subdir = Some("no/such/dir") },
+              base with { subdir = Some("a-file") }, base with { subdir = Some(".git") },
+              base with { subdir = Some(".GIT") }, base with { subdir = Some("up") }]
+        assert(add(f, o) != "done")
+        assert_eq(layout(f, "minty"), "mine")
+        assert_eq(record(f, "minty"), "absent")
+        assert_eq(installed(f), "minty")
+
+    assert_eq(add(f, base with { git_ref = Some("0123456789") }),
+              s"${r.dir} has no branch, tag or commit '0123456789'")
+    assert_eq(add(f, base with { subdir = Some("no/such/dir") }), s"${r.dir} has no directory 'no/such/dir'")
+    assert_eq(add(f, base with { git_ref = Some("no-such-ref") }), s"git could not fetch ${r.dir} (no-such-ref)")
+
+@test("a theme directory made for a fetch that fails is taken away again")
+no_empty_theme_directory()
+    val f = fixture()
+
+    defer f.remove()
+
+    assert(add(f, asking(join(f.dir, "nothing-here"))) != "done")
+    assert(!exists(join(f.dir, "themes")))
+
+@test("a theme that cannot be moved into place gives way to the one it was to replace")
+restores()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("themes/minty/layouts/_default/file.html", "mine")
+
+    val r = put_in_place(join(f.dir, "themes/not-there"), join(f.dir, "themes/minty"), listening().console())
+
+    assert(r.is_err())
+    assert_eq(layout(f, "minty"), "mine")
+    assert_eq(installed(f), "minty")
+
+@test("a name or a subdirectory cannot lead out of the theme directory or the repository")
+no_escape()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    f.write("victim/x", "x")
+
+    for name in ["", ".", "..", "../victim", "a/b", "/victim", "a\\b", ".hidden", "a\nb"]
+        assert(add(f, asking(r.dir) with { name = Some(name), force = true }).ends_with("cannot be a theme's name"), name)
+        assert(upgrade(f, ThemeUpgradeOptions(".", Some(name), None)) != "done", name)
+
+    for sub in ["", ".", "/", "..", "../x", "layouts/../..", "/layouts"]
+        assert(add(f, asking(r.dir) with { name = Some("m"), subdir = Some(sub) })
+                   .ends_with("is not a directory inside the repository"), sub)
+
+    assert(exists(join(f.dir, "victim/x")))
+    assert(!exists(join(f.dir, "themes")))
+
+    // An upgrade checks its name before looking for the theme.
+    make_dir_all(join(f.dir, "themes")).expect("a directory")
+    assert(upgrade(f, ThemeUpgradeOptions(".", Some("../victim"), None)).ends_with("cannot be a theme's name"))
+
+@test("with themes in the site's own directory, --force cannot replace the site's")
+site_directories()
+    val f = fixture("themeDir = \"\"\n")
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    f.write("static/logo", "logo")
+
+    for name in ["content", "static", "public", "layouts"]
+        assert(add(f, asking(r.dir) with { name = Some(name), force = true }).contains("the site itself uses this directory"), name)
+
+    assert(exists(join(f.dir, "content/_index.md")))
+    assert(exists(join(f.dir, "static/logo")))
+    assert_eq(add(f, asking(r.dir)), "done")
+    assert(exists(join(f.dir, "minty/.juicer-theme.toml")))
+
+    val h = listening()
+
+    assert_eq(upgrade(f, everything(), h), "done")
+    assert_eq(h.said[h.said.len() - 1], "themes: 1 upgraded, 0 skipped, 0 failed")
+
+@test("a URL or a revision that begins with a dash is never an option to git")
+no_options()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    val mark = join(f.dir, "ran")
+    val command = s"--upload-pack=touch $mark;git-upload-pack"
+
+    assert_eq(add(f, asking(command) with { name = Some("m") }), s"'$command' is not a git URL")
+    assert_eq(add(f, asking(s"file://${r.dir}") with { git_ref = Some(command) }), s"'$command' is not a branch, tag or commit")
+    assert_eq(add(f, asking(r.dir) with { git_ref = Some("") }), "'' is not a branch, tag or commit")
+    assert_eq(add(f, asking("")), "a git URL is required")
+
+    // A record is read as warily as a command line.
+    f.write("themes/m/.juicer-theme.toml", s"url = \"$command\"\n")
+    f.write("themes/n/.juicer-theme.toml", s"url = \"file://${r.dir}\"\nref = \"$command\"\n")
+    f.write("themes/o/.juicer-theme.toml", s"url = \"${r.dir}\"\nsubdir = \"../..\"\n")
+    assert_eq(upgrade(f, everything()), "not upgraded: m, n, o")
+    assert(!exists(mark))
+
+@test("a missing git is said plainly")
+missing_git()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    for git_ref in [None, Some("0123456789")]
+        assert_eq(add(f, asking(r.dir) with { git_ref = git_ref }, "no-such-git"),
+                  "'no-such-git' was not found; themes are fetched with git, which must be installed and on the PATH")
+
+    assert(!exists(join(f.dir, "themes")))
+
+@test("git is not told of the repository a hook runs in")
+environment()
+    val all: Buf[(string, string)] = buf()
+
+    all.extend([("PATH", "/bin"), ("GIT_DIR", "/r/.git"), ("GIT_INDEX_FILE", "/r/.git/index"),
+                ("GIT_WORK_TREE", "/r"), ("GIT_SSH_COMMAND", "ssh -i key")])
+
+    val names: Buf[string] = buf()
+
+    for v in git_environment(all) do names.push(v.name)
+
+    assert_eq(names.join(" "), "PATH GIT_SSH_COMMAND")
+
+@test("a theme with a link that leads outside it is refused, and one with links inside it is not")
+links_in_themes()
+    val f = fixture()
+
+    defer f.remove()
+
+    for (leads, fine) in [("file.html", true), ("../../layouts/_default/file.html", true), ("missing.html", true),
+                          ("/etc/hosts", false), ("../../../site.toml", false), ("../_default/../../x", false)]
+        val r = theme_repo()
+
+        defer r.remove()
+
+        symlink(leads, join(r.dir, "layouts/_default/link.html")).expect("a link")
+        _ = r.commit()
+
+        val said = add(f, asking(r.dir) with { force = true })
+
+        if fine then
+            assert_eq(said, "done")
+        else
+            assert_eq(said, s"the theme was refused: its symbolic link 'layouts/_default/link.html' leads outside it, to '$leads'")
+
+@test("the record is juicer's own whatever the repository holds under its name")
+record_in_the_repository()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    r.write(".juicer-theme.toml", "url = \"elsewhere\"\n")
+    _ = r.commit()
+    assert_eq(add(f, asking(r.dir)), "done")
+    assert(record(f, "minty").contains(s"\nurl = \"${r.dir}\"\n"))
+
+    remove_file(join(r.dir, ".juicer-theme.toml")).expect("removed")
+    symlink("layouts/_default/file.html", join(r.dir, ".juicer-theme.toml")).expect("a link")
+    _ = r.commit()
+    assert_eq(add(f, asking(r.dir) with { force = true }), "done")
+    assert_eq(layout(f, "minty"), "one")
+    assert(record(f, "minty").contains(s"\nurl = \"${r.dir}\"\n"))
+
+@test("a record keeps a URL with quotes and backslashes in it")
+record_quoting()
+    val f = fixture()
+    val r = empty_repo()
+    val odd = Repo(join(parent(r.dir).expect("a directory"), "a \"b\" \\ c"))
+
+    defer f.remove()
+    defer r.remove()
+
+    make_dir_all(odd.dir).expect("a directory")
+    _ = odd.git("init -q -b main")
+    odd.write("layouts/_default/file.html", "one")
+    _ = odd.commit()
+    assert_eq(add(f, asking(odd.dir) with { name = Some("odd") }), "done")
+    odd.write("layouts/_default/file.html", "two")
+    _ = odd.commit()
+    assert_eq(upgrade(f, everything()), "done")
+    assert_eq(layout(f, "odd"), "two")
+
+@test("a relative path to a repository is recorded as an absolute one")
+relative_urls()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    var way = "."
+
+    for _ in sysl.path.components(sysl.fs.current_dir().expect("a directory")) do way = way + "/.."
+
+    assert_eq(add(f, asking(way + r.dir)), "done")
+    assert(record(f, "minty").contains(s"\nurl = \"${r.dir}\"\n"))
+    assert_eq(upgrade(f, everything()), "done")
+
+@test("theme upgrade fetches again what was recorded, and --ref changes the record")
+upgrades()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    _ = r.git("tag v1")
+    assert_eq(add(f, asking(r.dir)), "done")
+    assert_eq(add(f, asking(r.dir) with { name = Some("pinned"), git_ref = Some("v1") }), "done")
+    r.write("layouts/_default/file.html", "two")
+    r.write("new.txt", "new")
+    _ = r.commit()
+    _ = r.git("tag v2")
+
+    assert_eq(upgrade(f, ThemeUpgradeOptions(".", Some("minty"), None)), "done")
+    assert_eq(layout(f, "minty"), "two")
+    assert(exists(join(f.dir, "themes/minty/new.txt")))
+
+    assert_eq(upgrade(f, ThemeUpgradeOptions(".", Some("pinned"), None)), "done")
+    assert_eq(layout(f, "pinned"), "one")
+
+    assert_eq(upgrade(f, ThemeUpgradeOptions(".", Some("pinned"), Some("v2"))), "done")
+    assert_eq(layout(f, "pinned"), "two")
+    assert(record(f, "pinned").contains("\nref = \"v2\"\n"))
+    assert_eq(installed(f), "minty pinned")
+
+@test("upgrading every theme goes on past one that fails, names it and still fails")
+upgrade_past_a_failure()
+    val f = fixture()
+    val gone = theme_repo()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    assert_eq(add(f, asking(gone.dir) with { name = Some("a") }), "done")
+    assert_eq(add(f, asking(r.dir) with { name = Some("b") }), "done")
+    f.write("themes/by-hand/theme.toml", "")
+    f.write("themes/a-file", "")
+    gone.remove()
+    r.write("layouts/_default/file.html", "two")
+    _ = r.commit()
+
+    val h = listening()
+
+    assert_eq(upgrade(f, everything(), h), "not upgraded: a")
+    assert_eq(h.warnings(), s"theme 'a' was not upgraded: git could not fetch ${gone.dir}")
+    assert_eq(layout(f, "a"), "one")
+    assert_eq(layout(f, "b"), "two")
+    assert(h.said.join("\n").contains("skipped theme 'by-hand', which has no record of where it came from; give it one with 'juicer theme add --force --name by-hand <git-url>'"))
+    assert_eq(h.said[h.said.len() - 1], "themes: 1 upgraded, 1 skipped, 1 failed")
+    assert_eq(installed(f), "a a-file b by-hand")
+
+@test("what theme upgrade cannot do is an error")
+upgrade_refusals()
+    val f = fixture()
+
+    defer f.remove()
+
+    assert(upgrade(f, everything()).contains("there is no theme directory"))
+    f.write("themes/by-hand/theme.toml", "")
+    f.write("themes/broken/.juicer-theme.toml", "url = \n")
+    f.write("themes/nowhere/.juicer-theme.toml", "ref = \"v1\"\n")
+    f.write("themes/number/.juicer-theme.toml", "url = 3\n")
+
+    assert(upgrade(f, ThemeUpgradeOptions(".", Some("absent"), None)).contains("the theme 'absent' is not installed"))
+    assert(upgrade(f, ThemeUpgradeOptions(".", Some("by-hand"), None)).contains("has no record of where it came from"))
+    assert(upgrade(f, ThemeUpgradeOptions(".", Some("nowhere"), None)).contains("there is no 'url'"))
+    assert(upgrade(f, ThemeUpgradeOptions(".", Some("number"), None)).contains("'url' must be a string"))
+    assert_eq(upgrade(f, everything()), "not upgraded: broken, nowhere, number")
+
+@test("an added theme that inherits themes that are not installed is installed, and names them")
+missing_parents_are_named()
+    val f = fixture()
+    val r = theme_repo()
+
+    defer f.remove()
+    defer r.remove()
+
+    r.write("theme.toml", "inherits = [\"base\", \"here\", \"more\"]\n")
+    _ = r.commit()
+    f.write("themes/here/theme.toml", "inherits = \"deep\"\n")
+
+    val c = f.config().expect("a configuration")
+    val h = listening()
+
+    assert_eq(outcome(add_theme_from(c, asking(r.dir), h.console())), "done")
+    assert_eq(h.warnings(), "theme 'minty' inherits 'base', which is not installed; install it with 'juicer theme add'\ntheme 'minty' inherits 'more', which is not installed; install it with 'juicer theme add'")
+
+    // With its own parents there, what one of them lacks is found.
+    make_dir_all(join(f.dir, "themes/base")).expect("a directory")
+    make_dir_all(join(f.dir, "themes/more")).expect("a directory")
+
+    val again = listening()
+
+    assert_eq(upgrade(f, ThemeUpgradeOptions(".", Some("minty"), None), again), "done")
+    assert(again.warnings().contains("theme 'here' inherits 'deep', which is not installed"))
+
+    make_dir_all(join(f.dir, "themes/deep")).expect("a directory")
+
+    val last = listening()
+
+    assert_eq(upgrade(f, ThemeUpgradeOptions(".", Some("minty"), None), last), "done")
+    assert_eq(last.warnings(), "")

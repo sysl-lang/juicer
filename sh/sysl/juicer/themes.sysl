@@ -1,0 +1,555 @@
+module sh.sysl.juicer
+
+import sh.sysl.toml
+import sysl.buf.{Buf, buf}
+import sysl.fs.{canonicalize, entries, is_dir, link_metadata, make_dir, make_dir_all, metadata, pending_name, read_link, remove_dir, remove_dir_all, rename, walk, write_text_atomic}
+import sysl.path.{is_absolute, join, parent}
+import sysl.posix.tty.is_tty
+import sysl.process.{Var, capture, run as run_program}
+import sysl.text.{Search, split, str_builder}
+
+// Themes are installed as plain files, with a record beside them of the repository they came from.
+//
+// A theme is fetched into a directory of its own beside the installed ones and is moved into place
+// only when it is whole and has been checked, so nothing that goes wrong before then touches a theme
+// that is already there. The directories used on the way have names that begin with a dot, which no
+// theme's may, so an interrupted run leaves nothing that is taken for a theme.
+
+/** Where a theme's record of its origin is, under the theme. */
+private const RECORD = ".juicer-theme.toml"
+
+/** Where the theme commands tell the user how they are getting on. */
+struct Console
+    say: &Fn(string) -> unit
+    warn: &Fn(string) -> unit
+
+/** What it takes to fetch a theme again. */
+private struct Origin
+    url: string
+    git_ref: Option[string]
+    subdir: Option[string]
+
+    /** The origin as a person reads it: the URL, then the revision and the directory if given. */
+    shown(self) -> string
+        val at = self.git_ref match
+            Some(r) -> s" ($r)"
+            None -> ""
+        val under = self.subdir match
+            Some(d) -> s" [$d]"
+            None -> ""
+
+        self.url + at + under
+    end shown
+end Origin
+
+/** `juicer theme add`: fetch a theme into the site's `themeDir` and record where it came from.
+ *
+ * An installed theme of the same name is an error unless `o.force` is set, and is then replaced once
+ * the new one is ready. `git` is the program that fetches.
+ */
+add_theme_from(c: Config, o: ThemeAddOptions, console: Console, git: string = "git") -> Result[unit, BuildError]
+    val from = checked_origin(Origin(located(o.url)?, o.git_ref, o.subdir))?
+    val name = o.name.unwrap_or(default_theme_name(from.url, from.subdir))
+
+    if name.is_empty() && o.name.is_none() then
+        return Err(mistake(s"no theme name could be taken from '${o.url}'; give one with --name"))
+
+    check_theme_name(name)?
+
+    val target = installed_at(c, name)
+
+    if belongs_to_site(c, target) then
+        return Err(mistake_in(target, s"a theme cannot be named '$name' here: the site itself uses this directory"))
+
+    if is_there(target) && !o.force then
+        return Err(mistake_in(target, s"the theme '$name' is already installed; replace it with --force"))
+
+    console.say(s"fetching ${from.shown()}")
+    replace_theme(git, from, target, console)?
+    console.say(s"installed theme '$name' in $target")
+    console.say(s"  use it with 'theme = ${toml_text(toml.Str(name))}' in the site's configuration")
+    console.say(s"  fetch it again with 'juicer theme upgrade $name'")
+    report_parents(c, name, console)
+    Ok(())
+end add_theme_from
+
+/** `juicer theme upgrade`: fetch the named theme again from its recorded origin, or every installed
+ * theme that has a record. A `--ref` replaces the recorded one, in the record too.
+ *
+ * With no name, a theme that fails is reported and left as it was, the others are still upgraded, and
+ * the answer is an error naming those that failed. A theme with no record is passed over; asking for
+ * such a theme by name is an error.
+ */
+upgrade_themes(c: Config, o: ThemeUpgradeOptions, console: Console, git: string = "git") -> Result[unit, BuildError]
+    val root = c.at(c.theme_dir)
+
+    if !is_dir(root) then
+        return Err(mistake_in(root, "there is no theme directory; install a theme with 'juicer theme add'"))
+
+    o.name match
+        Some(name) ->
+            check_theme_name(name)?
+
+            val target = installed_at(c, name)
+
+            if belongs_to_site(c, target) || !is_dir(target) then
+                return Err(mistake_in(target, s"the theme '$name' is not installed"))
+
+            if !upgrade_theme(c, name, o.git_ref, console, git)? then
+                return Err(mistake_in(target, s"the theme '$name' has no record of where it came from; ${reinstall(name)}"))
+
+            Ok(())
+        None -> upgrade_all(c, root, o.git_ref, console, git)
+end upgrade_themes
+
+private upgrade_all(c: Config, root: string, git_ref: Option[string], console: Console,
+                    git: string) -> Result[unit, BuildError]
+    val names = entries(root) match
+        Ok(ns) -> ns
+        Err(e) -> return Err(refused(root, e))
+
+    names.sort_stable()
+
+    val failed: Buf[string] = buf()
+    var upgraded = 0
+    var skipped = 0
+
+    for name in names
+        val target = installed_at(c, name)
+
+        if name.starts_with(".") || !is_dir(target) || belongs_to_site(c, target) then continue
+
+        upgrade_theme(c, name, git_ref, console, git) match
+            Ok(true) -> upgraded += 1
+            Ok(false) ->
+                skipped += 1
+                console.say(s"skipped theme '$name', which has no record of where it came from; ${reinstall(name)}")
+            Err(e) ->
+                failed.push(name)
+                console.warn(s"theme '$name' was not upgraded: $e")
+
+    console.say(s"themes: $upgraded upgraded, $skipped skipped, ${failed.len()} failed")
+
+    if failed.is_empty() then Ok(()) else Err(mistake(s"not upgraded: ${failed.join(", ")}"))
+end upgrade_all
+
+/** Whether the theme had a record to upgrade it from. */
+private upgrade_theme(c: Config, name: string, git_ref: Option[string], console: Console,
+                      git: string) -> Result[bool, BuildError]
+    val target = installed_at(c, name)
+    val was = recorded_origin(target)? match
+        Some(o) -> o
+        None -> return Ok(false)
+    val from = checked_origin(Origin(was.url, if git_ref.is_some() then git_ref else was.git_ref, was.subdir))?
+
+    console.say(s"upgrading theme '$name' from ${from.shown()}")
+    replace_theme(git, from, target, console)?
+    report_parents(c, name, console)
+    Ok(true)
+end upgrade_theme
+
+private reinstall(name: string) -> string = s"give it one with 'juicer theme add --force --name $name <git-url>'"
+
+private installed_at(c: Config, name: string) -> string = c.at(join(c.theme_dir, name))
+
+// ## What a theme inherits
+
+/** Warn of every theme that `name` inherits and that is not installed, and of anything else in its
+ * chain of themes that would stop a build.
+ */
+private report_parents(c: Config, name: string, console: Console)
+    val missing = missing_parents(c, name) match
+        Ok(names) -> names
+        Err(e) ->
+            console.warn(e.to_string())
+            return
+
+    for p in missing do
+        console.warn(s"theme '$name' inherits '$p', which is not installed; install it with 'juicer theme add'")
+
+    if missing.is_empty() then
+        // The parents are there, so what is left to find is further up: a parent's own parent.
+        theme_chain(c with { themes = [name] }, buf()) match
+            Ok(_) -> ()
+            Err(e) -> console.warn(e.to_string())
+end report_parents
+
+private missing_parents(c: Config, name: string) -> Result[Buf[string], BuildError]
+    val out: Buf[string] = buf()
+    val file = join(installed_at(c, name), "theme.toml")
+
+    if !sysl.fs.exists(file) then return Ok(out)
+
+    for e in read_toml(file, read_source(file)?)?
+        if e.key == "inherits" then
+            for p in strings_in(e.value).unwrap_or([])
+                if !is_dir(installed_at(c, p)) then out.push(p)
+
+    Ok(out)
+end missing_parents
+
+// ## Names and origins
+
+/** The name a theme is installed under when none is given: the last part of the directory it is in,
+ * else of the URL without its `.git`. Empty where the URL has no such part.
+ */
+default_theme_name(url: string, subdir: Option[string]) -> string
+    val parts = plain_parts(subdir.unwrap_or(url))
+
+    if parts.is_empty() then return ""
+
+    // `git@host:theme.git` has no slash before the name.
+    val last = split(parts[parts.len() - 1], ":")
+    val name = last[last.len - 1]
+
+    if subdir.is_none() && name.ends_with(".git") then name[0..<name.len - 4] else name
+end default_theme_name
+
+/** The parts of a path that name something. */
+private plain_parts(p: string) -> Buf[string]
+    val out: Buf[string] = buf()
+
+    for part in split(p, "/") do if part != "" && part != "." then out.push(part)
+
+    out
+
+/** A theme's name is one visible directory name, so that it cannot lead out of the theme directory
+ * or be taken for one of the directories this module works in.
+ */
+private check_theme_name(name: string) -> Result[unit, BuildError]
+    var plain = !name.is_empty() && !name.starts_with(".")
+
+    for b in name.bytes do if b < 32 || b == 127 || b == u8('/') || b == u8('\\') then plain = false
+
+    if plain then Ok(()) else Err(mistake(s"${toml_text(toml.Str(name))} cannot be a theme's name"))
+end check_theme_name
+
+/** The URL to record: a relative path to a repository on this machine is made absolute, since an
+ * upgrade may be run from another directory.
+ */
+private located(url: string) -> Result[string, BuildError] =
+    if !url.starts_with("-") && !url.is_empty() && is_dir(url) then absolute(url) else Ok(url)
+
+/** The same origin, or an error where a part of it could be read by git as something else or names
+ * a directory outside the repository. A record is checked as a command line is: a site may have come
+ * from someone else.
+ */
+private checked_origin(o: Origin) -> Result[Origin, BuildError]
+    if o.url.is_empty() then return Err(mistake("a git URL is required"))
+    if o.url.starts_with("-") then return Err(mistake(s"'${o.url}' is not a git URL"))
+
+    o.git_ref match
+        Some(r) -> if r.is_empty() || r.starts_with("-") then
+            return Err(mistake(s"'$r' is not a branch, tag or commit"))
+        None -> ()
+
+    o.subdir match
+        Some(d) ->
+            val parts = plain_parts(d)
+
+            if is_absolute(d) || parts.is_empty() || parts.contains("..") then
+                return Err(mistake(s"'$d' is not a directory inside the repository"))
+        None -> ()
+
+    Ok(o)
+end checked_origin
+
+/** Whether `target` is, or holds, the site or one of the directories it is written in. `themeDir`
+ * may be the site's own directory, where a theme's name could be `content`.
+ */
+private belongs_to_site(c: Config, target: string) -> bool
+    val dirs = [c.source, c.at(c.content_dir), c.at(c.layout_dir), c.at(c.partial_dir), c.at(c.shortcode_dir),
+                c.at(c.static_dir), c.at(c.data_dir), c.at(c.public_dir), c.at(c.theme_dir)]
+
+    for d in dirs
+        if d == target || d.starts_with(target + "/") then return true
+
+        // Two spellings are one directory on a filesystem that ignores case.
+        (metadata(d), metadata(target)) match
+            (Ok(a), Ok(b)) -> if a.same_file(b) then return true
+            _ -> ()
+
+    false
+end belongs_to_site
+
+// ## The record
+
+/** The origin recorded in an installed theme, or `None` where it has no record. */
+private recorded_origin(theme: string) -> Result[Option[Origin], BuildError]
+    val file = join(theme, RECORD)
+
+    if !is_there(file) then return Ok(None)
+
+    var url: Option[string] = None
+    var git_ref: Option[string] = None
+    var subdir: Option[string] = None
+
+    for e in read_toml(file, read_source(file)?)?
+        val text = e.value.as_str()
+
+        if ["url", "ref", "subdir"].contains(e.key) && text.is_none() then
+            return Err(mistake_in(file, s"'${e.key}' must be a string"))
+
+        e.key match
+            "url" -> url = text
+            "ref" -> git_ref = text
+            "subdir" -> subdir = text
+            _ -> ()
+
+    url match
+        Some(u) -> Ok(Some(Origin(u, git_ref, subdir)))
+        None -> Err(mistake_in(file, "there is no 'url'"))
+end recorded_origin
+
+private write_record(theme: string, o: Origin) -> Result[unit, BuildError]
+    var b = str_builder()
+
+    b.push("# Written by 'juicer theme add', and read by 'juicer theme upgrade' to fetch this theme\n")
+    b.push("# again. Remove this file to keep the theme as it is.\n\n")
+    b.push(s"url = ${toml_text(toml.Str(o.url))}\n")
+
+    o.git_ref match
+        Some(r) -> b.push(s"ref = ${toml_text(toml.Str(r))}\n")
+        None -> ()
+
+    o.subdir match
+        Some(d) -> b.push(s"subdir = ${toml_text(toml.Str(d))}\n")
+        None -> ()
+
+    val file = join(theme, RECORD)
+
+    write_text_atomic(file, b.finish()) match
+        Ok(_) -> Ok(())
+        Err(e) -> Err(refused(file, e))
+end write_record
+
+// ## Replacing a theme
+
+/** Whether anything has this name, a link that leads nowhere included. */
+private is_there(file: string) -> bool = link_metadata(file).is_ok()
+
+/** Fetch `from` and put it at `target`. On an error `target` is what it was before. */
+private replace_theme(git: string, from: Origin, target: string, console: Console) -> Result[unit, BuildError]
+    val root = parent(target).expect("a theme in a directory")
+    val made = !is_dir(root)
+
+    make_dir_all(root) match
+        Ok(_) -> ()
+        Err(e) -> return Err(refused(root, e))
+
+    val work = pending_name(join(root, ".juicer-fetch"))
+    val done = make_dir(work) match
+        Ok(_) -> fetched(git, from, work).and_then((fresh) -> put_in_place(fresh, target, console))
+        Err(e) -> Err(refused(work, e))
+
+    clear_away(work, console)
+
+    // It is empty unless a theme was put there, and only an empty directory can be removed.
+    if made && done.is_err() then _ = remove_dir(root)
+
+    done
+end replace_theme
+
+/** Move the finished theme at `fresh` to `target`, replacing what is there. What was there is set
+ * aside first and is put back if the move fails.
+ */
+private[juicer] put_in_place(fresh: string, target: string, console: Console) -> Result[unit, BuildError]
+    if !is_there(target) then
+        return rename(fresh, target) match
+            Ok(_) -> Ok(())
+            Err(e) -> Err(refused(target, e))
+
+    val aside = pending_name(join(parent(target).expect("a theme in a directory"), ".juicer-replaced"))
+
+    rename(target, aside) match
+        Ok(_) -> ()
+        Err(e) -> return Err(refused(target, e))
+
+    rename(fresh, target) match
+        Ok(_) ->
+            clear_away(aside, console)
+            Ok(())
+        Err(e) ->
+            rename(aside, target) match
+                Ok(_) -> Err(refused(target, e))
+                Err(_) -> Err(mistake_in(target, s"${e.message()}; the theme that was here is now in $aside"))
+end put_in_place
+
+private clear_away(dir: string, console: Console) = remove_dir_all(dir) match
+    Ok(_) -> ()
+    Err(e) -> console.warn(s"$dir could not be removed: ${e.message()}")
+
+// ## Fetching
+
+/** Fetch a theme's files into `work`, which is empty, and answer the directory in it that is the
+ * theme: plain files without git's own, holding the record of their origin.
+ */
+private fetched(git: string, from: Origin, work: string) -> Result[string, BuildError]
+    val clone = join(work, "clone")
+
+    clone_repository(git, from, clone)?
+
+    // Before the theme is looked for, so that no spelling of `.git` can be what is found.
+    removed(join(clone, ".git"))?
+
+    val theme = theme_in(clone, from)?
+
+    check_links(theme)?
+
+    val record = join(theme, RECORD)
+
+    // A repository may hold one of its own, or anything else of that name.
+    if is_there(record) then removed(record)?
+
+    write_record(theme, from)?
+    Ok(theme)
+end fetched
+
+private removed(file: string) -> Result[unit, BuildError] = remove_dir_all(file) match
+    Ok(_) -> Ok(())
+    Err(e) -> Err(refused(file, e))
+
+private clone_repository(git: string, from: Origin, clone: string) -> Result[unit, BuildError]
+    val args: Buf[string] = buf()
+
+    args.push("clone")
+
+    // Progress is for someone watching; anywhere else only what goes wrong is of interest.
+    if !is_tty(2) then args.push("--quiet")
+
+    // A branch or tag is all that a clone can be asked for, so for what may be a commit the whole
+    // history is fetched and the revision is looked up in it.
+    val by_hash = from.git_ref match
+        Some(r) -> could_be_commit(r)
+        None -> false
+
+    if by_hash then
+        args.push("--no-checkout")
+    else
+        // git ignores the depth for a repository named by its path, and says so.
+        if !is_dir(from.url) then args.extend(["--depth", "1"])
+
+        from.git_ref match
+            Some(r) -> args.push(s"--branch=$r")
+            None -> ()
+
+    args.extend(["--", from.url, clone])
+    run_git(git, args.view(), from)?
+
+    if by_hash then check_out(git, from, clone) else Ok(())
+end clone_repository
+
+/** Whether a revision is written as a commit's hash is, in full or shortened as git shortens it. */
+private could_be_commit(r: string) -> bool
+    for b in r.bytes
+        val hex = (b >= u8('0') && b <= u8('9')) || (b >= u8('a') && b <= u8('f')) || (b >= u8('A') && b <= u8('F'))
+
+        if !hex then return false
+
+    r.len >= 7 && r.len <= 64
+end could_be_commit
+
+/** Check out a revision that looks like a commit's hash: a branch or a tag of that name if there is
+ * one, as for any other revision, else the commit.
+ */
+private check_out(git: string, from: Origin, clone: string) -> Result[unit, BuildError]
+    val r = from.git_ref.expect("a revision")
+
+    for name in [s"refs/remotes/origin/$r", s"refs/tags/$r", r]
+        val asked = ["-C", clone, "rev-parse", "--verify", "--quiet", s"$name^{commit}"]
+        val found = capture(git, asked, env = git_environment(sysl.env.vars()).view(), stderr = true, inherit_env = false) match
+            Ok(o) -> o
+            Err(e) -> return Err(git_refused(git, e))
+
+        if found.status.ok() then
+            return run_git(git, ["-C", clone, "checkout", "--quiet", "--detach", found.text.trim()], from)
+
+    Err(mistake(s"${from.url} has no branch, tag or commit '$r'"))
+end check_out
+
+/** Run git with this program's streams, so that it can ask for a password and say what is wrong. The
+ * user's hooks are left out: they are for the user's own repositories.
+ */
+private run_git(git: string, args: []const string, from: Origin) -> Result[unit, BuildError]
+    val all: Buf[string] = buf()
+
+    all.extend(["-c", "core.hooksPath=/dev/null"])
+    all.extend(args)
+
+    run_program(git, all.view(), env = git_environment(sysl.env.vars()).view(), inherit_env = false) match
+        Ok(s) -> if s.ok() then Ok(()) else Err(mistake(s"git could not fetch ${from.shown()}"))
+        Err(e) -> Err(git_refused(git, e))
+end run_git
+
+private git_refused(git: string, e: sysl.fs.IoError) -> BuildError = e match
+    sysl.fs.IoError.NotFound -> mistake(s"'$git' was not found; themes are fetched with git, which must be installed and on the PATH")
+    _ -> mistake(s"'$git' could not be run: ${e.message()}")
+
+/** The environment `all` without the variables that point git at a repository. A git hook runs
+ * with them set, and git would then work on the user's repository in place of the theme's.
+ */
+private[juicer] git_environment(all: Buf[(string, string)]) -> Buf[Var]
+    val out: Buf[Var] = buf()
+    val pointing = ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY",
+                    "GIT_ALTERNATE_OBJECT_DIRECTORIES", "GIT_NAMESPACE", "GIT_PREFIX", "GIT_SHALLOW_FILE",
+                    "GIT_GRAFT_FILE", "GIT_IMPLICIT_WORK_TREE"]
+
+    for (name, value) in all do if !pointing.contains(name) then out.push(Var(name, value))
+
+    out
+end git_environment
+
+/** The directory in the clone that is the theme. Links are followed to it, but not out of the clone. */
+private theme_in(clone: string, from: Origin) -> Result[string, BuildError]
+    val sub = from.subdir match
+        Some(d) -> d
+        None -> return Ok(clone)
+    val missing = mistake(s"${from.url} has no directory '$sub'")
+
+    (canonicalize(clone), canonicalize(join(clone, sub))) match
+        (Ok(top), Ok(found)) -> if is_dir(found) && found.starts_with(top + "/") then Ok(found) else Err(missing)
+        _ -> Err(missing)
+end theme_in
+
+/** Refuse a theme holding a symbolic link that leads out of it: what it would reach once installed is
+ * the user's, and a build publishes what a theme holds.
+ *
+ * Every link is held to a relative path that climbs only at its start and no higher than the theme.
+ * What it goes down through is then inside the theme, and so is anything a link on the way leads to.
+ */
+private check_links(theme: string) -> Result[unit, BuildError]
+    for item in walk(theme)
+        val e = item match
+            Ok(e) -> e
+            Err(e) -> return Err(refused(theme, e))
+
+        if e.is_link() then
+            val leads = read_link(e.path) match
+                Ok(to) -> to
+                Err(x) -> return Err(refused(e.path, x))
+
+            if !stays_inside(leads, e.depth - 1) then
+                val name = path_from(theme, e.path)
+
+                return Err(mistake(s"the theme was refused: its symbolic link '$name' leads outside it, to '$leads'"))
+
+    Ok(())
+end check_links
+
+/** Whether a link `depth` directories below the top leads somewhere at or below the top. */
+private stays_inside(leads: string, depth: usize) -> bool
+    if is_absolute(leads) then return false
+
+    var climbed: usize = 0
+    var down = false
+
+    for part in plain_parts(leads)
+        if part != ".." then
+            down = true
+        elif down || climbed == depth then
+            return false
+        else
+            climbed += 1
+
+    true
+end stays_inside
