@@ -63,12 +63,11 @@ The chrome-sizing surface differs by theme — each exposes the tokens
 it actually uses.
 
 For every theme but `juicerdocs`, `juicerapi` and `juicerstudy`
-(`juicerlanding` has no use for `measure`, and `juicerwiki` uses
-`gutter` alone):
+(`juicerwiki` uses `gutter` alone):
 
 | Key        | CSS variable    | What |
 |------------|-----------------|------|
-| `measure`  | `--measure`     | Prose column max-width (default `38rem` in juicerblog, juicercafe and juicerchurch; `62ch` in juicerportfolio, juicergallery, juicercook and juicerpodcast) |
+| `measure`  | `--measure`     | Prose column max-width (default `38rem` in juicerblog, juicercafe and juicerchurch; `62ch` in juicerportfolio, juicergallery, juicercook and juicerpodcast; as wide as the page's column in juicerlanding) |
 | `gutter`   | `--gutter`      | Outer padding around content blocks |
 | `radiusLg` | `--radius-lg`   | Large border-radius (cards, hero panels) |
 
@@ -148,6 +147,6 @@ tables. Every theme reads them, except where the table says otherwise.
 |-------------------------|-----------|---------|------|
 | `favicon`               | `String`  | unset   | Path used in `<link rel="icon">`. Browser infers MIME from extension. |
 | `hideJuicerCredit`      | `Boolean` | `false` | Set `true` to omit the "Built with juicer" footer line. juicerblog has no such line. |
-| `repoURL`               | `String`  | unset   | Git host URL. juicerdocs surfaces a topbar GitHub icon and a homepage "Star on GitHub" button when set; juicerlanding shows the topbar icon, and juicerstudy a homepage button; other themes ignore it. |
+| `repoURL`               | `String`  | unset   | Git host URL. juicerdocs surfaces a topbar GitHub icon and a homepage "Star on GitHub" button when set; juicerlanding shows the topbar icon, and juicerstudy a homepage button if `repoCTA` in `[juicerstudy]` is `true`; other themes ignore it. |
 | `customCSS`             | `[String]`| unset   | List of stylesheet paths to load after the bundled theme CSS — see Layer 2 above. |
 | `authorsPath`           | `String`  | `/authors/` | URL prefix for the team listing + per-author archives, which juicerblog, juicercafe and juicerchurch have. See [Template data → authorsPath](/reference/template-data/#renaming-the-url-prefix--authorspath). |

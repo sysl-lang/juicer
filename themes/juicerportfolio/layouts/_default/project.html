@@ -11,10 +11,9 @@
        heroAlt     — alt text for hero
        caption     — caption under hero image (optional)
        summary     — short subtitle under the title
+       gallery     — images under the body; see project-gallery.html
 
-     Stage-1 ships title + hero + meta sidebar + body. Stage-2 will
-     add a frontmatter-driven gallery (`gallery: [{src, caption}]`)
-     under the body. -->
+     Each part is left out where its frontmatter is absent. -->
 {{ define content }}
   <article class="juicerportfolio-project">
     {{ if .page.hero }}

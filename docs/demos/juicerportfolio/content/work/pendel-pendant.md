@@ -3,6 +3,7 @@ title: Pendel
 layout: project
 category: lighting
 date: 2023-11-20
+weight: 3
 year: "2023"
 tagline: Hand-spun pendant lamp
 summary: A spun-aluminum pendant with a linen-wrapped cord, designed for a small chain of cafés in Stockholm. Currently in low-volume production.

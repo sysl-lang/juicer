@@ -3,6 +3,7 @@ title: Tobias Lounge
 layout: project
 category: furniture
 date: 2024-09-15
+weight: 1
 year: "2024"
 tagline: Bent-ash lounge chair
 summary: A low lounge chair in steam-bent European ash, with a heavy canvas sling and brass hardware. One-off commission for a private client.

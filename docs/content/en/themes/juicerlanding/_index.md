@@ -1,6 +1,6 @@
 ---
 title: juicerlanding
-summary: The bundled single-page product / SaaS landing theme — frontmatter-driven section stack, slate / indigo / amber palette, no JavaScript framework.
+summary: The bundled single-page product / SaaS landing theme — a stack of sections driven by site.toml, slate / indigo palette, no JavaScript framework.
 weight: 70
 ---
 
@@ -15,19 +15,19 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerl
 
 ## What's in the box
 
-A **single-page** product theme: one `_index.md` with `layout: home`, and the entire visible page is assembled from frontmatter blocks in `site.toml`. Each section is its own partial, gated on its own data block, so a site that doesn't ship (say) testimonials simply doesn't render that section — no skeletons, no empty headings.
+A **single-page** product theme: one `_index.md` with `layout: home`, and the sections of the page are assembled from blocks in `site.toml`. Each section is its own partial, gated on its own data block, so a site that doesn't ship (say) testimonials simply doesn't render that section — no skeletons, no empty headings.
 
-- **Slate / indigo / amber palette** signalling privacy-tech / developer-tools, distinct from juicerdocs's teal-and-sage docs warmth.
+- **Slate / indigo palette** signalling privacy-tech / developer-tools, distinct from juicerdocs's teal-and-sage docs warmth.
 - **Light + dark mode** driven by `[data-theme="dark"]` overrides on CSS custom properties; pre-paint apply script in `<head>` prevents the white flash on dark.
 - **Theme-toggle button** in the topbar (and a GitHub icon link if you set `repoURL`).
-- **Sticky topbar** with backdrop blur, optional secondary nav, optional always-visible CTA mirroring your hero call-to-action.
-- **Conditional section stack** — nine sections, fixed order, each silently omitted if its frontmatter block is absent. (The order is the theme's; site authors don't need to know it.)
+- **Sticky topbar** with backdrop blur, optional nav links (`[[topnav]]`), optional call-to-action button on every page (`[topbarCta]`). The links are left out on screens narrower than 960px, and the button on those narrower than 560px.
+- **Conditional section stack** — nine sections, fixed order, each silently omitted if its block in `site.toml` is absent. (The order is the theme's; site authors don't need to know it.)
 - **Native `<details>` accordion** for the FAQ — no JS, browser handles open/close.
 - **Pricing tier highlight** — set `featured = true` on one row of `[[pricing]]` and that column gets the badge + ring + scale-up treatment.
 - **Code-snippet frame** with the three-traffic-light header and an optional language chip — used by the hero (install one-liner) and the standalone code section.
 - **Four-column footer** driven by `[[footerColumns]]` — brand blurb auto-generated from `title` + `tagline`, and you supply the link columns.
 - **Generic `file.html` and `folder.html`** for secondary pages (changelog, privacy, about, /blog/) — same prose treatment as the rest of the bundled themes.
-- **404 page** that doesn't depend on the rest of the chrome (so it works even if the topbar partial errors out).
+- **404 page** with a plain header of its own. It has the theme's style sheet, but not your palette, your `customCSS`, or dark mode.
 
 ## When to use it (and when not to)
 
@@ -41,4 +41,4 @@ Pick something else if you want:
 
 ## What this section covers
 
-The page below documents every section block, every frontmatter knob, and every `[juicerlanding]` palette token the theme reads from `site.toml`. The shared theming model (palette / customCSS / file-replacement layers) is in [Theming](/reference/theming/) and applies to juicerlanding identically to the other themes.
+The page below documents every section block, the frontmatter of a page, and every `[juicerlanding]` palette token the theme reads from `site.toml`. The shared theming model (palette / customCSS / file-replacement layers) is in [Theming](/reference/theming/) and applies to juicerlanding identically to the other themes.

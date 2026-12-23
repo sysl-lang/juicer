@@ -9,3 +9,4 @@
 
 <link rel="stylesheet" href="{{ relURL '/juicerlanding.css' }}">
 {{ partial 'site-style' {site: .site, own: .site.juicerlanding} }}
+{{ if .site.juicerlanding.measure }}<style>.juicerlanding-content { max-width: var(--measure); }</style>{{ end }}

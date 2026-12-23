@@ -3,6 +3,7 @@ title: Klippe
 layout: project
 category: objects
 date: 2023-07-12
+weight: 4
 year: "2023"
 tagline: Folded-brass bookends
 summary: A pair of bookends folded from a single sheet of brass each, finished with a hand-rubbed patina. Sold as a pair.

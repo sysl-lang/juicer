@@ -1,8 +1,6 @@
 # Example portfolio-site — exercises the juicerportfolio theme.
-# Stage-1 demo: home (intro + 4-project grid) + 4 project pages
-# + about page. Stage-2 will add per-project galleries, tag/category
-# filters, and project-to-project nav. Stage-3 adds CV/contact/press
-# secondary pages and the theme reference docs.
+# Home (intro + grid of four projects with filter chips), the project
+# pages with their galleries, and about / CV / press / contact pages.
 #
 # Demo subject: "Atelier Hahn" — a fictional one-person industrial
 # design studio doing furniture, lighting, and small objects.
@@ -20,7 +18,6 @@ themeDir = "../../../themes"
 theme    = "juicerportfolio"
 
 htmlDir = ""
-sortBy  = "date"
 
 # Optional engine keys, all themes read these.
 # favicon          = "/favicon.svg"

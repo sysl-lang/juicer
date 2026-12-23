@@ -63,12 +63,11 @@ La surface de dimensionnement de l'habillage diffère par thème — chacun expo
 jetons qu'il utilise réellement.
 
 Pour tous les thèmes sauf `juicerdocs`, `juicerapi` et `juicerstudy`
-(`juicerlanding` n'a pas l'usage de `measure`, et `juicerwiki` n'utilise que
-`gutter`) :
+(`juicerwiki` n'utilise que `gutter`) :
 
 | Clé        | Variable CSS    | Quoi |
 |------------|-----------------|------|
-| `measure`  | `--measure`     | Largeur max de la colonne de prose (défaut `38rem` dans juicerblog, juicercafe et juicerchurch ; `62ch` dans juicerportfolio, juicergallery, juicercook et juicerpodcast) |
+| `measure`  | `--measure`     | Largeur max de la colonne de prose (défaut `38rem` dans juicerblog, juicercafe et juicerchurch ; `62ch` dans juicerportfolio, juicergallery, juicercook et juicerpodcast ; la largeur de la colonne de la page dans juicerlanding) |
 | `gutter`   | `--gutter`      | Rembourrage externe autour des blocs de contenu |
 | `radiusLg` | `--radius-lg`   | Grand rayon de bordure (cartes, panneaux de héros) |
 
@@ -148,6 +147,6 @@ thème. Chaque thème les lit, sauf là où le tableau dit autre chose.
 |-------------------------|-----------|---------|------|
 | `favicon`               | `String`  | non défini | Chemin utilisé dans `<link rel="icon">`. Le navigateur déduit le MIME de l'extension. |
 | `hideJuicerCredit`      | `Boolean` | `false` | Mettez `true` pour omettre la ligne de pied de page « Built with juicer ». juicerblog n'a pas cette ligne. |
-| `repoURL`               | `String`  | non défini | URL de l'hôte git. juicerdocs fait apparaître une icône GitHub dans la barre supérieure et un bouton « Star on GitHub » en page d'accueil quand défini ; juicerlanding montre l'icône de la barre, et juicerstudy un bouton en page d'accueil ; les autres thèmes l'ignorent. |
+| `repoURL`               | `String`  | non défini | URL de l'hôte git. juicerdocs fait apparaître une icône GitHub dans la barre supérieure et un bouton « Star on GitHub » en page d'accueil quand défini ; juicerlanding montre l'icône de la barre, et juicerstudy un bouton en page d'accueil si `repoCTA` dans `[juicerstudy]` vaut `true` ; les autres thèmes l'ignorent. |
 | `customCSS`             | `[String]`| non défini | Liste de chemins de feuilles de style à charger après le CSS du thème fourni — voir la couche 2 ci-dessus. |
 | `authorsPath`           | `String`  | `/authors/` | Préfixe d'URL pour le listing d'équipe + les archives par auteur, que juicerblog, juicercafe et juicerchurch possèdent. Voir [Données de gabarit → authorsPath](/fr/reference/template-data/#renommer-le-préfixe-durl--authorspath). |

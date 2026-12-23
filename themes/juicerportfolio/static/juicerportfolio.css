@@ -303,31 +303,11 @@ code, pre, kbd, samp {
   gap: 3rem 2.5rem;
 }
 
-/* Active filter — hide cards whose category doesn't match. The "*"
-   filter shows all. Combinator selector keeps the active state in
-   one place (the grid root's data-active-filter attribute). */
-.juicerportfolio-work-grid[data-active-filter]:not([data-active-filter="*"]) .juicerportfolio-work-card {
+/* Active filter — the script in home.html puts the category in the grid's
+   data-active-filter and `is-match` on each card of that category; "*"
+   shows all. Any value that a site gives a category works. */
+.juicerportfolio-work-grid[data-active-filter]:not([data-active-filter="*"]) .juicerportfolio-work-card:not(.is-match) {
   display: none;
-}
-.juicerportfolio-work-grid[data-active-filter="furniture"] .juicerportfolio-work-card[data-category="furniture"],
-.juicerportfolio-work-grid[data-active-filter="lighting"]  .juicerportfolio-work-card[data-category="lighting"],
-.juicerportfolio-work-grid[data-active-filter="objects"]   .juicerportfolio-work-card[data-category="objects"] {
-  display: block;
-}
-/* Generic fallback (no need to enumerate every value): if the
-   browser supports the `:has` selector, this lets a site author
-   add categories without editing CSS. The enumerated rules above
-   are a safety net for older browsers. */
-@supports selector(:has(*)) {
-  .juicerportfolio-work-grid[data-active-filter]:not([data-active-filter="*"]) .juicerportfolio-work-card {
-    display: none;
-  }
-  .juicerportfolio-work-grid[data-active-filter] .juicerportfolio-work-card[data-category] {
-    /* will be re-shown by the :has rule below if it matches */
-  }
-  .juicerportfolio-work-grid:has([data-active-filter]) .juicerportfolio-work-card[data-category] {
-    /* selector is intentionally over-broad; the per-attr rule below wins */
-  }
 }
 .juicerportfolio-work-card-link {
   display: block;
