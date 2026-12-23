@@ -81,6 +81,14 @@ failed_build_keeps_assets()
     assert_eq(f.out("x/a.txt"), "old")
 end failed_build_keeps_assets
 
+@test("what is to be said of an asset is among the build's warnings")
+asset_warnings()
+    val f = laid_out("[assets]\nenabled = true\nscss = 1\n", "x")
+
+    defer f.remove()
+
+    assert_eq(warned(f), s"${f.named("site.toml")}:5: 'assets.scss' is not a setting, and is ignored")
+
 @test("a link to an asset resolves")
 asset_links_resolve()
     val f = laid_out(ASSET, "{{ .content }}")
