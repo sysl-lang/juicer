@@ -1,5 +1,6 @@
 module sh.sysl.juicer
 
+import sh.sysl.markdown.{Doc, LinkRef}
 import sh.sysl.squiggly
 import sh.sysl.toml
 import sysl.buf.{Buf, buf}
@@ -391,7 +392,7 @@ private[juicer] struct SiteLink
     /** Where it leads, as `Place.url` has addresses, without any query or fragment. */
     address: string
 
-/** Resolve the links in every page, and answer those that lead somewhere in the site.
+/** The links of a site's pages: what each becomes, and those found so far that lead somewhere in the site.
  *
  * A relative link is resolved from the directory of the file it is written in, as an editor or GitHub
  * would, and one that arrives at a content file becomes that page's address. One that arrives at a
@@ -404,21 +405,107 @@ private[juicer] struct SiteLink
  * language. A relative one that arrives at nothing is looked for in those languages in the same way, so
  * a page not yet translated is linked to in the default language.
  */
-private[juicer] resolve_links(config: Config, pages: Buf[&Placed], assets: Buf[PlacedAsset]) -> Buf[SiteLink]
-    val r = resolver(config, pages, assets)
-    val out: Buf[SiteLink] = buf()
+private[juicer] struct PageLinks
+    private resolver: Resolver
+    private markup: Markup
 
-    for p in pages
-        val text = p.parsed.text
+    /** The pages by their files. */
+    private pages: Map[string, &Placed]
 
-        rewrite_links(p.parsed.doc, link -> r.resolve(*p.parsed.page, link.written) match
+    /** The link reference definitions of the pages that have been asked for them, by their files. */
+    private definitions: Map[string, Map[string, LinkRef]]
+    private found: Buf[SiteLink]
+
+    /** Resolve the links in `doc`, which is `text` read, the Markdown of page `p`. */
+    resolve_in(self, p: &Placed, text: Expanded, doc: Doc) =
+        rewrite_links(doc, link -> self.resolve(*p, link) match
             None -> link.written
             Some(t) ->
-                out.push(SiteLink(p, text.line_at(link.at), link.written, link.image, t.address))
+                self.found.push(SiteLink(p, text.line_at(link.at), link.written, link.image, t.address))
                 t.href)
 
-    out
-end resolve_links
+    /** What is around `text`, Markdown that a template has rendered, `call` being the shortcode whose
+     * template it is.
+     *
+     * What a shortcode renders is part of the page that calls it, with the page's link reference definitions, and its
+     * links are at the line of the call. A deferred shortcode sees `.page` and `.site` too, which hold
+     * other pages' Markdown and the site's, so of what it renders only an argument of its call is the page's.
+     *
+     * Any other Markdown is no page's, though a page may be being laid out: a list has the summaries of other pages.
+     * A link in it that is not complete is from the top of the site.
+     */
+    around(self, text: string, call: Option[&Call]) -> Around
+        call.and_then(c -> self.page_of(*c, text).map(p -> (c, p))) match
+            Some((c, p)) ->
+                Around(if text.contains("[") then self.definitions_of(*p.parsed.page) else map(),
+                       link -> self.resolve(*p, link) match
+                           None -> link.written
+                           Some(t) ->
+                               self.found_once(SiteLink(p, c.line, link.written, link.image, t.address))
+                               t.href)
+            None ->
+                val at = self.resolver.at
+
+                Around(map(), link ->
+                    val dest = link.written
+
+                    if dest == "" || dest.starts_with("#") || dest.starts_with("?") then dest else at.path_to(dest))
+    end around
+
+    /** The links found so far, by page and then by line. */
+    in_order(self) -> Buf[SiteLink]
+        val out = self.found.copy()
+
+        out.sort_stable_by((a, b) -> if a.from.number != b.from.number then a.from.number < b.from.number else a.line < b.line)
+        out
+
+    private resolve(self, p: Placed, link: Destination) -> Option[Target] =
+        self.resolver.resolve(*p.parsed.page, link.written)
+
+    private page_of(self, call: Call, text: string) -> Option[&Placed] =
+        if call.deferred && !call.gives(text) then None else self.pages.get(call.file)
+
+    private definitions_of(self, page: Page) -> Map[string, LinkRef] = self.definitions.get(page.path) match
+        Some(known) -> known
+        None ->
+            val refs = self.markup.parse(page.body, 0).refs
+
+            self.definitions.put(page.path, refs)
+            refs
+
+    /** Add a link that a shortcode's template has rendered, which it may do more than once: a deferred
+     * one is expanded in the page and again in its summary.
+     */
+    private found_once(self, link: SiteLink)
+        var i = self.found.len()
+
+        // One page's shortcodes are expanded together.
+        while i > 0 && self.found[i - 1].from.number == link.from.number
+            i -= 1
+
+            val f = self.found[i]
+
+            if f.line == link.line && f.image == link.image && f.written == link.written then return
+
+        self.found.push(link)
+    end found_once
+end PageLinks
+
+/** What Markdown that a template renders has around it. */
+private[juicer] struct Around
+    /** The link reference definitions it may use besides its own, by label. */
+    definitions: Map[string, LinkRef]
+
+    /** What becomes of a link or an image in it. */
+    href: &Fn(Destination) -> string
+
+/** The links of these pages, none of them found yet. */
+private[juicer] page_links(config: Config, markup: Markup, pages: Buf[&Placed], assets: Buf[PlacedAsset]) -> PageLinks
+    val by_file: Map[string, &Placed] = map()
+
+    for p in pages do by_file.put(p.parsed.page.path, p)
+
+    PageLinks(resolver(config, pages, assets), markup, by_file, map(), buf())
 
 private struct Target
     href: string

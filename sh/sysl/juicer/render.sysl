@@ -13,9 +13,9 @@ import sysl.time.{Instant, Offset, at_offset, date_text, day_of, from_offset, mo
 // From a site that has been read to the files it becomes. Each step takes what the one before it
 // answered:
 //
-//     parse_pages     every page's shortcodes, Markdown and date
+//     date_pages      the pages there are to publish, each with its date
 //     place_pages     where each page comes out
-//     resolve_links   the links between pages, which need every page's address
+//     parse_pages     every page's shortcodes, Markdown and links, which need every page's address
 //     describe_pages  what is known of each page: its record, `.page`
 //     section_graph   the tree of sections, from which `connect` adds to the records
 //     collect         tags, authors, series and the like, which add to the records too
@@ -59,18 +59,18 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
 
     warnings.extend(assets.warnings)
 
-    val host = host_for(site, site_markdown(config, markup), site_inline(config), destination, assets)?
+    val placed = place_pages(config, date_pages(site, future, now, warnings)?, warnings)?
+    val bundles = place_assets(config, site.assets, placed)?
+    val links = page_links(config, markup, placed, bundles.files)
+    val host = host_for(site, site_markdown(markup, links), site_inline(links), destination, assets)?
 
     defer warnings.extend(host.images.warnings.view())
 
-    val placed = place_pages(config, parse_pages(host, markup, future, now, warnings)?, warnings)?
-    val bundles = place_assets(config, site.assets, placed)?
-    val links = resolve_links(config, placed, bundles.files)
-    val pages = describe_pages(config, markup, placed, bundles)?
+    val bodies = parse_pages(host, markup, placed, links, warnings)?
+    val pages = describe_pages(config, markup, placed, bodies, bundles)?
     val graph = section_graph(placed)
-    val linked = referrers(links, placed)
 
-    connect(graph, linked, pages, bundles)
+    connect(graph, referrers(links.in_order(), placed), pages, bundles)
     connect_languages(config, graph, pages)
 
     val whole = site_record(host, graph, pages, now)?
@@ -83,8 +83,8 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
     // Only now, so that what a deferred shortcode sees does not depend on the order of the pages.
     for i in 0..<pages.len() do pages[i].complete(finished[i])
 
-    // Again, for the summaries in them.
-    set_backlinks(linked, pages)
+    // Again, for the summaries in them, and for the links that deferred shortcodes were given.
+    set_backlinks(referrers(links.in_order(), placed), pages)
 
     val out = Outputs(config, buf(), buf(), map(), set(), warnings)
 
@@ -126,7 +126,7 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
 
     for url in generated do _ = known.add(bare(url))
 
-    check_links(links, known, warnings)
+    check_links(links.in_order(), known, warnings)
 
     // Every code block has been highlighted by now.
     for e in grammars.warnings() do warnings.push(warning(e))
@@ -140,35 +140,29 @@ private add_copies(out: Outputs, images: Images) -> Result[unit, BuildError]
 
     Ok(())
 
-/** Markdown that is not a page's, such as a template's: a link in it that is not complete is from the
- * top of the site.
+/** Markdown that a template has rendered. Where it is a page's, as the body of a shortcode is, a link in it
+ * is what it would be in the page around it.
  */
-private site_markdown(config: Config, markup: Markup) -> Markdown
-    val href = site_href(config)
+private site_markdown(markup: Markup, links: PageLinks) -> Markdown =
+    (text, call) ->
+        val around = links.around(text, call)
+        val doc = markup.parse_among(text, markup.shift, around.definitions)
 
-    text ->
-        val doc = markup.parse(text, markup.shift)
-
-        rewrite_links(doc, link -> href(link.written))
+        rewrite_links(doc, around.href)
         markup.html(doc)
-end site_markdown
 
 /** The same for Markdown that goes inside a line. */
-private site_inline(config: Config) -> Markdown
-    val href = site_href(config)
+private site_inline(links: PageLinks) -> Markdown =
+    (text, call) ->
+        val around = links.around(text, call)
 
-    text -> inline_html(text, href)
-
-private site_href(config: Config) -> &Fn(string) -> string
-    val at = address(config.base_url)
-
-    written ->
-        if written == "" || written.starts_with("#") || written.starts_with("?") then written
-        else at.path_to(written)
+        inline_html(text, around.definitions, around.href)
 
 // ## Parsing
 
-/** A page that has been parsed, and nothing yet decided about it that depends on another page. */
+/** A page to publish, and nothing yet decided about it that depends on another page. Its Markdown is still
+ * to be read.
+ */
 private[juicer] struct ParsedPage
     page: &Page
 
@@ -176,18 +170,13 @@ private[juicer] struct ParsedPage
     front: squiggly.Value
     date: PageDate
 
-    /** Its Markdown, which holds the deferred shortcodes, and that Markdown read. */
-    text: Expanded
-    doc: Doc
-
-/** The pages there are to publish, parsed. */
-private parse_pages(host: Host, markup: Markup, future: bool, now: Instant,
-                    warnings: Buf[string]) -> Result[Buf[&ParsedPage], BuildError]
-    val config = host.site.config
-    val events = config.settings.text("eventsSection", "events")?
+/** The pages there are to publish, each with its date. */
+private date_pages(site: Site, future: bool, now: Instant,
+                   warnings: Buf[string]) -> Result[Buf[&ParsedPage], BuildError]
+    val events = site.config.settings.text("eventsSection", "events")?
     val out: Buf[&ParsedPage] = buf()
 
-    for p in host.site.pages
+    for p in site.pages
         val date = page_date(*p, warnings)
 
         // An event is announced before it happens, so its date does not hold it back.
@@ -195,12 +184,34 @@ private parse_pages(host: Host, markup: Markup, future: bool, now: Instant,
 
         if !future && !is_event && date.given && date.at > now then continue
 
+        out.push(ParsedPage(p, p.front, date))
+
+    Ok(out)
+end date_pages
+
+/** What a page says: its Markdown, which holds the deferred shortcodes, and that Markdown read, with its
+ * links resolved.
+ */
+private[juicer] struct PageBody
+    text: Expanded
+    doc: Doc
+
+/** Read the Markdown of every page, in their order. */
+private parse_pages(host: Host, markup: Markup, placed: Buf[&Placed], links: PageLinks,
+                    warnings: Buf[string]) -> Result[Buf[PageBody], BuildError]
+    val out: Buf[PageBody] = buf()
+
+    for item in placed
+        val p = item.parsed.page
+
         check_slug_style(p.front, p.places, warnings)
 
         val shift = markup.page_shift(p.front, p.places, warnings)
         val text = expand_shortcodes(host, p.path, p.body_line, p.body)?
+        val doc = markup.parse(text.text, shift)
 
-        out.push(ParsedPage(p, p.front, date, text, markup.parse(text.text, shift)))
+        links.resolve_in(item, text, doc)
+        out.push(PageBody(text, doc))
 
     Ok(out)
 end parse_pages
@@ -265,6 +276,7 @@ private short_date(at: Instant, offset: Offset) -> string = date_text(at_offset(
 private[juicer] struct Described
     parsed: &ParsedPage
     place: Place
+    body: PageBody
     contents: []ContentsEntry
     summary: Summary
 
@@ -348,13 +360,14 @@ end addressed
  * which come those that are juicer's. Until the page's deferred shortcodes have been expanded its
  * summary and its number of words are what they are without them, and it has no `content`.
  */
-private describe_pages(config: Config, markup: Markup, placed: Buf[&Placed],
+private describe_pages(config: Config, markup: Markup, placed: Buf[&Placed], bodies: Buf[PageBody],
                        bundles: Bundles) -> Result[Buf[&Described], BuildError]
     val at = address(config.base_url)
     val out: Buf[&Described] = buf()
 
     for item in placed
         val p = item.parsed
+        val body = bodies[item.number]
         val place = item.place
         val record = squiggly.new_obj()
 
@@ -384,12 +397,12 @@ private describe_pages(config: Config, markup: Markup, placed: Buf[&Placed],
             record.put("dateLong", squiggly.Str(long_date(p.date.at, p.date.offset)))
             record.put("dateShort", squiggly.Str(short_date(p.date.at, p.date.offset)))
 
-        val summary = markup.summary(p.front, p.doc)
-        val text = page_text(p.doc)
-        val words = if p.text.is_deferred() then html_text(p.text.without_calls(escape_html(text))?) else text
+        val summary = markup.summary(p.front, body.doc)
+        val text = page_text(body.doc)
+        val words = if body.text.is_deferred() then html_text(body.text.without_calls(escape_html(text))?) else text
 
-        set_words(record, p.text.without_calls(summary.html)?.trim(), words)
-        out.push(Described(p, place, contents(p.doc), summary, record, squiggly.new_obj(), buf()))
+        set_words(record, body.text.without_calls(summary.html)?.trim(), words)
+        out.push(Described(p, place, body, contents(body.doc), summary, record, squiggly.new_obj(), buf()))
     end for
 
     Ok(out)
@@ -595,7 +608,7 @@ private struct Navigation
         link.put("html", squiggly.Str(words match
             Some(s) -> escape_html(s)
             None ->
-                if p.contents.len > 0 then p.parsed.text.without_calls(p.contents[0].html)? else escape_html(title)))
+                if p.contents.len > 0 then p.body.text.without_calls(p.contents[0].html)? else escape_html(title)))
 
         link.put("title", squiggly.Str(words.map(s -> escape_html(s)).unwrap_or(title)))
 
@@ -627,9 +640,9 @@ private[juicer] struct Finished
     text: string
 
 private finish_page(markup: Markup, p: Described, site: squiggly.Value) -> Result[Finished, BuildError]
-    val text = p.parsed.text
-    val html = text.finish(markup.html(p.parsed.doc), p.full, site)?
-    val words = page_text(p.parsed.doc)
+    val text = p.body.text
+    val html = text.finish(markup.html(p.body.doc), p.full, site)?
+    val words = page_text(p.body.doc)
 
     if !text.is_deferred() then return Ok(Finished(html, p.summary, p.contents, words))
 

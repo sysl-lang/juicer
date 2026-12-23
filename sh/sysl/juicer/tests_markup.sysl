@@ -439,7 +439,7 @@ summary_code()
     assert_eq(summary_text("**a** ~~b~~ [c *d*](/x)\n\ne"), "a b c d e")
     assert_eq(plain().summary(front("summary", squiggly.Str("`<N>T` here")), read("")).text, "<N>T here")
 
-private inline(text: string) -> string = inline_html(text, written -> "/s" + written)
+private inline(text: string) -> string = inline_html(text, sysl.container.map(), link -> "/s" + link.written)
 
 @test("Markdown inside a line has code, emphasis, links and images, and no paragraph")
 inline_markup()

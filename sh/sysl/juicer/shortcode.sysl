@@ -140,7 +140,7 @@ expand_shortcodes(host: Host, file: string, line: usize, text: string) -> Result
                     if call.deferred then
                         out.mark(ALONE, calls.len(), call.line)
                         calls.push(call)
-                    else out.made(render_call(host, *call, None, None)?, call.line)
+                    else out.made(render_call(host, call, None, None)?, call.line)
                 else
                     open.push(Unended(call, out))
                     out = woven()
@@ -162,7 +162,7 @@ expand_shortcodes(host: Host, file: string, line: usize, text: string) -> Result
                     out.join(content)
                     out.mark(END, calls.len(), o.call.line)
                     calls.push(o.call)
-                else out.made(render_call(host, *o.call, Some(content.text.finish()), None)?, o.call.line)
+                else out.made(render_call(host, o.call, Some(content.text.finish()), None)?, o.call.line)
 
         from = r.at
 
@@ -223,7 +223,7 @@ private woven() -> Woven = Woven(str_builder(), buf())
 // ## Calls
 
 /** A shortcode as a page calls it, and where. */
-private struct Call
+struct Call
     name: string
     deferred: bool
     args: Buf[squiggly.Value]
@@ -241,6 +241,18 @@ private struct Call
     /** How its opening tag begins, for a message. */
     shown(self) -> string = if self.deferred then s"'[~ ${self.name}'" else s"'[= ${self.name}'"
 
+    /** Whether one of its arguments is this text. */
+    gives(self, text: string) -> bool
+        val same = (v: squiggly.Value) -> v match
+            squiggly.Str(s) -> s == text
+            _ -> false
+
+        for v in self.args do if same(v) then return true
+        for e in self.named do if same(e.value) then return true
+
+        false
+    end gives
+
     /** The name of an argument that the template has something else under. */
     clash(self, body: bool) -> Option[string]
         for e in self.named
@@ -256,7 +268,7 @@ private struct Open
     outer: StrBuilder
 
 /** What a call's template writes. `around` is the page and the site, for a deferred call. */
-private render_call(host: Host, call: Call, content: Option[string],
+private render_call(host: Host, call: &Call, content: Option[string],
                     around: Option[(squiggly.Value, squiggly.Value)]) -> Result[string, BuildError]
     val data = squiggly.new_obj()
 
@@ -275,7 +287,7 @@ private render_call(host: Host, call: Call, content: Option[string],
             data.put("site", site)
         None -> ()
 
-    host.render(call.template.expect("a call that was looked up"), data) match
+    host.render_shortcode(call, call.template.expect("a call that was looked up"), data) match
         Ok(s) -> Ok(s)
         Err(e) ->
             val caller = path_from(host.site.config.source, call.file)
@@ -599,7 +611,7 @@ private struct Assembly
 
         val call = self.calls[m.number]
 
-        if m.kind == ALONE then self.out.push(self.expansion(*call, None)?)
+        if m.kind == ALONE then self.out.push(self.expansion(call, None)?)
         elif m.kind == BEGIN then
             self.open.push(Open(call, self.out))
             self.out = str_builder()
@@ -613,12 +625,12 @@ private struct Assembly
             val content = self.out.finish()
 
             self.out = o.outer
-            self.out.push(self.expansion(*call, Some(content))?)
+            self.out.push(self.expansion(call, Some(content))?)
 
         Ok(())
     end replace
 
-    private expansion(self, call: Call, content: Option[string]) -> Result[string, BuildError] =
+    private expansion(self, call: &Call, content: Option[string]) -> Result[string, BuildError] =
         if self.bare then Ok(content.unwrap_or(""))
         else render_call(self.host, call, content, Some((self.page, self.site)))
 end Assembly
