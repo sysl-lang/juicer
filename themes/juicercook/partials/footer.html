@@ -8,7 +8,7 @@
     </div>
     {{ if .site.links }}
     <ul class="juicercook-footer-links">
-      {{ for l <- .site.links }}<li><a href="{{ l.url }}">{{ l.label }}</a></li>{{ end }}
+      {{ for l <- .site.links }}<li><a href="{{ relURL l.url }}">{{ l.label }}</a></li>{{ end }}
     </ul>
     {{ end }}
   </div>
