@@ -11,8 +11,8 @@ The page-rendering context exposes:
 | `site`    | site config (from `site.toml`) + nav / start data  |
 | `page`    | the page's YAML frontmatter, any-data shape        |
 | `content` | the rendered markdown body, HTML                   |
-| `toc`     | the page's heading tree                            |
-| `sub`     | flattened sub-headings (handy for sidebars)        |
+| `toc`     | the page's heading tree, in `toc.headings`         |
+| `sub`     | the headings under the first (handy for sidebars)  |
 
 ## Helpers juicer adds on top of squiggly
 
@@ -35,8 +35,9 @@ The page-rendering context exposes:
 Inside markdown content you can also call **shortcodes** — bracket-equals
 delimiters, with the shortcode name and any args, optionally paired with a
 closing tag. Each shortcode resolves to a template in `shortcodes/`. See
-the juicer README for the exact syntax (it's not shown here because this
-page would itself try to expand the example).
+[Shortcodes](https://juicer.build/concepts/shortcodes/) in juicer's
+documentation for the exact syntax (it's not shown here because this page
+would itself try to expand the example).
 
 ## Markdown extras
 
