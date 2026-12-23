@@ -458,6 +458,12 @@ og_tags_choices()
     assert_eq(tags(obj([]), obj([])), "<meta property=\"og:type\" content=\"article\" />\n" +
         "<meta name=\"twitter:card\" content=\"summary\" />\n")
 
+@test("ogTags takes a summary's words, with the tags in its code")
+og_tags_summary()
+    val some = tags(obj([("summary", str("`<N>T` is an <em>array</em>"))]), obj([]))
+
+    assert(some.contains("og:description\" content=\"`&lt;N&gt;T` is an array\""), some)
+
 @test("ogTags of something that is not a page is an error")
 og_tags_mistyped()
     assert_eq(tags(squiggly.Null, obj([])), "layouts/_default/probe.html:1: `ogTags`: expected a page, but got null")

@@ -382,7 +382,7 @@ private og_tags(at: Address, page: squiggly.Value, site: squiggly.Value) -> stri
     val own_words = first_text(page, ["ogDescription", "description"])
 
     // A summary is HTML, and what goes in an attribute is its words.
-    val description = if own_words != "" then own_words else html_text(first_text(page, ["summary"]))
+    val description = if own_words != "" then own_words else summary_text(first_text(page, ["summary"]))
     val own_image = first_text(page, ["ogImage", "image"])
     val image = if own_image != "" then own_image else first_text(site, ["ogImage", "image"])
     val image_url = if image == "" then "" else at.url_of(image)

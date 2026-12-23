@@ -76,7 +76,7 @@ struct Markup
      */
     summary(self, front: squiggly.Value, doc: Doc) -> Summary
         front.get("summary") match
-            Some(squiggly.Str(s)) -> return Summary(s, html_text(s))
+            Some(squiggly.Str(s)) -> return Summary(s, summary_text(s))
             _ -> ()
 
         before_more(doc) match
@@ -402,6 +402,50 @@ private summary_part(k: Kind) -> Part = k match
     Heading(level, _) -> Whole(Heading(level, None))
     Ext(x) if x.ext == "footnotes" -> Nothing
     _ -> Whole(k)
+
+/** The words of a summary as an author writes it: text that may hold HTML, and code in backticks, in
+ * which `<N>` is no tag. The backticks stay.
+ */
+summary_text(summary: string) -> string
+    val b = summary.bytes
+    var out = str_builder()
+    var i: usize = 0
+
+    while i < b.len
+        if b[i] != u8('`') then
+            var j = i
+
+            while j < b.len && b[j] != u8('`') do j += 1
+
+            out.push(summary[i..<j])
+            i = j
+        else
+            val end_ = code_end(b, i)
+
+            out.push(escape_html(summary[i..<end_]))
+            i = end_
+
+    html_text(out.finish())
+end summary_text
+
+/** Where the code that the backticks at `from` open ends, or where they do if nothing closes them. */
+private code_end(b: []const u8, from: usize) -> usize
+    var open = from
+
+    while open < b.len && b[open] == u8('`') do open += 1
+
+    var i = open
+
+    while i < b.len
+        val start = i
+
+        while i < b.len && b[i] == u8('`') do i += 1
+
+        if i - start == open - from then return i
+        if i == start then i += 1
+
+    open
+end code_end
 
 /** The first paragraph of the page itself that has words, cut to the length of a summary. */
 private opening_words(doc: Doc) -> string
