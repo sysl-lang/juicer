@@ -452,9 +452,11 @@ drafts()
 
     f.write("content/a.md", "---\ndraft: true\n---\n")
     f.write("content/b.md", "---\ndraft: false\n---\n")
+    assert_eq(page_names(f.site()), "_index b")
+    assert_eq(page_names(f.site("standard", true)), "_index a b")
+
     f.write("content/c.md", "---\ndraft: \"true\"\n---\n")
-    assert_eq(page_names(f.site()), "_index b c")
-    assert_eq(page_names(f.site("standard", true)), "_index a b c")
+    assert(f.complaint().starts_with("content/c.md:2: 'draft' is the text 'true'; write 'draft: true'"), f.complaint())
 
 @test("files beside pages are assets, except data and templates, and only where there is a page")
 assets()
@@ -628,8 +630,7 @@ front_numbers()
     assert_eq(d.get("hex"), Some(sh.sysl.squiggly.Int(16)))
     assert_eq(d.get("big"), Some(sh.sysl.squiggly.Real(9223372036854775808.0)))
 
-// TODO: un-ignore when a squiggly number keeps the text it was written as.
-@test("a number prints as it was written", ignore: "squiggly's Value has no place for a number's text")
+@test("a number prints as it was written")
 front_number_text()
     val d = divided("---\nversion: 1.10\ncode: 007\nbig: 9223372036854775808\n---\n").front
 

@@ -105,7 +105,7 @@ struct Host
     site_data(self) -> squiggly.Value
         val out = squiggly.new_obj()
 
-        for e in self.site.config.settings.all() do out.put(e.key, squiggly.from_toml(e.value))
+        for e in self.site.config.settings.for_templates() do out.put(e.key, e.value)
 
         out.put("defaultLanguage", squiggly.Str(self.site.config.default_language))
         out.put("i18n", self.strings)

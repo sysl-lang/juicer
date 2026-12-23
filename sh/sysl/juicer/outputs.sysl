@@ -29,9 +29,9 @@ private[juicer] add_generated(host: Host, out: Outputs, graph: Graph, pages: Buf
     val g = Additions(config, out, taken_places(out, pages), buf())
 
     if !at.origin.contains("://") then
-        val why = "'baseURL' must be a whole address, such as https://example.com, for the sitemap and the feeds to be of use"
+        val why = "'baseURL' must be a whole address, such as https://example.com, for the sitemap and the feeds"
 
-        out.warnings.push(settings.wrong("baseURL", why).to_string())
+        out.warnings.push(warning(settings.wrong("baseURL", why)))
 
     g.offer("sitemap.xml", "/sitemap.xml", sitemap(sitemap_urls(at, pages, out.warnings)))?
 
@@ -211,7 +211,7 @@ private is_hidden(p: Described, warnings: Buf[string]) -> bool =
         v ->
             val why = s"'noindex' must be true or false, and this is ${v.kind()}; the page is left out of the sitemap"
 
-            warnings.push(p.parsed.page.places.wrong("noindex", why).to_string())
+            warnings.push(warning(p.parsed.page.places.wrong("noindex", why)))
             true
 
 /** `sitemap.xml` for these whole URLs. */
@@ -351,7 +351,7 @@ private enclosure_of(p: ParsedPage, warnings: Buf[string]) -> Option[Enclosure]
 
         if is_number(written) then return Some(Enclosure(url, kind, written))
 
-        warnings.push(p.page.places.wrong(key, s"'$key' must be a number of bytes; it is ignored").to_string())
+        warnings.push(warning(p.page.places.wrong(key, s"'$key' must be a number of bytes; it is ignored")))
 
     Some(Enclosure(url, kind, ""))
 end enclosure_of
@@ -370,7 +370,7 @@ private front_text(page: Page, front: squiggly.Value, keys: []const string, warn
             v ->
                 val why = s"'$key' must be a string, and this is ${v.kind()}; it is ignored"
 
-                warnings.push(page.places.wrong(key, why).to_string())
+                warnings.push(warning(page.places.wrong(key, why)))
 
     ""
 end front_text
@@ -492,7 +492,8 @@ end not_found_data
  * an error, as a reader could reach only one. Where the site has a file of its own that file is used, and
  * where one differs from a page in case alone it is left out, both with a warning.
  */
-private add_redirects(host: Host, g: Additions, at: Address, pages: Buf[&Described], site: squiggly.Value) -> Result[unit, BuildError]
+private add_redirects(host: Host, g: Additions, at: Address, pages: Buf[&Described],
+                      site: squiggly.Value) -> Result[unit, BuildError]
     val layout = host.layout([], "alias")?
 
     for i in 0..<pages.len()
@@ -602,12 +603,14 @@ private may_redirect(g: Additions, to: RedirectPlace, alias: string, number: usi
             return Ok(true)
 
     val same = holding.place == bare(to.url) || holding.place == to.file
-    val from = (path: string) -> path_from(g.config.source, path)
+
+    // An error's files are named from the site, and a warning's from the current directory.
+    val from = (path: string) -> if same then path_from(g.config.source, path) else path_here(path)
 
     val rival = holding.by match
         Redirect(n, _) if n == number -> return Ok(false)
         Own(path) ->
-            g.out.warnings.push(wrong(s"the site has '${from(path)}' at the alias '$alias'; that is used").to_string())
+            g.out.warnings.push(warning(wrong(s"the site has '${path_here(path)}' at the alias '$alias'; that is used")))
             return Ok(false)
         OfPage(path) -> s"the page '${from(path)}'"
         Generated(rel) -> s"the '$rel' that juicer makes"
@@ -615,8 +618,8 @@ private may_redirect(g: Additions, to: RedirectPlace, alias: string, number: usi
 
     if same then return Err(wrong(s"the alias '$alias' is also the address of $rival"))
 
-    g.out.warnings.push(wrong(s"the alias '$alias' is left out: it differs only in case from the address of $rival, " +
-                              "and some disks make no difference between them").to_string())
+    g.out.warnings.push(warning(wrong(s"the alias '$alias' is left out: it differs only in case from the address of $rival, " +
+                                      "and some disks make no difference between them")))
     Ok(false)
 end may_redirect
 

@@ -35,7 +35,7 @@ struct Markup
             Some(v) -> v
 
         val own = value match
-            squiggly.Int(n) if n >= -5 && n <= 5 -> Some(int(n))
+            squiggly.Int(n, _) if n >= -5 && n <= 5 -> Some(int(n))
             squiggly.Str(s) -> parse_int(s.trim()).ok().filter(n -> n >= -5 && n <= 5)
             _ -> None
 
@@ -44,7 +44,7 @@ struct Markup
             None ->
                 val why = "'headingShift' must be a whole number from -5 to 5; the site's is used"
 
-                warnings.push(places.wrong("headingShift", why).to_string())
+                warnings.push(warning(places.wrong("headingShift", why)))
                 self.shift
     end page_shift
 
@@ -112,7 +112,7 @@ end extensions
 check_slug_style(front: squiggly.Value, places: FrontPlaces, warnings: Buf[string]) = front.get("slugStyle") match
     None | Some(squiggly.Null) | Some(squiggly.Str("github")) -> ()
     Some(_) ->
-        warnings.push(places.wrong("slugStyle", "'slugStyle' is ignored: heading anchors follow GitHub").to_string())
+        warnings.push(warning(places.wrong("slugStyle", "'slugStyle' is ignored: heading anchors follow GitHub")))
 
 private shift_headings(doc: Doc, by: int)
     if by == 0 then return
@@ -675,12 +675,12 @@ read_grammars(config: Config, themes: []const Theme, warnings: Buf[string]) -> R
             read_source(file) match
                 Ok(text) ->
                     out.add(file, text) match
-                        Some(e) -> warnings.push(e.to_string())
+                        Some(e) -> warnings.push(warning(e))
                         None -> ()
-                Err(e) -> warnings.push(e.to_string())
+                Err(e) -> warnings.push(warning(e))
     end for
 
-    for e in out.warnings() do warnings.push(e.to_string())
+    for e in out.warnings() do warnings.push(warning(e))
 
     Ok(out)
 end read_grammars

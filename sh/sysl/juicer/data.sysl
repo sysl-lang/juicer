@@ -32,6 +32,14 @@ struct FrontPlaces
         self.root.and_then(r -> r.get(key)).and_then(n -> n.at(i)) match
             Some(n) -> mistake_on(self.src, n.span, message)
             None -> self.wrong(key, message)
+
+    /** An error about `part` of the map that the setting `key` is, at the line its value is written
+     * on.
+     */
+    wrong_within(self, key: string, part: string, message: string) -> BuildError =
+        self.root.and_then(r -> r.get(key)).and_then(m -> m.get(part)) match
+            Some(n) -> mistake_on(self.src, n.span, message)
+            None -> self.wrong(key, message)
 end FrontPlaces
 
 /** The places of a page that has no front matter. */
@@ -92,7 +100,7 @@ read_data(file: string) -> Result[squiggly.Value, BuildError]
     val text = read_source(file)?
 
     if extension(file) == Some("toml") then
-        Ok(squiggly.from_toml(read_toml(file, text)?.root.value))
+        Ok(squiggly.from_toml(read_toml(file, text)?.root))
     else
         val src = source_of(file, text)
 
@@ -108,14 +116,16 @@ private read_yaml(src: Source) -> Result[yaml.Node, BuildError] =
  * that YAML tells apart, such as `1` and `"1"`, it is an error, since a template could reach only one
  * of them; so is a key that is a list or a mapping, which has no name.
  *
- * A number is its value, not its text. One too large for an integer is the nearest real.
+ * A number is its value, and keeps the text it was written as for printing: `1.10` prints `1.10` and
+ * compares as 1.1. A whole number too large for an integer is the nearest real, printed with all its
+ * digits; where no real holds it, it is text.
  */
 from_yaml(src: Source, n: yaml.Node) -> Result[squiggly.Value, BuildError] = n.value match
     yaml.Null -> Ok(squiggly.Null)
     yaml.Bool(b) -> Ok(squiggly.Bool(b))
-    yaml.Int(i, _) -> Ok(squiggly.Int(i))
-    yaml.Real(x, _) -> Ok(squiggly.Real(x))
-    yaml.Big(digits, _) -> Ok(n.value.as_real().map(x -> squiggly.Real(x)).unwrap_or(squiggly.Str(digits)))
+    yaml.Int(i, text) -> Ok(squiggly.Int(i, Some(text)))
+    yaml.Real(x, text) -> Ok(squiggly.Real(x, Some(text)))
+    yaml.Big(_, text) -> Ok(n.value.as_real().map(x -> squiggly.Real(x, Some(text))).unwrap_or(squiggly.Str(text)))
     yaml.Str(s) -> Ok(squiggly.Str(s))
     yaml.Seq(_) ->
         val out = squiggly.new_list()

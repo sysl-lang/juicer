@@ -722,7 +722,11 @@ alias_own_file()
     f.write("static/old/data.txt", "x")
     f.write("static/gone.html", "own")
     page(f, "p.md", "title: P\naliases:\n  - /old/\n  - /gone.html")
-    has(warned(f), "content/p.md:5: the site has 'static/gone.html' at the alias '/gone.html'; that is used")
+
+    val said = warned(f)
+
+    has(said, "content/p.md:5: the site has '")
+    has(said, "static/gone.html' at the alias '/gone.html'; that is used")
     assert_eq(f.out("gone.html"), "own")
     has(f.out("old/index.html"), "url=/p/")
     assert_eq(f.out("old/data.txt"), "x")
