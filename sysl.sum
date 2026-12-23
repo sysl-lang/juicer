@@ -1,10 +1,8 @@
-github.com/sysl-lang/highlighter v0.4.0 sha256:c1aefa9969cb48313caf778cbcd7499e5971ee62d7f590442668b399225e128d
-github.com/sysl-lang/highlighter v0.4.1 sha256:207cb5d4b799aab1de2a7cda7183a78bc08efd064d143885f4d7632f2dfa2025
+github.com/sysl-lang/highlighter v0.4.2 sha256:3f2eb9e25420f7079e8f1c2f42d27412508c25f7e5bdcd6b96f6f3e2e3a8ec57
 github.com/sysl-lang/httpd v0.2.0 sha256:fc3a8c479d60e1871049f3e8415268da6881b62a6f9e812ecee58234325be1a3
 github.com/sysl-lang/json v0.5.0 sha256:baef206d0a740543aa06ef3a0ba4bdbbdc2a6689191b261294f95a75e6c62622
 github.com/sysl-lang/kairos v0.1.21 sha256:e87eeb5e15a8876b5e593aff6b0b8e56a462645f49faa4ec9d0100c22d0655de
 github.com/sysl-lang/lcms2 v0.1.0 sha256:6a90f006715ae6a2259c1c8298ec7768d9fb134316cca4847c2981afc01b7934
-github.com/sysl-lang/libavif v0.1.0 sha256:9940ab699a23efb39b01d6a28f7efc454ffe0b608ed82ce09ba1a7953c1be078
 github.com/sysl-lang/libavif v0.2.0 sha256:fad388870b1ac4ecba441a769d5d24cc12cd61858e466ce91e79a7cac07e6410
 github.com/sysl-lang/libuv v0.1.25 sha256:b25f1f0cb2ff0ca99a12f7a6bcf3bdad996b84b7eb1f89f60911c22c3b8c1b8f
 github.com/sysl-lang/libwebp v0.1.4 sha256:4402829e41c5d92fea95f22cefda8732b4feee9cf18bc47826b217e84c5f4285
@@ -14,7 +12,6 @@ github.com/sysl-lang/oniguruma v0.1.6 sha256:444521d28ab7d470ab3d7fb754c656ca5d8
 github.com/sysl-lang/parsing v0.15.6 sha256:0ddb872299597d3744be8013595a48c32ccabc3939bf9f94183759c1361c067b
 github.com/sysl-lang/png v0.2.6 sha256:cb723d73ff26bf90c6b3006181c4cb020eb5019700230fd5fcdd7e6c9d3d187d
 github.com/sysl-lang/regex v0.2.0 sha256:31ba94f7c08ead2643b04554735296b3a201777759764a60c76a374d310c7625
-github.com/sysl-lang/squiggly v0.3.0 sha256:3f6864646fa31e2dbcd13c5f032480dfa700d58ae149a0e47e5db6d6c6d81198
 github.com/sysl-lang/squiggly v0.3.1 sha256:9d2300d526d6e33ed480bf3b6bedd0b4729bfb02e22821693d154d59c7663e11
 github.com/sysl-lang/stb v0.2.3 sha256:9ea2ce671be3327c12fc0d39f5352d64eff24800825f0f3ade77616cd49a77b2
 github.com/sysl-lang/toml v0.3.0 sha256:0a7b7910fb7b2b17c06e11bca72fb74c871d0df03b7a2bb32101006ef2fd027a
