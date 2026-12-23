@@ -1,0 +1,916 @@
+module sh.sysl.juicer
+@tests
+
+import sh.sysl.kairos.{Loop, NoWait, event_loop}
+import sh.sysl.kairos.uv.{Connection, Uv, uv}
+import sh.sysl.libuv
+import sh.sysl.libuv.ip4
+import sysl.buf.{Buf, buf}
+import sysl.fs.{canonicalize, make_dir_all, read_bytes, read_text, remove_dir_all, remove_file, rename, set_times, symlink, write_text}
+import sysl.path.join
+import sysl.text.{Search, from_utf8_lossy, parse_int, parse_long}
+import sysl.time.{Duration, Instant, millis}
+
+// A preview of a real site on a port the system picks, asked over real sockets by clients on the same
+// loop. Nothing waits for a length of time: a test waits for a build as a page does, by asking for the
+// version after the one it knows, and to see that nothing is due it has the watched trees compared at
+// once.
+
+private struct Rig
+    f: Fixture
+    io: &Uv
+    lp: &Loop[Uv]
+    p: &Preview
+    said: Buf[string]
+    errors: Buf[string]
+
+    /** The version that every page is now served with. */
+    version(self) -> long = self.p.live.version
+
+    /** Stop, and see that nothing goes on. */
+    finish(self)
+        stop_preview(self.p)
+        self.lp.run()
+        assert(!self.io.on_loop().alive(), "nothing is left on the loop")
+        self.f.remove()
+end Rig
+
+private struct Reply
+    code: int
+    head: string
+    body: string
+
+    location(self) -> string = self.header("Location: ")
+
+    header(self, name: string) -> string
+        for line in sysl.text.split(self.head, "\r\n") do if line.starts_with(name) then return line[name.len..<line.len]
+
+        ""
+end Reply
+
+/** What a test may have different about a preview. */
+private struct Ways
+    host: string = "127.0.0.1"
+    port: int = 0
+    drafts: bool = false
+    future: bool = false
+    destination: string = ""
+    hold: Duration = millis(60000)
+    calm: Duration = millis(100)
+    patience: Duration = millis(1000)
+
+    /** Done before each build reads anything but the settings. */
+    first: &Fn() -> unit = nothing_first
+
+private nothing_first() = ()
+
+private try_serve(f: Fixture, w: Ways = Ways()) -> Result[Rig, BuildError]
+    val io = uv()
+    val lp = event_loop(io)
+    val said: Buf[string] = buf()
+    val errors: Buf[string] = buf()
+    val locate = () -> f.config().map(c -> (c, if w.destination == "" then c.at(c.public_dir) else join(f.dir, w.destination)))
+    val build = (c: Config, destination: string) ->
+        w.first()
+        check_destination(c, destination)?
+        publish(destination, render_site(read_site(c, destination, w.drafts)?, destination, w.future, NOON, buf())?)
+
+    val p = start_preview(io, lp, Serving(f.dir, w.host, w.port, locate, build, (s) -> said.push(s),
+                                          (s) -> errors.push(s), calm = w.calm, patience = w.patience, hold = w.hold))?
+
+    Ok(Rig(f, io, lp, p, said, errors))
+end try_serve
+
+private serve(f: Fixture, w: Ways = Ways()) -> Rig = try_serve(f, w) match
+    Ok(r) -> r
+    Err(e) -> panic(s"the preview should start: $e")
+
+/** A site whose pages are only their content. */
+private plain(settings: string = "") -> Fixture
+    val f = fixture(settings)
+
+    f.write("layouts/_default/folder.html", "<html><body>{{ .content }}</body></html>")
+    f.write("layouts/_default/file.html", "<html><body>{{ .content }}</body></html>")
+    f
+
+private async talk(io: &Uv, port: int, request: string) -> string
+    val c = (await io.connect(ip4("127.0.0.1", port).expect("an address"))).expect("connected")
+    val got: Buf[u8] = buf()
+
+    defer c.close()
+
+    (await c.write(request.bytes)).expect("written")
+
+    loop
+        (await c.read()) match
+            Ok(b) if b.len > 0 -> got.extend(b)
+            _ -> break
+
+    from_utf8_lossy(got.view())
+end talk
+
+private reply(text: string) -> Reply
+    val at = text.index_of("\r\n\r\n").expect("a whole head")
+
+    Reply(parse_int(text[9..<12]).expect("a status"), text[0..<at], text[at + 4..<text.len])
+
+private request(target: string, host: string = "localhost", method: string = "GET") -> string =
+    s"$method $target HTTP/1.1\r\nHost: $host\r\nConnection: close\r\n\r\n"
+
+private send_to(r: Rig, text: string) -> Reply =
+    reply(r.lp.block_on(r.lp.timeout(millis(20000), talk(r.io, r.p.port(), text))).expect("ran").expect("an answer in time"))
+
+private get(r: Rig, target: string) -> Reply = send_to(r, request(target))
+
+/** What a page is told that knows this version and this failure, once there is something to tell. */
+private told(r: Rig, version: long, failure: long = 0) -> string = get(r, s"/__juicer/wait?since=$version&failed=$failure").body
+
+/** Wait for what comes after the state that the site is in now, once `change` has been made. */
+private after_change(r: Rig, change: &Fn() -> unit) -> string
+    val version = r.p.live.version
+    val failure = r.p.live.failure
+
+    change()
+    told(r, version, failure)
+
+/** Whether every change has been taken up by a build. */
+private is_settled(r: Rig) -> bool
+    compare_trees(r.p)
+    !r.p.is_due()
+
+/** Go on until every change has been taken up, and answer how many builds that took. */
+private settle_down(r: Rig) -> int
+    val before = r.p.builds
+
+    while !is_settled(r)
+        assert(r.p.builds - before < 10, "the builds do not end")
+        r.lp.pass(sh.sysl.kairos.Once)
+
+    r.p.builds - before
+
+// ## The script
+
+private scripted(html: string, version: long = 0) -> string = from_utf8_lossy(with_script(html.bytes, version))
+
+@test("the script is put just before </body>")
+script_before_body()
+    val out = scripted("<html><body><h1>Hi</h1></body></html>")
+
+    assert(out.starts_with("<html><body><h1>Hi</h1>"))
+    assert(out.ends_with("</body></html>"))
+    assert(out.contains("var since = 0;"))
+    assert(out.index_of("__juicerLive").expect("the script") < out.index_of("</body>").expect("the end"))
+
+@test("the script is at the end where there is no </body>, before the last where there are two, in any case")
+script_elsewhere()
+    val out = scripted("<html><h1>Hi</h1></html>")
+
+    assert(out.starts_with("<html><h1>Hi</h1></html>"))
+    assert(out.ends_with("</script>"))
+    assert(scripted("").starts_with("<script>"))
+
+    val two = scripted("<script>x = '</body>'</script><p></BODY>")
+
+    assert(two.starts_with("<script>x = '</body>'</script><p><script>"))
+    assert(two.ends_with("</script>\n</BODY>"))
+
+@test("the script has the version of the page")
+script_version()
+    val out = scripted("<html><body>x</body></html>", 7)
+
+    assert(out.contains("var since = 7;"))
+    assert(!out.contains("__VERSION__"))
+    assert(!out.contains("__FAILED__"))
+
+@test("a page that has the script already keeps it, and one that is not UTF-8 keeps its bytes")
+script_twice()
+    val twice = scripted(scripted("<html><body>x</body></html>"))
+
+    assert(twice.contains("__juicerLive"))
+    assert(twice.ends_with("</body></html>"))
+
+    val out = with_script([0xe9, 0xff], 0)
+
+    assert_eq(out[0], 0xe9)
+    assert_eq(out[1], 0xff)
+
+@test("the script waits for a change, reloads, tries again after an error, and lets its connection go")
+script_parts()
+    for part in ["/__juicer/wait?since=", "data.reload", "location.reload", "data.version", "catch", "setTimeout",
+                 "cache: 'no-store'", "AbortController", "controller.abort", "pagehide", "AbortError", "pageshow",
+                 "visibilitychange", "box.textContent = text"]
+        assert(LIVE_SCRIPT.contains(part), part)
+
+    assert(!LIVE_SCRIPT.contains("innerHTML"))
+
+// ## Types and names
+
+@test("a file's type goes by its extension, in any case")
+types()
+    assert_eq(content_type("index.html"), "text/html; charset=utf-8")
+    assert_eq(content_type("style.css"), "text/css; charset=utf-8")
+    assert_eq(content_type("app.js"), "application/javascript")
+    assert_eq(content_type("data.json"), "application/json")
+    assert_eq(content_type("logo.svg"), "image/svg+xml")
+    assert_eq(content_type("photo.jpg"), "image/jpeg")
+    assert_eq(content_type("photo.JPEG"), "image/jpeg")
+    assert_eq(content_type("README"), "application/octet-stream")
+    assert_eq(content_type("file.unknown"), "application/octet-stream")
+
+@test("a request is for the preview if its host is an address, localhost or the name listened on")
+hosts()
+    for host in ["localhost", "LocalHost:8080", "127.0.0.1", "127.0.0.1:8080", "192.168.1.4:80", "[::1]:8080", "[::1]",
+                 "mac.local:8080", "MAC.local"]
+        assert(is_ours(host, "mac.local"), host)
+
+    for host in ["", "evil.example", "evil.example:8080", "localhost.evil.example", "127.0.0.1.evil.example", "[::1",
+                 "[evil.example]", "localhost:80:80", "localhost:x", "1.2.3", ":8080", "[::1]x", "other.local"]
+        assert(!is_ours(host, "mac.local"), host)
+
+    assert(!is_ours("mac.local", "0.0.0.0"))
+end hosts
+
+private const PUBLIC = "/tmp/site/public"
+
+private site_places() -> Places = Places(["/tmp/site", "/tmp/site/kept/data"], [PUBLIC, "/tmp/site/kept", "/tmp/site"], PUBLIC)
+
+private heeds(file: string, is_directory: bool = false) -> bool =
+    matters(site_places(), "/tmp/site", file, is_directory)
+
+@test("a change outside the destination matters")
+outside_the_destination()
+    for file in ["/tmp/site/content/_index.md", "/tmp/site/site.toml", "/tmp/site/i18n/fr.toml"] do assert(heeds(file), file)
+
+@test("a change in the destination does not matter, nor the destination itself or what is made to hold it")
+inside_the_destination()
+    for file in ["/tmp/site/public/index.html", "/tmp/site/public/img/logo.svg", "/tmp/site/public/deep/nested/file.json",
+                 PUBLIC]
+        assert(!heeds(file), file)
+
+    val deep = Places(["/tmp/site"], [], "/tmp/site/out/a/b")
+
+    assert(!matters(deep, "/tmp/site", "/tmp/site/out/a", true))
+    assert(matters(deep, "/tmp/site", "/tmp/site/out/c", true))
+
+@test("a name that only begins as the destination's does is outside it")
+beside_the_destination()
+    assert(heeds("/tmp/site/public2/x.html"))
+    assert(heeds("/tmp/site/public-staging.txt"))
+
+@test("before the destination is known every change matters")
+no_destination() = assert(matters(Places(["/tmp/site"], [], ""), "/tmp/site", "/tmp/site/public/x", false))
+
+@test("a directory that is left out does not matter, but for what a build reads in it")
+left_out()
+    assert(!heeds("/tmp/site/kept/x.md"))
+    assert(heeds("/tmp/site/kept/data/x.toml"))
+    assert(!heeds("/tmp/site/.git/index"))
+    assert(heeds("/tmp/site/.github/x.md"))
+
+@test("editors' own files do not matter, and files with names like theirs do")
+scratch_files()
+    for name in [".a.md.swp", ".a.md.swo", ".a.md.swx", "4913", "a.md~", "#a.md#", ".#a.md", ".DS_Store", "a.md.tmp",
+                 ".goutputstream-X1Y2Z3", "a.md___jb_tmp___", "a.md___jb_old___", ".~lock.a.odt#", "a.md.sb-1a2b3c4d-Xy12Zw",
+                 "a.md.crswap", "a.md.bak"]
+        assert(is_scratch(name), name)
+
+    for name in ["a.md", "swp", "a.swf", ".htaccess", "49130", "tmp", "c#", "#tag.md", "robots.txt", ".well-known", "a.sbx"]
+        assert(!is_scratch(name), name)
+
+// ## Serving
+
+@test("the site is built and served, the script being only in what is served")
+serves()
+    val f = plain()
+
+    f.write("content/guide/one.md", "# One\n")
+    f.write("static/a b/style.css", "p {}")
+    f.write("static/about.html", "<p>static</p></body>")
+
+    val r = serve(f)
+    val home = get(r, "/")
+
+    assert_eq(home.code, 200)
+    assert_eq(home.header("Content-Type: "), "text/html; charset=utf-8")
+    assert_eq(home.header("Cache-Control: "), "no-store")
+    assert(home.body.contains(">H</h"))
+    assert(home.body.contains(s"var since = ${r.version()};"))
+    assert(get(r, "/guide/one/").body.contains(">One</h"))
+    assert(get(r, "/about.html").body.contains("__juicerLive"))
+    assert_eq(get(r, "/a%20b/style.css").body, "p {}")
+    assert_eq(get(r, "/a%20b/style.css?v=1").header("Content-Type: "), "text/css; charset=utf-8")
+
+    assert(!f.out("index.html").contains("juicer"), f.out("index.html"))
+    assert_eq(f.out("about.html"), "<p>static</p></body>")
+
+    assert_eq(r.said.len(), 2)
+    assert(r.said[0].starts_with("built in "))
+    assert_eq(r.said[1], s"serving http://localhost:${r.p.port()}/ (Ctrl-C to stop)")
+    assert(r.errors.is_empty())
+
+    r.finish()
+end serves
+
+@test("HEAD is answered without a body, and any other method is refused")
+methods()
+    val r = serve(plain())
+    val head = send_to(r, request("/", method = "HEAD"))
+    val post = send_to(r, request("/", method = "POST"))
+
+    assert_eq(head.code, 200)
+    assert_eq(head.body, "")
+    assert_eq(post.code, 405)
+    assert_eq(post.header("Allow: "), "GET, HEAD")
+    r.finish()
+
+@test("a directory's address without its last slash leads to the one with it, on this server")
+last_slash()
+    val f = plain()
+
+    f.write("content/été/a.md", "# A\n")
+
+    val r = serve(f)
+
+    assert_eq(get(r, "/%C3%A9t%C3%A9/a?x=1").code, 302)
+    assert_eq(get(r, "/%C3%A9t%C3%A9/a?x=1").location(), "/%C3%A9t%C3%A9/a/?x=1")
+    assert_eq(get(r, get(r, "/%C3%A9t%C3%A9/a").location()).code, 200)
+
+    // Such a location would be on the host `evil.example`.
+    assert_eq(get(r, "//evil.example/..").code, 404)
+    assert_eq(get(r, "//%C3%A9t%C3%A9/a").code, 404)
+
+    // A file is not a directory.
+    assert_eq(get(r, "/sitemap.xml/").code, 404)
+    r.finish()
+end last_slash
+
+@test("an address with no page gets the site's 404.html, with the script, and a plain one where there is none")
+missing_pages()
+    val f = plain()
+    val r = serve(f)
+    val none = get(r, "/nothing/")
+
+    assert_eq(none.code, 404)
+    assert(none.body.contains("Not found"))
+    assert(none.body.contains("__juicerLive"), "the page comes when it is written")
+
+    after_change(r, () -> f.write("layouts/_default/404.html", "<p>lost</p>"))
+
+    val lost = get(r, "/nothing/")
+
+    assert_eq(lost.code, 404)
+    assert(lost.body.contains("lost"))
+    assert(lost.body.contains("__juicerLive"))
+    r.finish()
+end missing_pages
+
+@test("a baseURL with a path is served under it, and / leads to it")
+base_path()
+    val f = empty_fixture()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"https://example.com/my%20docs/\"\n")
+    f.write("content/_index.md", "[one](one.md)\n")
+    f.write("content/one.md", "# One\n")
+    f.write("layouts/_default/folder.html", "{{ .content }}")
+    f.write("layouts/_default/file.html", "{{ .content }}")
+
+    val r = serve(f)
+
+    assert_eq(get(r, "/").code, 302)
+    assert_eq(get(r, "/").location(), "/my%20docs/")
+    assert_eq(get(r, "/my%20docs").location(), "/my%20docs/")
+    assert(get(r, "/my%20docs/").body.contains("href=\"/my%20docs/one/\""), get(r, "/my%20docs/").body)
+    assert_eq(get(r, "/my%20docs/one/").code, 200)
+    assert_eq(get(r, "/one/").code, 404)
+    assert_eq(get(r, "/my%20docs2/").code, 404)
+    assert(r.p.url.ends_with("/my%20docs/"), r.p.url)
+    r.finish()
+end base_path
+
+@test("pages under htmlDir are at the addresses that leave it out")
+served_html_dir()
+    val f = plain("htmlDir = \"html\"\n")
+
+    f.write("content/guide/one.md", "# One\n")
+
+    val r = serve(f)
+
+    assert_eq(get(r, "/guide/one/").code, 200)
+    r.finish()
+
+@test("drafts and pages of the future are served if they are asked for")
+drafts_and_future()
+    for wanted in [false, true]
+        val f = plain()
+
+        f.write("content/draft.md", "---\ndraft: true\n---\nx\n")
+        f.write("content/later.md", "---\ndate: 2030-01-01\n---\nx\n")
+
+        val r = serve(f, Ways(drafts = wanted, future = wanted))
+        val code = if wanted then 200 else 404
+
+        assert_eq(get(r, "/draft/").code, code)
+        assert_eq(get(r, "/later/").code, code)
+        r.finish()
+end drafts_and_future
+
+@test("nothing outside the destination is served: not by .., an escape or a symbolic link")
+served_from_inside()
+    val f = plain()
+
+    f.write("secret.txt", "secret")
+    f.write("public/seen.txt", "seen")
+    symlink(join(f.dir, "secret.txt"), join(f.dir, "public/link.txt")).expect("a link")
+    symlink(f.dir, join(f.dir, "public/up")).expect("a link")
+    symlink("seen.txt", join(f.dir, "public/inner.txt")).expect("a link")
+    f.write("public/.git/config", "secret")
+
+    val r = serve(f)
+
+    for target in ["/../secret.txt", "/%2e%2e/secret.txt", "/%2E%2E%2Fsecret.txt", "/a/../../secret.txt", "/..%2fsecret.txt",
+                   "/link.txt", "/up/secret.txt", "/up/", "/up", "/.%2e/secret.txt", "/./index.html", "/seen.txt%00", "/%zz",
+                   "/%c0%ae%c0%ae/secret.txt", s"/${f.dir}/secret.txt", "/.juicer-files", "/.git/config",
+                   "http://localhost/../secret.txt", "*"]
+        val got = get(r, target)
+
+        assert_eq(got.code, 404, target)
+        assert(!got.body.contains("secret"), target)
+
+    assert_eq(get(r, "/seen.txt").body, "seen")
+    assert_eq(get(r, "/inner.txt").body, "seen")
+    r.finish()
+end served_from_inside
+
+@test("a request by another name is refused, for a page and for the state of the site")
+other_hosts()
+    val r = serve(plain())
+
+    for target in ["/", "/__juicer/wait?since=0"]
+        assert_eq(send_to(r, request(target, "evil.example")).code, 403)
+        assert_eq(send_to(r, s"GET $target HTTP/1.1\r\nConnection: close\r\n\r\n").code, 403)
+        assert_eq(send_to(r, request(target, s"127.0.0.1:${r.p.port()}")).code, 200)
+
+    r.finish()
+
+// ## Changes
+
+@test("a page, a layout, a setting, data, an i18n file and a static file each cause one build")
+each_kind()
+    val f = plain()
+
+    f.write("layouts/_default/folder.html", "{{ .site.title }}|{{ .site.data.d.x }}|{{ .content }}")
+    f.write("data/d.toml", "x = \"1\"\n")
+
+    val r = serve(f)
+    val change = (file: string, text: string) ->
+        val before = r.p.builds
+        val old = r.version()
+
+        assert(after_change(r, () -> f.write(file, text)).contains("\"reload\":true"), file)
+        assert(r.version() > old, file)
+        settle_down(r)
+        assert_eq(r.p.builds, before + 1, file)
+
+    change("content/_index.md", "new words\n")
+    assert(get(r, "/").body.contains("new words"))
+    change("data/d.toml", "x = \"2\"\n")
+    assert(get(r, "/").body.contains("S|2|"))
+    change("site.toml", "title = \"T\"\n")
+    assert(get(r, "/").body.contains("T|2|"))
+    change("layouts/_default/folder.html", "new layout")
+    assert(get(r, "/").body.starts_with("new layout"))
+    change("static/a.txt", "a")
+    assert_eq(get(r, "/a.txt").body, "a")
+    change("i18n/en.toml", "word = \"w\"\n")
+    r.finish()
+end each_kind
+
+@test("a page in a new directory is built, and a removed one goes")
+new_directories()
+    val f = plain()
+    val r = serve(f)
+
+    after_change(r, () -> f.write("content/new/deep/page.md", "# P\n"))
+    settle_down(r)
+    assert_eq(get(r, "/new/deep/page/").code, 200)
+
+    after_change(r, () -> remove_file(join(f.dir, "content/new/deep/page.md")).expect("removed"))
+    settle_down(r)
+    assert_eq(get(r, "/new/deep/page/").code, 404)
+    r.finish()
+end new_directories
+
+@test("many changes at once cause one build, which says how many")
+gathered()
+    val f = plain()
+    val r = serve(f)
+
+    for i in 0..<20 do f.write(s"content/p$i.md", s"# P$i\n")
+
+    compare_trees(r.p)
+    assert_eq(settle_down(r), 1)
+    assert_eq(get(r, "/p19/").code, 200)
+    assert(r.said[r.said.len() - 1].contains(" after a change to "), r.said[r.said.len() - 1])
+    assert(r.said[r.said.len() - 1].ends_with(" and 19 more"), r.said[r.said.len() - 1])
+    r.finish()
+end gathered
+
+@test("a change while a build is due puts it off, so that there is one for both")
+put_off()
+    val f = plain()
+    val r = serve(f, Ways(calm = millis(500), patience = millis(60000)))
+
+    for i in 0..<3
+        f.write(s"content/p$i.md", s"# P$i\n")
+        compare_trees(r.p)
+
+        // Far enough for the build to be due, and not for it to begin.
+        for _ in 0..<3 do r.lp.pass(NoWait)
+
+        assert_eq(r.p.builds, 1)
+
+    assert_eq(settle_down(r), 1)
+    assert_eq(get(r, "/p2/").code, 200)
+    r.finish()
+end put_off
+
+@test("changes that never stop do not put a build off for ever")
+not_for_ever()
+    val f = plain()
+    val r = serve(f, Ways(calm = millis(3600000), patience = millis(1)))
+
+    f.write("content/_index.md", "new\n")
+    assert_eq(settle_down(r), 1)
+    r.finish()
+
+@test("a change during a build causes one more after it")
+during_a_build()
+    val f = plain()
+    val todo: Buf[string] = buf()
+
+    // The page changes once the build has read the settings, and again once it has read the page.
+    val r = serve(f, Ways(first = () ->
+        todo.pop() match
+            Some(text) -> f.write("content/late.md", text)
+            None -> ()))
+
+    todo.push("second\n")
+    f.write("content/_index.md", "first\n")
+    compare_trees(r.p)
+    assert_eq(settle_down(r), 2)
+    assert(get(r, "/").body.contains("first"))
+    assert(get(r, "/late/").body.contains("second"))
+    r.finish()
+end during_a_build
+
+@test("an asset's source and an image each cause one build, and its copies are served")
+media_changes()
+    val f = plain("[assets]\nenabled = true\ncopy = { input = \"src/a.txt\", output = \"/a.txt\" }\n" +
+                  "[images]\nenabled = true\nwidths = [8]\nformats = [\"webp\"]\n")
+
+    f.write("src/a.txt", "one")
+    place(f, "content/p.png", png_of(16, 16))
+    f.write("layouts/_default/folder.html", "{{ srcset 'p.png' 'webp' }}")
+
+    val r = serve(f)
+    val copy = () -> sysl.text.split(get(r, "/").body, " ")[0]
+    val first = copy()
+
+    assert_eq(get(r, "/a.txt").body, "one")
+    assert_eq(get(r, first).code, 200, first)
+    assert_eq(get(r, first).header("Content-Type: "), "image/webp")
+    assert(after_change(r, () -> f.write("src/a.txt", "two")).contains("\"reload\":true"))
+    settle_down(r)
+    assert_eq(r.p.builds, 2)
+    assert_eq(get(r, "/a.txt").body, "two")
+    assert_eq(copy(), first)
+    assert(after_change(r, () -> place(f, "content/p.png", png_of(24, 16))).contains("\"reload\":true"))
+    settle_down(r)
+    assert_eq(r.p.builds, 3)
+    assert_ne(copy(), first)
+    assert_eq(get(r, copy()).code, 200)
+    assert_eq(get(r, first).code, 404)
+    r.finish()
+end media_changes
+
+@test("neither the output of a build nor editors' files and a repository cause one")
+no_cause()
+    val f = plain()
+
+    // Under the site, in a directory that the build has to make, with a cache in it.
+    val r = serve(f, Ways(destination = "made/for/it"))
+
+    assert(is_settled(r))
+
+    for file in ["content/.a.md.swp", "content/4913", "content/a.md~", "layouts/#x.html#", ".git/index", ".DS_Store",
+                 "made/for/it/.image-cache/x.png", "public/other.html"]
+        f.write(file, "x")
+
+    assert(is_settled(r))
+    assert_eq(r.p.builds, 1)
+    r.finish()
+end no_cause
+
+@test("a build that writes its sources again as they were is not the cause of another without end")
+touching_build()
+    val f = plain()
+    var n: long = 0
+
+    val r = serve(f, Ways(first = () ->
+        n += 1
+        f.write("content/_index.md", "# same\n")
+        set_times(join(f.dir, "content/_index.md"), None, Some(Instant(1500000000000000 + n * 1000000))).expect("set")))
+
+    assert(settle_down(r) <= 1)
+    assert(is_settled(r))
+    r.finish()
+end touching_build
+
+@test("a save that replaces the file, by way of another, causes one build")
+saved_by_renaming()
+    val f = plain()
+    val r = serve(f)
+
+    f.write("content/_index.md.tmp", "renamed\n")
+    rename(join(f.dir, "content/_index.md.tmp"), join(f.dir, "content/_index.md")).expect("renamed")
+    assert_eq(settle_down(r), 1)
+    assert(get(r, "/").body.contains("renamed"))
+    r.finish()
+
+@test("a theme elsewhere is watched, through a link too, and so is a linked file")
+elsewhere()
+    val f = fixture("themeDir = \"../../THEMES\"\ntheme = \"t\"\n")
+    val away = empty_fixture()
+
+    // The site is two directories down, so that the theme is no part of it.
+    val site = Fixture(join(away.dir, "sites/s"))
+
+    site.write("site.toml", "title = \"S\"\nthemeDir = \"../../themes\"\ntheme = \"t\"\n")
+    site.write("content/_index.md", "x\n")
+    away.write("themes/t/layouts/_default/folder.html", "one")
+    away.write("shared/a.txt", "a1")
+    away.write("single/b.txt", "b1")
+    away.write("single/other.txt", "o")
+    make_dir_all(join(site.dir, "static")).expect("a directory")
+    symlink(join(away.dir, "shared"), join(site.dir, "static/shared")).expect("a link")
+    symlink(join(away.dir, "single/b.txt"), join(site.dir, "static/b.txt")).expect("a link")
+
+    val r = serve(site)
+
+    after_change(r, () -> away.write("themes/t/layouts/_default/folder.html", "two"))
+    assert(get(r, "/").body.starts_with("two"))
+    after_change(r, () -> away.write("shared/a.txt", "a2"))
+    assert_eq(get(r, "/shared/a.txt").body, "a2")
+    after_change(r, () -> away.write("single/b.txt", "b2 and more"))
+    assert_eq(get(r, "/b.txt").body, "b2 and more")
+
+    settle_down(r)
+    away.write("single/other.txt", "not linked")
+    assert(is_settled(r))
+
+    r.finish()
+    away.remove()
+    f.remove()
+end elsewhere
+
+@test("a theme that is not there yet is taken up when it comes")
+late_theme()
+    val away = empty_fixture()
+    val site = Fixture(join(away.dir, "sites/s"))
+
+    site.write("site.toml", "title = \"S\"\nthemeDir = \"../../themes\"\ntheme = \"t\"\n")
+    site.write("content/_index.md", "x\n")
+    site.write("layouts/_default/folder.html", "own")
+
+    val r = serve(site)
+
+    after_change(r, () -> away.write("themes/t/static/t.txt", "theme"))
+    settle_down(r)
+    assert_eq(get(r, "/t.txt").body, "theme")
+    r.finish()
+    away.remove()
+end late_theme
+
+// ## Failures
+
+@test("a failed build leaves the last good site, tells the pages why, and one that succeeds reloads them")
+failure()
+    val f = plain()
+    val r = serve(f)
+    val good = r.version()
+    val why = after_change(r, () -> f.write("site.toml", "title = \"<b>\\q\"\n"))
+
+    assert(why.contains("\"reload\":false"), why)
+    assert(why.contains("site.toml:1: "), why)
+    assert_eq(r.version(), good)
+    assert(get(r, "/").body.contains(">H</h"))
+    assert_eq(r.errors.len(), 1)
+    assert(r.errors[0].contains("site.toml:1: "), r.errors[0])
+
+    // A page that is loaded now has the last good version, and hears of the failure at once.
+    assert_eq(told(r, good), why)
+
+    val mended = after_change(r, () -> f.write("site.toml", "title = \"S\"\n"))
+
+    assert(mended.contains("\"reload\":true"), mended)
+    assert(mended.contains("\"failed\":0,\"error\":\"\""), mended)
+    r.finish()
+end failure
+
+@test("a second failure replaces the first in the pages that show it")
+other_failure()
+    val f = plain()
+    val r = serve(f)
+    val first = after_change(r, () -> f.write("site.toml", "title = \n"))
+    val second = after_change(r, () -> f.write("site.toml", "title = \"S\"\nx = \n"))
+
+    assert(first.contains("site.toml:1: "), first)
+    assert(second.contains("site.toml:2: "), second)
+    r.finish()
+
+@test("a site that cannot be built at first is served once it can, and shows why until then, escaped")
+failing_start()
+    val f = empty_fixture()
+
+    f.write("site.toml", "title = \"S\"\n")
+    f.write("content/_index.md", "---\nlayout: <script>alert(1)</script>\n---\nx\n")
+    f.write("layouts/_default/folder.html", "good")
+
+    val r = serve(f)
+    val page = get(r, "/any/")
+
+    assert_eq(page.code, 500)
+    assert(page.body.contains("_index.md:2: "), page.body)
+    assert(page.body.contains("&lt;script&gt;alert"), page.body)
+    assert(!page.body.contains("<script>alert"), page.body)
+    assert(page.body.contains(s"var failed = ${r.p.live.failure};"))
+    assert(after_change(r, () -> f.write("content/_index.md", "x\n")).contains("\"reload\":true"))
+    assert(get(r, "/").body.starts_with("good"))
+    r.finish()
+end failing_start
+
+@test("a site that fails at first is served as an earlier run left it")
+earlier_run()
+    val f = plain()
+
+    assert_eq(f.build(), "built")
+    f.write("content/_index.md", "---\ndraft: maybe\n---\n")
+
+    val r = serve(f)
+
+    assert_eq(get(r, "/").code, 200)
+    assert(get(r, "/").body.contains(">H</h"))
+    assert(r.p.live.failure != 0)
+    r.finish()
+
+// ## Waiting
+
+@test("a question is held until there is something to tell, and is told that nothing is new after a while")
+holding()
+    val r = serve(plain(), Ways(hold = millis(1)))
+    val same = told(r, r.version())
+
+    assert_eq(same, s"{\"reload\":false,\"version\":${r.version()},\"failed\":0,\"error\":\"\"}")
+    r.finish()
+
+@test("a page that asks without waiting is answered at once")
+not_holding()
+    val r = serve(plain())
+
+    assert(get(r, s"/__juicer/wait?since=${r.version()}&failed=0&hold=0").body.contains("\"reload\":false"))
+    r.finish()
+
+@test("a page loaded before the server was started again is told to reload")
+restart()
+    val f = plain()
+    val first = serve(f)
+
+    after_change(first, () -> f.write("content/_index.md", "again\n"))
+
+    val old = first.version()
+
+    stop_preview(first.p)
+    first.lp.run()
+
+    val second = serve(f)
+
+    assert(second.version() > old)
+    assert(told(second, old).contains("\"reload\":true"))
+    second.finish()
+end restart
+
+@test("many pages wait at once and hear of one build together, while others are served")
+many_pages()
+    val f = plain()
+    val r = serve(f)
+    val answers: Buf[string] = buf()
+    val target = s"/__juicer/wait?since=${r.version()}&failed=0"
+
+    for i in 0..<30 do r.lp.spawn(note(r, target, answers))
+
+    assert_eq(get(r, "/").code, 200)
+    assert(answers.is_empty())
+    after_change(r, () -> f.write("content/_index.md", "again\n"))
+
+    while answers.len() < 30 do r.lp.pass(sh.sysl.kairos.Once)
+
+    for a in answers do assert(a.contains("\"reload\":true"), a)
+
+    r.finish()
+end many_pages
+
+private async note(r: Rig, target: string, out: Buf[string])
+    out.push(await talk(r.io, r.p.port(), request(target)))
+
+@test("a client that goes in the middle of a large answer, or of its wait, does the server no harm")
+clients_that_go()
+    val f = plain()
+
+    f.write("static/large.txt", "0123456789abcdef".repeat(400000))
+
+    val r = serve(f)
+
+    for target in ["/large.txt", s"/__juicer/wait?since=${r.version()}&failed=0"]
+        r.lp.block_on(ask_and_go(r, target)).expect("ran")
+        assert_eq(get(r, "/").code, 200)
+
+    assert_eq(get(r, "/large.txt").body.len, 6400000)
+    r.finish()
+end clients_that_go
+
+private async ask_and_go(r: Rig, target: string)
+    val c = (await r.io.connect(ip4("127.0.0.1", r.p.port()).expect("an address"))).expect("connected")
+
+    (await c.write(request(target).bytes)).expect("written")
+    c.close()
+
+@test("stopping does not wait for the questions that pages have open")
+stopping()
+    val r = serve(plain())
+    val answers: Buf[string] = buf()
+
+    r.lp.spawn(note(r, s"/__juicer/wait?since=${r.version()}&failed=0", answers))
+
+    // Once this is answered, the question before it is being held.
+    assert_eq(get(r, "/").code, 200)
+    r.finish()
+    assert_eq(answers.len(), 1)
+    assert_eq(answers[0], "")
+end stopping
+
+// ## Starting
+
+@test("a port in use is reported with its number and the option that changes it")
+port_in_use()
+    val r = serve(plain())
+    val other = plain()
+    val port = r.p.port()
+
+    try_serve(other, Ways(port = port)) match
+        Ok(_) -> panic("the port is taken")
+        Err(e) -> assert_eq(e.message, s"port $port on 127.0.0.1 is in use by another program; choose another with --port")
+
+    assert(!other.has("index.html"), "nothing is built")
+    other.remove()
+    r.finish()
+end port_in_use
+
+#if macos
+@test("a server that has the port at every other address is told of, and the address given is this one's")
+shared_port()
+    val io = uv()
+    val l = io.listen(ip4("0.0.0.0", 0).expect("an address")).expect("listening")
+    val port = l.port().expect("a port")
+    val r = serve(plain(), Ways(port = port))
+
+    assert_eq(r.errors.len(), 1)
+    assert(r.errors[0].starts_with(s"warning: another server answers on port $port too. This site is at http://127.0.0.1:$port/"),
+           r.errors[0])
+    assert_eq(r.p.url, s"http://127.0.0.1:$port/")
+    l.close()
+    r.finish()
+end shared_port
+#endif
+
+@test("a name that has no address, and a site that is not there, are mistakes")
+bad_start()
+    val f = plain()
+
+    for host in ["no-such-host.invalid", "1.2.3.4.5"]
+        try_serve(f, Ways(host = host)) match
+            Ok(_) -> panic(host)
+            Err(e) -> assert(e.message.starts_with(s"cannot listen on '$host' (--host): "), e.message)
+
+    try_serve(Fixture(join(f.dir, "none"))) match
+        Ok(_) -> panic("no site")
+        Err(e) -> assert(e.message.starts_with("there is no site here"), e.message)
+
+    f.remove()
+end bad_start
+
+@test("localhost is 127.0.0.1")
+by_name()
+    val r = serve(plain(), Ways(host = "localhost"))
+
+    assert_eq(get(r, "/").code, 200)
+    r.finish()

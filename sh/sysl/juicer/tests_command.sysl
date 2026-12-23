@@ -75,7 +75,7 @@ build_command()
     assert_eq(d.destination, None)
     assert(d.future)
 
-@test("serve adds a host, a port and live reload")
+@test("serve adds a host and a port, and accepts the older -L")
 serve_command()
     val o = read("serve -s site --host 0.0.0.0 -p 9000 -L").expect("read").command match
         Serve(o) -> o
@@ -84,13 +84,12 @@ serve_command()
     assert_eq(o.build.source, "site")
     assert_eq(o.host, "0.0.0.0")
     assert_eq(o.port, 9000)
-    assert(o.live_reload)
 
     val d = read("serve").expect("read").command match
         Serve(o) -> o
         _ -> panic("not a serve")
 
-    assert_eq(d.host, "localhost")
+    assert_eq(d.host, "127.0.0.1")
     assert_eq(d.port, 8080)
 
     for bad in ["0", "65536", "http", "-1"]
@@ -133,7 +132,7 @@ refusals()
     assert_eq(refusal("--nope build"), "unknown option --nope (try 'juicer --help')")
     assert_eq(refusal("config -s"), "-s requires a value (try 'juicer config --help')")
 
-@test("config succeeds, and a mistake or a command that is not built yet exits 1")
+@test("config and build succeed, and a mistake exits 1")
 exit_statuses()
     val f = fixture()
 
@@ -141,7 +140,7 @@ exit_statuses()
 
     assert_eq(run(["juicer", "config", "-s", f.dir]), 0)
     assert_eq(run(["juicer", "build", "-s", f.dir]), 1)
-    assert_eq(run(["juicer", "serve", "-s", f.dir]), 1)
+    assert_eq(run(["juicer", "serve", "-s", sysl.path.join(f.dir, "none")]), 1)
     assert(!sysl.fs.exists(sysl.path.join(f.dir, "public")), "nothing is written")
 
     f.write("layouts/_default/folder.html", "{{ .page.title }}")
