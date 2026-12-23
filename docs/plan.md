@@ -506,3 +506,11 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | T7 | A `button` whose address begins with `/` is given the site's base path | It led out of a site that is not at the top of its host | – |
 | T8 | A theme links to tags with `relLangURL` and `slugify`, in `juicerblog`, `juicercook`, `juicerpodcast` and `juicerwiki` | Each language has its own tags (C13) | – |
 | T9 | The search of `juicerdocs` shows the pages of the reader's language and those in none | – | Pages of every language, the reader's first |
+
+<!-- themes-posts -->
+| TP1 | `juicerblog`, `juicerchurch`, `juicercafe` and `juicerpodcast` link to their own pages, such as `/about/` and `/events/`, with `relLangURL`. An address that a site writes in its settings or a page, such as one in `topnav`, goes through `relURL` | The theme knows that its links are to pages. An address in the settings may be a file's, and each language can have its own | `relURL` for all, which leads to the default language |
+| TP2 | The footer of `juicerblog` links to the feed unless feeds are off. It is one word more than the Scala version shows | The link depended on `feeds`, which a site has no need to set, so it was never seen | – |
+| TP3 | Images and sound named in settings and front matter, such as `avatar`, `photos` and `audioURL`, go through `relURL`, and through `absURL` in the structured data, whose other addresses are whole ones too | They led out of a site that is not at the top of its host | – |
+| TP4 | These themes style GitHub's alerts with one rule and one colour for each kind, mixed for border and ground | They had no styles for them | A copy of the rules of `juicerdocs`, with its icons |
+| TP5 | A post with highlighted code may show a shorter reading time than before | The Scala juicer counts each coloured piece of code as a word | – |
+| TP6 | The calendar of `juicerchurch` says `December` | The released Scala binary says `M12`, as it has no names of months | – |
