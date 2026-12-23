@@ -1,0 +1,95 @@
+module sh.sysl.juicer
+@tests
+
+import sh.sysl.squiggly
+
+// A number that a document gives prints as it was written, wherever it was written, and is the same
+// number to compare and calculate with.
+
+// What a page at the top of a site shows of a layout, or what the build complains of.
+private shown(f: Fixture, layout: string) -> string
+    f.write("layouts/_default/folder.html", layout)
+
+    val said = f.build()
+
+    if said == "built" then f.out("index.html") else said
+
+@test("a number in front matter prints as it was written, wherever it is nested")
+front_matter_numbers()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/_index.md", "---\nversion: 1.10\ncode: 007\nhex: 0x10\nplus: +5\nsmall: -0.50\n" +
+                                 "big: 9223372036854775808\nall: [2.00, 3]\nin: {at: 4.50}\n---\n")
+
+    assert_eq(shown(f, "{{ .page.version }} {{ .page.code }} {{ .page.hex }} {{ .page.plus }} {{ .page.small }} " +
+                       "{{ .page.big }} {{ for n <- .page.all }}{{ n }};{{ end }} {{ .page.in.at }}"),
+              "1.10 007 0x10 +5 -0.50 9223372036854775808 2.00;3; 4.50")
+
+@test("a number that prints as it was written still compares and calculates by its value")
+numbers_by_value()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/_index.md", "---\nversion: 1.10\ncode: 007\n---\n")
+
+    assert_eq(shown(f, "{{ if .page.version = 1.1 }}same{{ end }} {{ .page.version + 1 }} {{ .page.code + 1 }}"),
+              "same 2.1 8")
+
+@test("a number in a setting prints as it was written, in a table and a list too")
+setting_numbers()
+    val f = fixture("version = 1.10\nhex = 0x1F\nbig = 1_000\nlist = [2.00, 3]\n\n[params]\nat = 4.50\n")
+
+    defer f.remove()
+
+    assert_eq(shown(f, "{{ .site.version }} {{ .site.hex }} {{ .site.big }} " +
+                       "{{ for n <- .site.list }}{{ n }};{{ end }} {{ .site.params.at }} {{ .site.version + 1 }}"),
+              "1.10 0x1F 1_000 2.00;3; 4.50 2.1")
+
+@test("config prints a number as its file has it")
+config_numbers()
+    val f = fixture("version = 1.10\nlist = [2.00, [0x1F], { a = 1.50 }]\n\n[params]\nat = 4.50\nnone = []\nempty = {}\n")
+
+    defer f.remove()
+
+    val text = describe_config(f.config().expect("a configuration"))
+
+    for line in ["  version = 1.10\n", "  list = [2.00, [0x1F], { a = 1.50 }]\n",
+                 "  params = { at = 4.50, none = [], empty = {} }\n"]
+        assert(text.contains(line), s"'$line' should be in:\n$text")
+
+@test("a number in a data file prints as it was written, from TOML and from YAML")
+data_numbers()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("data/t.toml", "version = 1.10\nlist = [2.00, 0x1F]\n\n[[release]]\nat = 4.50\n")
+    f.write("data/y.yaml", "version: 1.10\nlist: [2.00, 007]\nrelease:\n  - at: 4.50\n")
+
+    val one = "{{ .site.data.@.version }} {{ for n <- .site.data.@.list }}{{ n }};{{ end }} " +
+              "{{ for r <- .site.data.@.release }}{{ r.at }}{{ end }}"
+
+    assert_eq(shown(f, one.replace_all("@", "t") + "|" + one.replace_all("@", "y")),
+              "1.10 2.00;0x1F; 4.50|1.10 2.00;007; 4.50")
+
+@test("a theme's data file keeps its numbers' text")
+theme_data_numbers()
+    val f = fixture("theme = \"one\"\n")
+
+    defer f.remove()
+
+    f.write("themes/one/data/t.toml", "version = 1.10\n")
+    f.write("themes/one/data/y.yml", "version: 2.10\n")
+
+    assert_eq(shown(f, "{{ .site.data.t.version }} {{ .site.data.y.version }}"), "1.10 2.10")
+
+@test("a weight and a headingShift that are written with more digits are still those numbers")
+numbers_juicer_reads()
+    val places = no_places("a.md")
+    val front = divide("a.md", "---\nheadingShift: 002\n---\n").expect("front matter").front
+
+    assert_eq(Markup(0, new_grammars()).page_shift(front, places, sysl.buf.buf()), 2)
+    assert_eq(squiggly.text_of(front.get("headingShift").expect("a setting")), "002")

@@ -23,12 +23,12 @@ this repository writes. Versions are the packages' latest tags.
 | Config: a baseline (`simple`, `standard`, `norme`) overlaid by every top-level `*.toml` in name order | `BaseConfigs.scala`, `App.scala`, `ConfigWrapper.scala` | toml 0.1.6, new typed config |
 | Source walk into a manifest: content, data, layouts, partials, shortcodes, static, bundle assets | `Process.scala` | `sysl.fs.walk`, `sysl.path`, new |
 | Theme chain through `inherits`, site files winning | `Process.scala` (`resolveThemeChain`) | new |
-| YAML front matter and data files; drafts | `Process.scala`, `package.scala` | yaml 0.2.0, toml 0.2.0 |
-| Markdown | `package.scala` (`buildMarkdownConfig`) | markdown 0.5.4, except attributes (gap 4) |
-| Emoji shortcodes | markdown's `EmojiConfig` | markdown 0.5.4 `emoji()` |
+| YAML front matter and data files; drafts | `Process.scala`, `package.scala` | yaml 0.2.0, toml 0.3.0 |
+| Markdown | `package.scala` (`buildMarkdownConfig`) | markdown 0.5.6, except attributes (gap 4) |
+| Emoji shortcodes | markdown's `EmojiConfig` | markdown 0.5.6 `emoji()` |
 | Heading shift, unique ids, table of contents, link rewriting | `BuildSupport.scala`, `package.scala` | markdown's `Doc` (`walk`, `set_kind`), `heading_ids()`, new |
 | Highlighting from site and theme grammars, with language aliases | `package.scala` (`loadHighlighters`) | highlighter 0.4.0, a few aliases of juicer's own |
-| Templates, layouts, partials | squiggly | squiggly 0.2.0 |
+| Templates, layouts, partials | squiggly | squiggly 0.3.0 |
 | Host functions: `relURL`, `absURL`, `relLangURL`, `absLangURL`, `markdownify`, `imageDims`, `imageVariants`, `srcset`, `asset`, `ogTags`, `i18n` | `BuildSupport.scala` | new, through `Engine.define` |
 | Shortcodes: the immediate `[= =]` pass and the deferred `[~ ~]` pass | `Preprocessor.scala`, `ShortcodeParser.scala` | new |
 | Permalinks, section graph, cascade, ordering, previous/next, breadcrumbs | `SiteBuild.scala` | new |
@@ -75,20 +75,14 @@ Each is fixed in the repository named, not worked around here.
 | 4 | No attribute syntax in markdown | `## Hello {#own .big}` renders as `<h2 id="hello-own-big">Hello {#own .big}</h2>`, and `{width=30}` after an image stays as text | markdown | nothing (decision 1) |
 | 5 | squiggly 0.1.5 does not build with json 0.5.0 | `enum 'Json' has no variant 'Real'` at `convert.sysl:53`. It builds with json 0.2.6 | squiggly | nothing: fixed in squiggly 0.2.0, which juicer uses |
 | 6 | No Linux x86-64 build of sysl | The 0.23.0 release has `darwin-arm64` and `linux-arm64` archives only, and the docs workflows run on `ubuntu-latest`, which is x86-64 | sysl | cut-over in CI |
-| 7 | Code spans after an unmatched run of backticks are lost | ``` A `` b `c` d `e` f ``` leaves `` `e` `` as text; the spec makes it code. `closing_ticks` in `inlines.sysl` goes on recording runs once a search has reached the end, so an earlier run replaces the last one | markdown | nothing; section 3, row 7 |
-| 8 | A quotation mark after `(` or `[` can close instead of open | `("+0")` prints `(”+0”)`, and cmark 0.31.2 `--smart` prints `(“+0”)`. The `open` test in `smart_punctuation.sysl` lacks cmark's exception for a quote after `(` or `[` | markdown | nothing; section 3, row 8 |
+| 7 | Code spans after an unmatched run of backticks are lost | ``` A `` b `c` d `e` f ``` leaves `` `e` `` as text; the spec makes it code. `closing_ticks` in `inlines.sysl` goes on recording runs once a search has reached the end, so an earlier run replaces the last one | markdown | nothing: fixed in markdown 0.5.6, which juicer uses |
+| 8 | A quotation mark after `(` or `[` can close instead of open | `("+0")` prints `(”+0”)`, and cmark 0.31.2 `--smart` prints `(“+0”)`. The `open` test in `smart_punctuation.sysl` lacks cmark's exception for a quote after `(` or `[` | markdown | nothing: fixed in markdown 0.5.6, which juicer uses |
 | 9 | A parsed TOML or YAML value did not say where it was | `title = 3` parsed to `Entry(key: "title", value: Int(3))`, with no position, so a value of the wrong type was reported without a line | toml, yaml | nothing: fixed by `parse_located` in toml 0.2.0 and yaml 0.2.0, which juicer uses |
-| 10 | YAML numbers lost the text they were written as | `version: 1.10` read as `1.1` and the key `007` as `7`. The Scala juicer keeps `1.10` | yaml | nothing in yaml: fixed in 0.2.0. Keys keep their text in juicer; values wait for gap 13 |
+| 10 | YAML numbers lost the text they were written as | `version: 1.10` read as `1.1` and the key `007` as `7`. The Scala juicer keeps `1.10` | yaml | nothing in yaml: fixed in 0.2.0. Keys and values keep their text in juicer (gap 13) |
 | 11 | A key given twice in a YAML mapping was accepted | `a: 1`, `a: 2` parsed to a map with both entries; YAML 1.2 requires keys to be unique | yaml | nothing: yaml 0.2.0 refuses it, naming both lines |
 | 12 | One grammar cannot include another | With highlighter 0.3.1, `{"scopeName":"text.html","patterns":[{"include":"source.css"}]}` left its CSS uncoloured, with no warning | highlighter | nothing: fixed in highlighter 0.4.0, which juicer uses |
-| 13 | A template's number cannot keep the text it was written as | `Value` has `Int(n: long)` and `Real(x: real)` only, so `version: 1.10` prints as `1.1`, `code: 007` as `7`, and `9223372036854775808` without its last digits. Holding the text as a `Str` would print it, and stop it comparing and calculating as a number | squiggly | unquoted version numbers in front matter and data; one ignored test |
-| 14 | A TOML number loses the text it was written as | `version = 1.10` is `Float(x: 1.1)`; `Value` has no text beside it, as yaml 0.2.0's has | toml | the same in `site.toml` and TOML data, once gap 13 is closed |
-
-What squiggly owes: `Int(n: long, text: Option[string])` and `Real(x: real, text: Option[string])`. The text
-is what the document has, and `None` for a number a template computed. Printing uses it; equality, order,
-arithmetic, truth and `jsonify` use the value. A field on the two variants, rather than a third number
-variant, makes the compiler name every `match` that has to change, where a new variant would fall into
-each `_` arm.
+| 13 | A template's number cannot keep the text it was written as | `Value` has `Int(n: long)` and `Real(x: real)` only, so `version: 1.10` prints as `1.1`, `code: 007` as `7`, and `9223372036854775808` without its last digits. Holding the text as a `Str` would print it, and stop it comparing and calculating as a number | squiggly | nothing: fixed in squiggly 0.3.0, which juicer uses |
+| 14 | A TOML number loses the text it was written as | `version = 1.10` is `Float(x: 1.1)`; `Value` has no text beside it, as yaml 0.2.0's has | toml | nothing: fixed by `Node.text` in toml 0.3.0, which juicer uses |
 
 What httpd owes: an importable module; a handler that receives the request (method, path, query) and
 answers a status, headers and body; a handler that may wait, for the long-poll; and an "address in
@@ -382,7 +376,7 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 29 | A setting a page inherits is reported with the page's name and no line | It is not written in that page | Line 1, which would be false |
 | 30 | Two keys of a YAML mapping with one name, such as `1` and `"1"`, are an error naming both lines | A template could reach only one of them | Keeping the last in silence |
 | 31 | A YAML key that is a list or a mapping is an error | It has no name for a template to use, and it is mostly an unquoted `{{ … }}` | The text it would print as |
-| 32 | A number in front matter or data stays a number, and prints as its value until gap 13 is closed | Text would print right and then compare and calculate wrong | Holding it as text; guessing which numbers are versions |
+| 32 | A number in front matter, a setting or data stays a number, and prints as it was written | Text would print right and then compare and calculate wrong | Holding it as text; guessing which numbers are versions |
 | 33 | What an index passes down is merged into a page's front matter before anything reads it, so `draft`, `date`, `layout` and `headingShift` can all be passed down. A `cascade` that is not a map is a warning | One front matter for the whole build | The Scala juicer's rule: drafts, future dates and `headingShift` go by the page's own front matter alone |
 | 34 | A draft index still passes down what it has | Its pages are published, and should not change when it is | – |
 | 35 | Pages of one weight, or of none, are in order of their names on disk | A leading number, which addresses leave out, then orders them as it orders the files | The Scala juicer's order, by the name in the address |
@@ -395,3 +389,6 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 42 | A missing anchor on a page that exists is not reported | An `id` may come from raw HTML, a shortcode or a layout | – |
 | 43 | A relative link may also be written as an address, `next/` beside `02-next.md`, and gets the page's address with its last slash | The Scala juicer finds only names on disk, and drops the slash | – |
 | 44 | The line of a link that a shortcode wrote, or that is in the body of a `[= =]` call, is the call's | The template decides what becomes of the body, so its lines cannot be followed | – |
+
+<!-- numbers -->
+| N1 | A `draft` that is not true or false, an empty one included, is an error at its line, in a page and in a `cascade`, whether or not drafts are asked for | `draft: yes` and `draft: "true"` are text in YAML 1.2, and such a page was published without a word | A warning, which still publishes the page; reading `yes` as true |

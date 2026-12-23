@@ -1,7 +1,7 @@
 module sh.sysl.juicer
 
 import sh.sysl.parsing.{Diagnostic, Source, Span}
-import sysl.fs.{IoError, read_bytes}
+import sysl.fs.{IoError, current_dir, read_bytes}
 import sysl.path.relative_to
 import sysl.text.from_utf8
 
@@ -20,7 +20,20 @@ struct BuildError
     seen_from(self, dir: string) -> BuildError = self.file match
         Some(f) -> BuildError(self.message, Some(path_from(dir, f)), self.line, self.column)
         None -> self
+
+    /** The error as it is reported, its file named from the current directory. */
+    seen_here(self) -> BuildError = current_dir() match
+        Ok(here) -> self.seen_from(here)
+        Err(_) -> self
 end BuildError
+
+/** The text of a warning about `e`, which names a file as an error that is reported does. */
+private[juicer] warning(e: BuildError) -> string = e.seen_here().to_string()
+
+/** A file or directory that a message names, as someone in the current directory would name it. */
+private[juicer] path_here(file: string) -> string = current_dir() match
+    Ok(here) -> path_from(here, file)
+    Err(_) -> file
 
 /** `<file>:<line>: <message>`, leaving out what is not known. */
 impl Display for BuildError
