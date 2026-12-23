@@ -142,8 +142,6 @@ exit_statuses()
     assert_eq(run(["juicer", "config", "-s", f.dir]), 0)
     assert_eq(run(["juicer", "build", "-s", f.dir]), 1)
     assert_eq(run(["juicer", "serve", "-s", f.dir]), 1)
-    assert_eq(run(["juicer", "theme", "add", "https://x/y.git"]), 1)
-    assert_eq(run(["juicer", "theme", "upgrade"]), 1)
     assert(!sysl.fs.exists(sysl.path.join(f.dir, "public")), "nothing is written")
 
     f.write("site.toml", "title = \n")

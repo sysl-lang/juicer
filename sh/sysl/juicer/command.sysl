@@ -259,11 +259,11 @@ private execute(i: Invocation) -> Result[unit, BuildError] = i.command match
         Ok(())
     Build(o) -> check_site(i, o, "build")
     Serve(o) -> check_site(i, o.build, "serve")
-    ThemeAdd(_) -> Err(unbuilt("theme add"))
-    ThemeUpgrade(_) -> Err(unbuilt("theme upgrade"))
+    ThemeAdd(o) -> add_theme_from(load_config(o.source, i.base, i.base_url)?, o, terminal())
+    ThemeUpgrade(o) -> upgrade_themes(load_config(o.source, i.base, i.base_url)?, o, terminal())
 
-private unbuilt(command: string) -> BuildError =
-    mistake(s"'$command' is not available in this version")
+private terminal() -> Console =
+    Console((text) -> println(text), (text) -> eprintln(s"juicer: warning: $text"))
 
 /** Read the whole site, reporting any mistake in it, and then refuse: there is no renderer. */
 private check_site(i: Invocation, o: BuildOptions, command: string) -> Result[unit, BuildError]
