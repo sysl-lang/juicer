@@ -1,0 +1,965 @@
+module sh.sysl.juicer
+
+import sh.sysl.squiggly
+import sh.sysl.toml
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.path.join
+import sysl.text.{Search, split, to_lower}
+import sysl.time.{Date, Instant, Offset, Weekday, at_offset, day_of, days_in_month, month_name, month_of, weekday, weekday_name, year_of}
+
+// What the pages of a site make together: the terms they are tagged with, their authors, the series
+// they are parts of, the posts and the years they are from, the events and the calendar those fill, and
+// the photos. Templates see them in `.site`, and some have pages of their own, each written only where
+// there is a layout for it.
+//
+// Every list is in an order that the content alone decides. A page that says no date has its file's,
+// which differs from one copy of a site to another, so such pages are after those that say one and in
+// the order of their paths.
+
+private[juicer] struct Collections
+    private taxonomies: Buf[&Taxonomy]
+    private registry: Registry
+
+    /** Those authors of the registry who have a page, in its order, each with `count`, `pages` and `url`. */
+    authors: Buf[(string, squiggly.Value)]
+    private years: Buf[Year]
+
+    /** Whether the years and months have pages of their own. */
+    date_archives: bool
+    posts: squiggly.Value
+    events: squiggly.Value
+    calendar: squiggly.Value
+    photos: squiggly.Value
+
+    /** Put the collections in `.site`. A taxonomy of the site's own may not hide what is there. */
+    add_to(self, site: squiggly.Value, config: Config) -> Result[unit, BuildError]
+        site.put("posts", self.posts)
+        site.put("pagesByYear", list_of_years(self.years))
+        site.put("events", self.events)
+        site.put("calendar", self.calendar)
+        site.put("photos", self.photos)
+        site.put("authorsPath", squiggly.Str(self.registry.dir))
+
+        val everyone = squiggly.new_list()
+
+        for (_, record) in self.registry.records do everyone.push(record)
+
+        site.put("authorRegistry", everyone)
+
+        val writing = squiggly.new_list()
+
+        for (_, record) in self.authors do writing.push(record)
+
+        site.put("authors", writing)
+
+        for t in self.taxonomies
+            if t.setting.is_some() && site.get(t.plural).is_some() then
+                return Err(t.wrong(config, s"cannot be '${t.plural}': '.site.${t.plural}' is something else already"))
+
+            site.put(t.plural, t.data())
+
+        Ok(())
+    end add_to
+
+    /** Make the pages that the collections have of their own, those that there is a layout for. */
+    make_pages(self, host: Host, site: squiggly.Value, out: Outputs) -> Result[unit, BuildError]
+        val w = Writer(host, site, out)
+
+        for t in self.taxonomies
+            if t.terms.is_empty() then continue
+
+            w.write(s"/${t.plural}/", s"${t.name}-list", s"the list of ${t.plural}",
+                    [("kind", squiggly.Str(s"${t.name}-list")), ("terms", t.data())])?
+
+            for term in t.terms
+                w.write(s"/${t.plural}/${term.slug}/", s"${t.name}-page", s"the page of the ${t.name} '${term.name}'",
+                        [("kind", squiggly.Str(t.name)), ("term", term.data)])?
+        end for
+
+        // Whoever is in the registry is listed, for a page of a site's staff, but only those who wrote
+        // something have a page.
+        if self.registry.records.len() > 0 then
+            w.write(self.registry.dir, "author-list", "the list of authors",
+                    [("authors", site.get("authors").unwrap_or(squiggly.Null))])?
+
+        for (id, record) in self.authors
+            w.write(s"${self.registry.dir}$id/", "author-page", s"the page of the author '$id'", [("author", record)])?
+
+        if !self.date_archives then return Ok(())
+
+        for y in self.years
+            val year = squiggly.Int(y.year)
+            val months = squiggly.new_list()
+
+            for m in y.months do months.push(m.data)
+
+            w.write(s"/${digits(y.year, 4)}/", "date-year", s"the page of the year ${y.year}",
+                    [("year", year), ("pages", y.pages), ("months", months)])?
+
+            for m in y.months
+                val name = month_name(m.month)
+
+                w.write(m.url, "date-month", s"the page of $name ${y.year}",
+                        [("year", year), ("month", squiggly.Int(m.month)), ("monthName", squiggly.Str(name)),
+                         ("pages", m.pages)])?
+        end for
+
+        Ok(())
+    end make_pages
+end Collections
+
+/** What writes a collection's pages. */
+private struct Writer
+    host: Host
+    site: squiggly.Value
+    out: Outputs
+
+    /** Write the page at `url` by `layout`, if there is one, which is the whole of the page: the base
+     * layout is not put around it. It sees `.site` and `data`. `what` is the page as an error names it.
+     */
+    write(self, url: string, layout: string, what: string,
+          data: []const (string, squiggly.Value)) -> Result[unit, BuildError]
+        val t = self.host.layout([], layout)? match
+            Some(t) -> t
+            None -> return Ok(())
+        val seen = squiggly.new_obj()
+
+        seen.put("site", self.site)
+
+        for (key, v) in data do seen.put(key, v)
+
+        self.out.add_generated(url, self.host.render(t, seen)?, what)
+    end write
+end Writer
+
+/** Collect from the pages of a site, putting in the pages' own records their authors and series. */
+private[juicer] collect(config: Config, pages: Buf[&Described], now: Instant,
+                        warnings: Buf[string]) -> Result[Collections, BuildError]
+    val s = config.settings
+    val at = address(config.base_url)
+    val registry = read_registry(config)?
+
+    set_authors(registry, pages, warnings)
+    set_series(pages, warnings)
+
+    val newest = in_order(pages, true)
+    val taxonomies = read_taxonomies(config)?
+
+    for t in taxonomies do collect_terms(*t, newest, at, warnings)
+
+    val posts = chosen(newest, p -> p.parsed.date.given && !p.parsed.page.is_index && !is_static(p.parsed.front))
+    val section = s.text("eventsSection", "events")?
+    val events = chosen(in_order(pages, false), p ->
+        p.parsed.date.given && !p.parsed.page.is_index && in_section(*p.parsed.page, section))
+    val months = s.number("calendarMonths", 12)?
+
+    if months < 0 then return Err(s.wrong("calendarMonths", "'calendarMonths' cannot be less than 0"))
+
+    Ok(Collections(
+        taxonomies = taxonomies,
+        registry = registry,
+        authors = authors_with_pages(registry, newest, at),
+        years = by_year(posts, at),
+        date_archives = s.truth("dateArchives")?,
+        posts = records(posts),
+        events = records(events),
+        calendar = calendar(events, at_offset(now, Offset(0)).date, months, warnings),
+        photos = photos(newest, warnings)))
+end collect
+
+/** Whether a page is in the section called `name` at the top of the site, or in one under it. */
+private[juicer] in_section(page: Page, name: string) -> bool = page.section.len > 0 && page.section[0] == name
+
+private is_static(front: squiggly.Value) -> bool = front.get("static") match
+    Some(squiggly.Bool(b)) -> b
+    Some(squiggly.Str(s)) -> s == "true"
+    _ -> false
+
+/** The pages by date, the newest or the oldest first, then those that do not say one. Pages of one
+ * moment are in the order of their paths.
+ */
+private in_order(pages: Buf[&Described], newest: bool) -> Buf[&Described]
+    val out: Buf[&Described] = buf()
+
+    out.extend(pages.view())
+    out.sort_stable_by((a, b) -> comes_before(*a.parsed, *b.parsed, newest))
+    out
+
+private comes_before(a: ParsedPage, b: ParsedPage, newest: bool) -> bool
+    if a.date.given != b.date.given then return a.date.given
+
+    if a.date.given && a.date.at != b.date.at then
+        return if newest then b.date.at < a.date.at else a.date.at < b.date.at
+
+    a.page.rel < b.page.rel
+
+private chosen(pages: Buf[&Described], wanted: &Fn(&Described) -> bool) -> Buf[&Described]
+    val out: Buf[&Described] = buf()
+
+    for p in pages do if wanted(p) then out.push(p)
+
+    out
+
+private records(pages: Buf[&Described]) -> squiggly.Value
+    val out = squiggly.new_list()
+
+    for p in pages do out.push(p.record)
+
+    out
+
+/** The strings under `key` in a page's front matter: one, or a list of them. A whole number is taken as
+ * it is written. Anything else is a warning and is left out, since a number such as `3.10` has lost the
+ * last figure that its author wrote.
+ */
+private strings_under(p: Described, key: string, warnings: Buf[string]) -> Buf[string]
+    val out: Buf[string] = buf()
+    val take = (v: squiggly.Value) -> v match
+        squiggly.Str(s) -> if s.trim() != "" then out.push(s.trim())
+        squiggly.Int(n) -> out.push(n.to_string())
+        squiggly.Null -> ()
+        _ ->
+            val why = s"'$key' must be a string or a list of strings, and this has ${v.kind()}, " +
+                      s"${squiggly.text_of(v)}; it is left out"
+
+            warnings.push(p.parsed.page.places.wrong(key, why).to_string())
+
+    p.parsed.front.get(key).unwrap_or(squiggly.Null) match
+        squiggly.List(items) -> for v in items do take(v)
+        v -> take(v)
+
+    out
+end strings_under
+
+private warn(p: Described, key: string, why: string, warnings: Buf[string]) =
+    warnings.push(p.parsed.page.places.wrong(key, why).to_string())
+
+// ## Taxonomies
+
+/** One way that pages are grouped: by the terms under `plural` in their front matter. */
+private struct Taxonomy
+    /** What one term is called, which names the layouts: `tag`, of `tag-list` and `tag-page`. */
+    name: string
+
+    /** The key in front matter and in `.site`, and the directory of its pages: `tags`. */
+    plural: string
+
+    /** Where the site defines it, if it does. */
+    setting: Option[toml.Node]
+
+    /** The most used first, and those used as much by name. */
+    terms: Buf[&Term]
+
+    data(self) -> squiggly.Value
+        val out = squiggly.new_list()
+
+        for t in self.terms do out.push(t.data)
+
+        out
+
+    wrong(self, config: Config, what: string) -> BuildError
+        val message = s"the taxonomy '${self.name}' $what"
+
+        self.setting match
+            Some(n) -> config.settings.wrong_at("taxonomies", n, message)
+            None -> config.settings.wrong("taxonomies", message)
+end Taxonomy
+
+private struct Term
+    slug: string
+    name: string
+    pages: Buf[&Described]
+    spellings: Buf[&Spelling]
+
+    /** What a template sees: `name`, `slug`, `url`, `count` and `pages`, the newest first. */
+    data: squiggly.Value
+
+/** A way that some pages write a term. */
+private struct Spelling
+    text: string
+    first: &Described
+    count: usize
+
+/** Tags and categories, and those the configuration defines: `[taxonomies]` with the name of one term
+ * for each key and, for its value, the name of them all, such as `cuisine = "cuisines"`.
+ */
+private read_taxonomies(config: Config) -> Result[Buf[&Taxonomy], BuildError]
+    val out: Buf[&Taxonomy] = buf()
+
+    out.push(Taxonomy("tag", "tags", None, buf()))
+    out.push(Taxonomy("category", "categories", None, buf()))
+
+    val table = config.settings.node("taxonomies") match
+        None -> return Ok(out)
+        Some(n) -> n
+
+    if !(table.value is toml.Table(_)) then
+        return Err(config.settings.wrong("taxonomies", "'taxonomies' must be a table such as { cuisine = \"cuisines\" }"))
+
+    for f in table.fields
+        val plural = f.node.value match
+            toml.Str(s) -> s
+            _ -> return Err(config.settings.wrong_at("taxonomies", f.node, s"'${f.key}' in 'taxonomies' must be a string"))
+        val t: &Taxonomy = Taxonomy(f.key, plural, Some(f.node), buf())
+
+        if !is_plain_name(f.key) || !is_plain_name(plural) then
+            return Err(t.wrong(config, "and the name of its terms may have only letters, digits, '-' and '_'"))
+
+        var again = false
+
+        for other in out
+            if other.name == t.name && other.plural == t.plural then again = true
+            else if other.name == t.name || other.plural == t.plural then
+                return Err(t.wrong(config, s"cannot be '$plural': there is '${other.name}' of '${other.plural}' already"))
+
+        if !again then out.push(t)
+    end for
+
+    Ok(out)
+end read_taxonomies
+
+private is_plain_name(s: string) -> bool
+    for c in s.bytes do if !(c.is_lower() || c.is_upper() || c.is_digit() || c == u8('-') || c == u8('_')) then return false
+
+    s != ""
+
+/** Gather the terms of `t` from `pages`, which are the newest first.
+ *
+ * Terms that come to one address are one term, which has the pages of them all, each once. Its name is
+ * the spelling that most pages use, or, of those used as much, the first in alphabetical order with
+ * capitals before small letters. It is a warning where they differ in more than their capitals, as
+ * `C++` and `C#` do.
+ */
+private collect_terms(t: Taxonomy, pages: Buf[&Described], at: Address, warnings: Buf[string])
+    val by_slug: Map[string, &Term] = map()
+
+    for p in pages
+        if p.parsed.page.is_index then continue
+
+        for text in strings_under(*p, t.plural, warnings)
+            val slug = squiggly.slugify(text)
+
+            if slug == "-" then
+                warn(*p, t.plural, s"the ${t.name} '$text' has no Latin letter or digit to make an address of; it is left out", warnings)
+                continue
+
+            val term = by_slug.get(slug) match
+                Some(known) -> known
+                None ->
+                    val fresh: &Term = Term(slug, text, buf(), buf(), squiggly.new_obj())
+
+                    by_slug.put(slug, fresh)
+                    t.terms.push(fresh)
+                    fresh
+
+            add_spelling(*term, text, p)
+
+            // One page's terms are together.
+            if term.pages.is_empty() || term.pages[term.pages.len() - 1].place.url != p.place.url then term.pages.push(p)
+        end for
+    end for
+
+    for term in t.terms
+        settle_name(term, t, warnings)
+
+        term.data.put("name", squiggly.Str(term.name))
+        term.data.put("slug", squiggly.Str(term.slug))
+        term.data.put("url", squiggly.Str(at.path_to(s"/${t.plural}/${term.slug}/")))
+        term.data.put("count", squiggly.Int(long(term.pages.len())))
+        term.data.put("pages", records(term.pages))
+
+    t.terms.sort_stable_by((a, b) ->
+        if a.pages.len() != b.pages.len() then a.pages.len() > b.pages.len() else a.name < b.name)
+end collect_terms
+
+private add_spelling(term: Term, text: string, p: &Described)
+    for s in term.spellings
+        if s.text == text then
+            s.count += 1
+            return
+
+    term.spellings.push(Spelling(text, p, 1))
+
+private settle_name(term: &Term, t: Taxonomy, warnings: Buf[string])
+    val all = term.spellings
+
+    all.sort_stable_by((a, b) -> if a.count != b.count then a.count > b.count else a.text < b.text)
+    term.name = all[0].text
+
+    for i in 1..<all.len()
+        val s = all[i]
+
+        if to_lower(s.text) != to_lower(term.name) then
+            warn(*s.first, t.plural, s"the ${t.name} '${s.text}' has the address of '${term.name}', " +
+                                     s"/${t.plural}/${term.slug}/, so the two are one ${t.name}", warnings)
+end settle_name
+
+// ## Authors
+
+/** The people in the configuration's `[[authors]]`, in its order, and where their pages are. */
+private struct Registry
+    records: Buf[(string, squiggly.Value)]
+
+    /** From the top of the site, with a slash at both ends. */
+    dir: string
+
+    find(self, id: string) -> Option[squiggly.Value]
+        for (known, record) in self.records do if known == id then return Some(record)
+
+        None
+end Registry
+
+private read_registry(config: Config) -> Result[Registry, BuildError]
+    val s = config.settings
+    val out = Registry(buf(), read_authors_path(config)?)
+    val list = s.node("authors") match
+        None -> return Ok(out)
+        Some(n) -> n
+
+    if !(list.value is toml.Arr(_)) then return Err(s.wrong("authors", "'authors' must be written as [[authors]] tables"))
+
+    for item in list.items
+        if !(item.value is toml.Table(_)) then
+            return Err(s.wrong_at("authors", item, "'authors' must be written as [[authors]] tables"))
+
+        val named = item.get("id") match
+            None -> return Err(s.wrong_at("authors", item, "an author must have an 'id'"))
+            Some(n) -> n
+        val id = named.value.as_str().unwrap_or("")
+
+        // It is a directory's name and is written in addresses as it is.
+        if id == "" || id == "." || id == ".." || has_any(id, "/\\?#%") then
+            return Err(s.wrong_at("authors", named, "an author's 'id' must be a string that can be part of an address, such as \"ed\""))
+
+        for (other, _) in out.records
+            if to_lower(other) == to_lower(id) then
+                return Err(s.wrong_at("authors", named, s"there is an author '$other' already, and '$id' would have the same pages"))
+
+        out.records.push((id, squiggly.from_toml(item.value)))
+    end for
+
+    Ok(out)
+end read_registry
+
+private has_any(s: string, bytes: string) -> bool
+    for b in bytes.bytes do if s.index_of_byte(b).is_some() then return true
+
+    false
+
+/** `authorsPath`, which may be written without its slashes: `team` is `/team/`. */
+private read_authors_path(config: Config) -> Result[string, BuildError]
+    val parts: Buf[string] = buf()
+
+    for part in split(config.settings.text("authorsPath", "/authors/")?.trim(), "/")
+        if part == "." || part == ".." then
+            return Err(config.settings.wrong("authorsPath", s"'authorsPath' cannot hold '$part'"))
+
+        if part != "" then parts.push(part)
+
+    Ok(if parts.is_empty() then "/authors/" else s"/${parts.join("/")}/")
+end read_authors_path
+
+/** Put in each page's records its `authors`, a list of what the registry has of them, and as `author`
+ * the first. One who is not in the registry has only an `id`, which is a warning where there is a
+ * registry.
+ */
+private set_authors(registry: Registry, pages: Buf[&Described], warnings: Buf[string])
+    for p in pages
+        val list = squiggly.new_list()
+
+        for id in author_ids(*p, warnings)
+            list.push(registry.find(id) match
+                Some(record) -> record
+                None ->
+                    if registry.records.len() > 0 then
+                        warn(*p, authors_key(*p), s"no author in the configuration's 'authors' has the id '$id'", warnings)
+
+                    val stub = squiggly.new_obj()
+
+                    stub.put("id", squiggly.Str(id))
+                    stub)
+
+        p.put("authors", list)
+        p.put("author", list.at(0).unwrap_or(squiggly.Null))
+    end for
+end set_authors
+
+/** The key that says who wrote a page: `authors`, or else `author`. */
+private authors_key(p: Described) -> string =
+    if p.parsed.front.get("authors").unwrap_or(squiggly.Null) == squiggly.Null then "author" else "authors"
+
+/** The ids of a page's authors, each once. */
+private author_ids(p: Described, warnings: Buf[string]) -> Buf[string]
+    val out: Buf[string] = buf()
+
+    for id in strings_under(p, authors_key(p), warnings) do if !out.view().contains(id) then out.push(id)
+
+    out
+
+private authors_with_pages(registry: Registry, newest: Buf[&Described], at: Address) -> Buf[(string, squiggly.Value)]
+    val unheard: Buf[string] = buf()
+    val out: Buf[(string, squiggly.Value)] = buf()
+
+    for (id, record) in registry.records
+        // The warnings about these keys have been given.
+        val own = chosen(newest, p -> !p.parsed.page.is_index && author_ids(*p, unheard).view().contains(id))
+
+        if own.is_empty() then continue
+
+        val author = squiggly.new_obj()
+
+        record match
+            squiggly.Obj(entries) -> for e in entries do author.put(e.key, e.value)
+            _ -> ()
+
+        author.put("url", squiggly.Str(at.path_to(s"${registry.dir}$id/")))
+        author.put("count", squiggly.Int(long(own.len())))
+        author.put("pages", records(own))
+        out.push((id, author))
+    end for
+
+    out
+end authors_with_pages
+
+// ## Series
+
+/** Give each page that is part of a series its `series`: the `name`, all the `pages`, those before and
+ * after it as `prev` and `next`, and its place, `index` of `total`. In the records of other pages, and
+ * in the pages of a series, `series` is the name alone.
+ *
+ * Pages with a `seriesOrder` are first, in that order, and then the others, the oldest first.
+ */
+private set_series(pages: Buf[&Described], warnings: Buf[string])
+    val by_name: Map[string, Buf[(Option[real], &Described)]] = map()
+    val names: Buf[string] = buf()
+
+    for p in in_order(pages, false)
+        val name = p.parsed.front.get("series").unwrap_or(squiggly.Null) match
+            squiggly.Str(s) -> s
+            squiggly.Int(n) -> n.to_string()
+            squiggly.Null -> ""
+            v ->
+                warn(*p, "series", s"'series' must be a string, and this is ${v.kind()}; it is ignored", warnings)
+                p.put("series", squiggly.Null)
+                ""
+
+        if name == "" then continue
+
+        val parts = by_name.get(name) match
+            Some(known) -> known
+            None ->
+                val fresh: Buf[(Option[real], &Described)] = buf()
+
+                by_name.put(name, fresh)
+                names.push(name)
+                fresh
+
+        parts.push((series_order(*p, warnings), p))
+    end for
+
+    for name in names
+        val parts = by_name.get(name).expect("a series")
+
+        parts.sort_stable_by((a, b) -> (a.0, b.0) match
+            (Some(x), Some(y)) -> x < y
+            (Some(_), None) -> true
+            _ -> false)
+
+        val all = squiggly.new_list()
+
+        for (_, p) in parts do all.push(p.record)
+
+        for i in 0..<parts.len()
+            val series = squiggly.new_obj()
+
+            series.put("name", squiggly.Str(name))
+            series.put("pages", all)
+            series.put("prev", if i == 0 then squiggly.Null else parts[i - 1].1.record)
+            series.put("next", if i + 1 == parts.len() then squiggly.Null else parts[i + 1].1.record)
+            series.put("index", squiggly.Int(long(i + 1)))
+            series.put("total", squiggly.Int(long(parts.len())))
+            parts[i].1.full.put("series", series)
+    end for
+end set_series
+
+private series_order(p: Described, warnings: Buf[string]) -> Option[real] =
+    p.parsed.front.get("seriesOrder").unwrap_or(squiggly.Null) match
+        squiggly.Null -> None
+        squiggly.Int(n) -> Some(real(n))
+        squiggly.Real(x) -> Some(x)
+        v ->
+            warn(p, "seriesOrder", s"'seriesOrder' must be a number, and this is ${v.kind()}; it is ignored", warnings)
+            None
+
+// ## Years
+
+private struct Year
+    year: int
+    pages: squiggly.Value
+
+    /** Those that have a page, from January on. */
+    months: Buf[Month]
+
+private struct Month
+    month: int
+    url: string
+    pages: squiggly.Value
+
+    /** `month`, `monthName`, `url`, `count` and `pages`. */
+    data: squiggly.Value
+
+/** The day a page is dated, by the clock its date was written with. */
+private day_written(p: Described) -> Date = at_offset(p.parsed.date.at, p.parsed.date.offset).date
+
+/** Posts by the year they are dated, the latest first. */
+private by_year(posts: Buf[&Described], at: Address) -> Buf[Year]
+    val years: Buf[int] = buf()
+
+    for p in posts
+        val y = year_of(day_written(*p))
+
+        if !years.view().contains(y) then years.push(y)
+
+    years.sort_stable_by((a, b) -> a > b)
+
+    val out: Buf[Year] = buf()
+
+    for y in years
+        val inside = chosen(posts, p -> year_of(day_written(*p)) == y)
+        val months: Buf[Month] = buf()
+
+        for m in 1..12
+            val own = chosen(inside, p -> month_of(day_written(*p)) == m)
+
+            if own.is_empty() then continue
+
+            val url = s"/${digits(y, 4)}/${digits(m, 2)}/"
+            val data = squiggly.new_obj()
+
+            data.put("month", squiggly.Int(m))
+            data.put("monthName", squiggly.Str(month_name(m)))
+            data.put("url", squiggly.Str(at.path_to(url)))
+            data.put("count", squiggly.Int(long(own.len())))
+            data.put("pages", records(own))
+            months.push(Month(m, url, records(own), data))
+        end for
+
+        out.push(Year(y, records(inside), months))
+    end for
+
+    out
+end by_year
+
+/** `.site.pagesByYear`: for each year its `year`, `pages` and `count`. */
+private list_of_years(years: Buf[Year]) -> squiggly.Value
+    val out = squiggly.new_list()
+
+    for y in years
+        val item = squiggly.new_obj()
+
+        item.put("year", squiggly.Int(y.year))
+        item.put("pages", y.pages)
+        item.put("count", squiggly.Int(long(y.pages.len())))
+        out.push(item)
+
+    out
+
+// ## Events
+
+/** An event as the calendar has it: on one day or, from that day on, on one day of every week. */
+private struct Happening
+    start: Date
+    weekly: Option[Weekday]
+    record: squiggly.Value
+
+    is_on(self, day: Date) -> bool = self.weekly match
+        None -> day == self.start
+        Some(w) -> !(day < self.start) && weekday(day) == w
+end Happening
+
+private happening(p: Described, warnings: Buf[string]) -> Happening
+    val front = p.parsed.front
+    val start = day_written(p)
+    val weekly = front.get("recurring").unwrap_or(squiggly.Null) match
+        squiggly.Null -> false
+        squiggly.Bool(b) -> b
+        squiggly.Str(s) if s.trim() == "" || to_lower(s.trim()) == "weekly" -> s.trim() != ""
+        v ->
+            warn(p, "recurring", s"'recurring' must be 'weekly', and this is '${squiggly.text_of(v)}'; the calendar has only the first day", warnings)
+            false
+
+    if !weekly then return Happening(start, None, p.record)
+
+    val day = front.get("recurringDay").unwrap_or(squiggly.Null) match
+        squiggly.Null -> weekday(start)
+        v ->
+            weekday_named(squiggly.text_of(v)) match
+                Some(w) -> w
+                None ->
+                    warn(p, "recurringDay", s"'${squiggly.text_of(v)}' is not a day of the week such as Sunday; the day of its 'date' is used", warnings)
+                    weekday(start)
+
+    Happening(start, Some(day), p.record)
+end happening
+
+private weekday_named(name: string) -> Option[Weekday]
+    for i in 0..6 do if to_lower(weekday_name(Weekday(i))) == to_lower(name.trim()) then return Some(Weekday(i))
+
+    None
+
+/** So many months from the one that `today` is in, each `{year, month, monthName, label, weeks}`. A
+ * month is always six weeks of seven days from Sunday, a day being `{day, isToday, events}`, and one
+ * that is outside the month having no `day`.
+ */
+private calendar(events: Buf[&Described], today: Date, months: long, warnings: Buf[string]) -> squiggly.Value
+    val happenings: Buf[Happening] = buf()
+
+    for p in events do happenings.push(happening(*p, warnings))
+
+    val out = squiggly.new_list()
+    var year = year_of(today)
+    var month = month_of(today)
+
+    for _ in 0..<months
+        val first = sysl.time.date(year, month, 1)
+        val before = int(weekday(first))
+        val days = days_in_month(year, month)
+        val weeks = squiggly.new_list()
+
+        for w in 0..<6
+            val week = squiggly.new_list()
+
+            for d in 0..<7
+                val n = w * 7 + d - before + 1
+
+                week.push(if n < 1 || n > days then day_cell(None, today, happenings)
+                          else day_cell(Some(Date(first.day + n - 1)), today, happenings))
+
+            weeks.push(week)
+
+        val item = squiggly.new_obj()
+
+        item.put("year", squiggly.Int(year))
+        item.put("month", squiggly.Int(month))
+        item.put("monthName", squiggly.Str(month_name(month)))
+        item.put("label", squiggly.Str(s"${month_name(month)} $year"))
+        item.put("weeks", weeks)
+        out.push(item)
+
+        if month == 12 then
+            month = 1
+            year += 1
+        else
+            month += 1
+    end for
+
+    out
+end calendar
+
+private day_cell(day: Option[Date], today: Date, happenings: Buf[Happening]) -> squiggly.Value
+    val on = squiggly.new_list()
+    val out = squiggly.new_obj()
+
+    day match
+        Some(d) -> for h in happenings do if h.is_on(d) then on.push(h.record)
+        None -> ()
+
+    out.put("day", day match
+        Some(d) -> squiggly.Int(day_of(d))
+        None -> squiggly.Null)
+    out.put("isToday", squiggly.Bool(day == Some(today)))
+    out.put("events", on)
+    out
+end day_cell
+
+// ## Photos
+
+/** Every photo in the `photos` of a page's front matter, those of the newest page first and each page's
+ * in its own order: `{src, caption, alt, page}`. One is written as an address alone, or as a map with a
+ * `src` and perhaps a `caption` and an `alt`, which is the caption where it is not given.
+ */
+private photos(newest: Buf[&Described], warnings: Buf[string]) -> squiggly.Value
+    val out = squiggly.new_list()
+
+    for p in newest
+        val take = (v: squiggly.Value) ->
+            val src = first_text(v, ["src"])
+            val alone = v match
+                squiggly.Str(s) -> s
+                _ -> ""
+
+            if src == "" && alone == "" then
+                warn(*p, "photos", "each of 'photos' must be an address, or a map with a 'src'; one is left out", warnings)
+            else
+                val photo = squiggly.new_obj()
+
+                photo.put("src", squiggly.Str(if src != "" then src else alone))
+                photo.put("caption", squiggly.Str(first_text(v, ["caption"])))
+                photo.put("alt", squiggly.Str(first_text(v, ["alt", "caption"])))
+                photo.put("page", p.record)
+                out.push(photo)
+
+        p.parsed.front.get("photos").unwrap_or(squiggly.Null) match
+            squiggly.Null -> ()
+            squiggly.List(items) -> for v in items do take(v)
+            v -> take(v)
+    end for
+
+    out
+end photos
+
+// ## A section a page at a time
+
+/** One page of a section's list. */
+private struct Slice
+    /** Its address from the section's, empty for the first and then `page/2/`. */
+    rel: string
+
+    /** What a template sees as `.section`: what the section has, and `paginator`. */
+    section: squiggly.Value
+
+/** Lay out a section's index page, and after it the other pages of its list.
+ *
+ * `.section.paginator` has some of the section's pages as `pages`, and `current` of `total`, `url`,
+ * `first`, `last`, `prevURL` and `nextURL`, the last two empty where there is none. The site's
+ * `paginate` says how many are on a page, 10 if it does not and all of them if it says 0, and its
+ * `sortBy` how they are ordered; a section's front matter may say otherwise. A layout that shows
+ * nothing of the paginator would write one page again and again, so then there is only the first.
+ */
+private[juicer] lay_out_section(host: Host, p: Described, f: Finished, section: Section, pages: Buf[&Described],
+                                site: squiggly.Value, out: Outputs) -> Result[unit, BuildError]
+    val slices = section_slices(host.site.config, p, section, pages, out.warnings)?
+    val first = lay_out(host, p, f, slices[0].section, site)?
+
+    out.add_page(p.place.file, first, p.parsed.page.path)?
+
+    for i in 1..<slices.len()
+        val s = slices[i]
+        val text = lay_out(host, p, f, s.section, site)?
+
+        if i == 1 && text == first then return Ok(())
+
+        // Beside the section's own page, which `htmlDir` may have put away from its address.
+        val file = p.place.file[0..<p.place.file.len - "index.html".len] + s.rel + "index.html"
+
+        out.add_slice(file, p.place.url + s.rel, text, p.parsed.page.path, i + 1)?
+    end for
+
+    Ok(())
+end lay_out_section
+
+/** `.section` for a page that is not an index: its paginator is one page with nothing on it. */
+private[juicer] unpaginated(section: squiggly.Value, url: squiggly.Value) -> squiggly.Value =
+    with_paginator(section, squiggly.new_list(), 1, 1, n -> squiggly.text_of(url))
+
+private section_slices(config: Config, p: Described, section: Section, pages: Buf[&Described],
+                       warnings: Buf[string]) -> Result[Buf[Slice], BuildError]
+    val listed = listed_pages(section, pages, sort_by(config, p, warnings)?)
+    val size = page_size(config, p, warnings)?
+    val base = squiggly.text_of(p.record.get("url").expect("a page's address"))
+    val total = if size == 0 || listed.is_empty() then 1 else (listed.len() + size - 1) / size
+    val out: Buf[Slice] = buf()
+
+    for i in 0..<total
+        val on = squiggly.new_list()
+        val from = i * size
+
+        for n in from..<listed.len()
+            if size > 0 && n >= from + size then break
+
+            on.push(listed[n].record)
+
+        out.push(Slice(slice_path(i + 1), with_paginator(section.data, on, i + 1, total, n -> base + slice_path(n))))
+
+    Ok(out)
+end section_slices
+
+private slice_path(n: usize) -> string = if n == 1 then "" else s"page/$n/"
+
+private with_paginator(section: squiggly.Value, on: squiggly.Value, current: usize, total: usize,
+                       url: &Fn(usize) -> string) -> squiggly.Value
+    val out = squiggly.new_obj()
+    val pager = squiggly.new_obj()
+
+    section match
+        squiggly.Obj(entries) -> for e in entries do out.put(e.key, e.value)
+        _ -> ()
+
+    pager.put("current", squiggly.Int(long(current)))
+    pager.put("total", squiggly.Int(long(total)))
+    pager.put("pages", on)
+    pager.put("url", squiggly.Str(url(current)))
+    pager.put("first", squiggly.Str(url(1)))
+    pager.put("last", squiggly.Str(url(total)))
+    pager.put("prevURL", squiggly.Str(if current == 1 then "" else url(current - 1)))
+    pager.put("nextURL", squiggly.Str(if current == total then "" else url(current + 1)))
+    out.put("paginator", pager)
+    out
+end with_paginator
+
+private enum SortBy
+    /** As `.section.pages` is: by weight, then by name on disk. */
+    ByWeight
+
+    /** The newest first. */
+    ByDate
+    ByTitle
+
+private sort_named(name: string) -> Option[SortBy] = name match
+    "weight" -> Some(ByWeight)
+    "date" -> Some(ByDate)
+    "title" -> Some(ByTitle)
+    _ -> None
+
+private const SORTS = "'weight', 'date' or 'title'"
+
+private sort_by(config: Config, p: Described, warnings: Buf[string]) -> Result[SortBy, BuildError]
+    val usual = sort_named(config.settings.text("sortBy", "weight")?) match
+        Some(s) -> s
+        None -> return Err(config.settings.wrong("sortBy", s"'sortBy' must be $SORTS"))
+
+    p.parsed.front.get("sortBy").unwrap_or(squiggly.Null) match
+        squiggly.Null -> Ok(usual)
+        v ->
+            val named = v match
+                squiggly.Str(s) -> sort_named(s)
+                _ -> None
+
+            if named.is_none() then warn(p, "sortBy", s"'sortBy' must be $SORTS; the site's is used", warnings)
+
+            Ok(named.unwrap_or(usual))
+end sort_by
+
+private page_size(config: Config, p: Described, warnings: Buf[string]) -> Result[usize, BuildError]
+    val usual = config.settings.number("paginate", 10)?
+
+    if usual < 0 then return Err(config.settings.wrong("paginate", "'paginate' cannot be less than 0"))
+
+    p.parsed.front.get("paginate").unwrap_or(squiggly.Null) match
+        squiggly.Null -> Ok(usize(usual))
+        squiggly.Int(n) if n >= 0 -> Ok(usize(n))
+        _ ->
+            warn(p, "paginate", "'paginate' must be a whole number that is not less than 0; the site's is used", warnings)
+            Ok(usize(usual))
+end page_size
+
+/** A section's pages as its list has them: whatever the order asked for, those with a weight are first
+ * and by weight.
+ */
+private listed_pages(section: Section, pages: Buf[&Described], by: SortBy) -> Buf[&Described]
+    val out: Buf[&Described] = buf()
+    val rest: Buf[&Described] = buf()
+
+    for p in section.pages do if p.weight.is_some() then out.push(pages[p.number]) else rest.push(pages[p.number])
+
+    by match
+        ByWeight -> ()
+        ByDate -> rest.sort_stable_by((a, b) -> comes_before(*a.parsed, *b.parsed, true))
+        ByTitle -> rest.sort_stable_by((a, b) -> sort_title(*a) < sort_title(*b))
+
+    out.extend(rest.view())
+    out
+end listed_pages
+
+// Without regard to capitals, since a reader looks for a title by its letters.
+private sort_title(p: Described) -> string = to_lower(title_of(p.parsed.front).unwrap_or(p.parsed.page.name))
