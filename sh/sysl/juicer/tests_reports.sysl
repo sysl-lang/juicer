@@ -126,7 +126,7 @@ warnings_from_here()
                   "site.toml:4: the theme 'nowhere' is not installed: there is no directory themes/nowhere",
                   "content/_index.md:3: 'cascade'", "content/_index.md:6: the link to '/gone/'",
                   "content/a.md:3: 'date'", "content/a.md:4: 'headingShift'", "content/a.md:5: 'slugStyle'",
-                  "content/a.md:6: 'weight'", "content/_index.md: this and 'static/index.html'",
+                  "content/a.md:6: 'weight'", "content/_index.md: this page and 'static/index.html'",
                   "content/b.md:3: 'noindex'", "content/b.md:4: 'enclosure'", "content/b.md:6: 'audioLength'",
                   "content/b.md:7: the site has 'static/s.css' at the alias '/s.css'",
                   "content/b.md:7: the alias '/B/' is left out: it differs only in case from the address of the page 'content/b.md'",

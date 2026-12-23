@@ -405,7 +405,7 @@ private push_meta(out: *StrBuilder, kind: string, name: string, value: string)
     if value != "" then out.push(s"<meta $kind=\"$name\" content=\"${escaped(value)}\" />\n")
 
 // The first of these keys that holds text, or nothing.
-private first_text(v: squiggly.Value, keys: []const string) -> string
+private[juicer] first_text(v: squiggly.Value, keys: []const string) -> string
     for k in keys
         v.get(k) match
             Some(squiggly.Str(s)) -> if s != "" then return s

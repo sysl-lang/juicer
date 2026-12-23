@@ -1,0 +1,950 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.text.Search
+
+// A site laid out by these, a page's layout being `x` where the test is not about it.
+private site_of(folder: string, settings: string = "", file: string = "x") -> Fixture
+    val f = fixture()
+
+    // A file of its own, so that it may hold tables.
+    f.write("zz.toml", settings)
+    f.write("layouts/_default/folder.html", folder)
+    f.write("layouts/_default/file.html", file)
+    f
+
+private page(f: Fixture, rel: string, title: string, more: string = "") =
+    f.write(s"content/$rel", s"---\ntitle: $title\n$more---\n\nBody.\n")
+
+private layout(f: Fixture, name: string, text: string) = f.write(s"layouts/_default/$name.html", text)
+
+private built(f: Fixture) = assert_eq(f.build(), "built")
+
+/** Build, and answer the warnings, one to a line, with files named as the site has them. */
+private warned(f: Fixture) -> string
+    val warnings: Buf[string] = buf()
+
+    assert_eq(f.build(warnings = warnings), "built")
+    warnings.join("\n")
+
+private has(text: string, part: string) = assert(text.contains(part), s"'$part' should be in:\n$text")
+
+private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' should not be in:\n$text")
+
+private val TITLES = "{{ for p <- .term.pages }}{{ p.title }};{{ end }}"
+private val TERMS = "{{ for t <- .terms }}{{ t.name }}={{ t.count }};{{ end }}"
+
+// ## Taxonomies
+
+@test("each tag has a page of its pages, the newest first, and one tag may be a string")
+tag_pages()
+    val f = site_of("x")
+
+    defer f.remove()
+
+    page(f, "post-a.md", "A", "date: 2024-03-01\ntags: [scala, ssg]\n")
+    page(f, "post-b.md", "B", "date: 2024-04-01\ntags: [scala]\n")
+    page(f, "post-c.md", "C", "date: 2024-02-01\ntags: ssg\n")
+    layout(f, "tag-page", s"{{ .kind }}:{{ .term.name }}({{ .term.count }}){{ .term.slug }}{{ .term.url }}|$TITLES")
+    built(f)
+    assert_eq(f.out("tags/scala/index.html"), "tag:scala(2)scala/tags/scala/|B;A;")
+    assert_eq(f.out("tags/ssg/index.html"), "tag:ssg(2)ssg/tags/ssg/|A;C;")
+    assert(!f.has("tags/index.html"))
+end tag_pages
+
+@test("the list of tags has the most used first, and those used as much by name")
+tag_list()
+    val f = site_of("x")
+
+    defer f.remove()
+
+    page(f, "post-a.md", "A", "tags: [zebra, ssg, scala]\n")
+    page(f, "post-b.md", "B", "tags: [scala]\n")
+    layout(f, "tag-list", "{{ .kind }}:" + TERMS)
+    built(f)
+    assert_eq(f.out("tags/index.html"), "tag-list:scala=2;ssg=1;zebra=1;")
+    assert(!f.has("tags/scala/index.html"))
+
+@test("categories are apart from tags")
+categories()
+    val f = site_of("{{ for c <- .site.categories }}{{ c.name }}{{ c.url }}{{ end }}")
+
+    defer f.remove()
+
+    page(f, "post-a.md", "A", "tags: [scala]\ncategories: [tutorial]\n")
+    layout(f, "tag-page", "TAG={{ .term.name }}")
+    layout(f, "category-page", "CAT={{ .term.name }}")
+    layout(f, "category-list", TERMS)
+    built(f)
+    assert_eq(f.out("tags/scala/index.html"), "TAG=scala")
+    assert_eq(f.out("categories/tutorial/index.html"), "CAT=tutorial")
+    assert_eq(f.out("categories/index.html"), "tutorial=1;")
+    assert_eq(f.out("index.html"), "tutorial/categories/tutorial/")
+    assert(!f.has("tags/tutorial/index.html"))
+end categories
+
+@test("without a layout there are no pages of tags, and .site.tags is there all the same")
+tags_without_layouts()
+    val f = site_of("{{ for t <- .site.tags }}T={{ t.name }};{{ end }}")
+
+    defer f.remove()
+
+    page(f, "post-a.md", "A", "tags: [scala, ssg]\n")
+    built(f)
+    assert_eq(f.out("index.html"), "T=scala;T=ssg;")
+    assert(!f.has("tags"))
+
+@test("a site without tags has no list of them")
+no_tags()
+    val f = site_of("x")
+
+    defer f.remove()
+
+    layout(f, "tag-list", "x")
+    built(f)
+    assert(!f.has("tags"))
+
+@test("a site defines a taxonomy by the name of one term and of all")
+own_taxonomy()
+    val f = site_of("{{ for c <- .site.cuisines }}{{ c.name }};{{ end }}", "[taxonomies]\ncuisine = \"cuisines\"\ntag = \"tags\"\n")
+
+    defer f.remove()
+
+    page(f, "a.md", "Soup", "cuisines: [Thai, Lao]\ntags: hot\n")
+    layout(f, "cuisine-list", "{{ .kind }}:" + TERMS)
+    layout(f, "cuisine-page", "{{ .kind }}:" + TITLES)
+    layout(f, "tag-list", TERMS)
+    built(f)
+    assert_eq(f.out("index.html"), "Lao;Thai;")
+    assert_eq(f.out("cuisines/index.html"), "cuisine-list:Lao=1;Thai=1;")
+    assert_eq(f.out("cuisines/thai/index.html"), "cuisine:Soup;")
+    assert_eq(f.out("tags/index.html"), "hot=1;")
+end own_taxonomy
+
+@test("a taxonomy that cannot be is an error at its line")
+wrong_taxonomies()
+    val f = site_of("x")
+
+    defer f.remove()
+
+    val wrong = (table: string) ->
+        f.write("zz.toml", table)
+        f.build()
+
+    has(wrong("taxonomies = \"tags\"\n"), "zz.toml:1: 'taxonomies' must be a table")
+    has(wrong("[taxonomies]\ncuisine = 3\n"), "zz.toml:2: 'cuisine' in 'taxonomies' must be a string")
+    has(wrong("[taxonomies]\ncuisine = \"a/b\"\n"), "zz.toml:2: the taxonomy 'cuisine' and the name of its terms may have only")
+    has(wrong("[taxonomies]\nlabel = \"tags\"\n"), "zz.toml:2: the taxonomy 'label' cannot be 'tags': there is 'tag' of 'tags' already")
+    has(wrong("[taxonomies]\nx = \"xs\"\nx2 = \"xs\"\n"), "zz.toml:3: the taxonomy 'x2' cannot be 'xs': there is 'x' of 'xs'")
+    has(wrong("[taxonomies]\npost = \"posts\"\n"), "zz.toml:2: the taxonomy 'post' cannot be 'posts': '.site.posts' is something else")
+    has(wrong("services = 1\n[taxonomies]\nservice = \"services\"\n"), "zz.toml:3: the taxonomy 'service' cannot be 'services'")
+end wrong_taxonomies
+
+@test("terms with one address are one, named as most pages write it, whatever the order of the pages")
+one_address()
+    val f = site_of("{{ for t <- .site.tags }}{{ t.name }}={{ t.count }}:{{ for p <- t.pages }}{{ p.title }};{{ end }}{{ end }}")
+
+    defer f.remove()
+
+    page(f, "a.md", "A", "tags: [scala]\n")
+    page(f, "b.md", "B", "tags: [Scala]\n")
+    page(f, "c.md", "C", "tags: [Scala, scala]\n")
+    page(f, "d.md", "D", "tags: [Scala]\n")
+    assert_eq(warned(f), "")
+    assert_eq(f.out("index.html"), "Scala=4:A;B;C;D;")
+
+    // As many of each: the capital is first.
+    page(f, "d.md", "D")
+    built(f)
+    assert_eq(f.out("index.html"), "Scala=3:A;B;C;")
+end one_address
+
+@test("terms with one address that differ in more than capitals are one, with a warning")
+one_address_warning()
+    val f = site_of("{{ for t <- .site.tags }}{{ t.name }}={{ t.count }};{{ end }}")
+
+    defer f.remove()
+
+    page(f, "a.md", "A", "tags:\n  - C#\n")
+    page(f, "b.md", "B", "tags: [C++]\n")
+    page(f, "c.md", "C", "tags: [C++]\n")
+
+    val w = warned(f)
+
+    has(w, "content/a.md:4: the tag 'C#' has the address of 'C++', /tags/c/, so the two are one tag")
+    lacks(w, "content/b.md")
+    assert_eq(f.out("index.html"), "C++=3;")
+end one_address_warning
+
+@test("a term that is not text, or has no address, is left out with a warning, and a number is one as it is written")
+odd_terms()
+    val f = site_of("{{ for t <- .site.tags }}{{ t.name }};{{ end }}")
+
+    defer f.remove()
+
+    page(f, "a.md", "A", "tags: [2024, 3.10, true, \"!!\", \"\", ok, ~]\n")
+
+    val w = warned(f)
+
+    has(w, "content/a.md:3: 'tags' must be a string or a list of strings, and this has a boolean, true; it is left out")
+    has(w, "content/a.md:3: the tag '!!' has no Latin letter or digit")
+    assert_eq(f.out("index.html"), "2024;3.10;ok;")
+
+@test("a section's index is not under its tags, and a term's address has the path of baseURL")
+terms_and_indexes()
+    val f = site_of("{{ for t <- .site.tags }}{{ t.url }}{{ t.count }};{{ end }}", "baseURL = \"http://x/docs\"\n")
+
+    defer f.remove()
+
+    page(f, "a/_index.md", "A", "tags: [top]\ncascade: { tags: [inside] }\n")
+    page(f, "a/b.md", "B")
+    layout(f, "tag-page", "x")
+    built(f)
+    assert_eq(f.out("index.html"), "/docs/tags/inside/1;")
+    assert(f.has("tags/inside/index.html"))
+
+@test("a page where a collection's page comes out is an error naming both")
+rival_pages()
+    val f = site_of("x")
+
+    defer f.remove()
+
+    page(f, "tags/_index.md", "Tags")
+    page(f, "a.md", "A", "tags: [one]\n")
+    layout(f, "tag-list", "x")
+    assert_eq(f.build(), s"the list of tags and '${f.named("content/tags/_index.md")}' both come out at 'tags/index.html'")
+
+@test("an alias at the address of a collection's page, or of a later page of a list, is an error")
+aliases_and_collections()
+    val f = site_of("{{ .section.paginator.current }}", "paginate = 1\nhtmlDir = \"html\"\n")
+
+    defer f.remove()
+
+    layout(f, "tag-page", "x")
+    page(f, "s/_index.md", "S")
+    page(f, "s/a.md", "A", "tags: [one]\naliases: /tags/one/\n")
+    page(f, "s/b.md", "B")
+    has(f.build(), "content/s/a.md:4: the alias '/tags/one/' is also the address of the page of the tag 'one'")
+    page(f, "s/a.md", "A", "tags: [one]\naliases: /s/page/2/\n")
+    has(f.build(), "content/s/a.md:4: the alias '/s/page/2/' is also the address of page 2 of 'content/s/_index.md'")
+
+@test("a link to a collection's page leads somewhere")
+links_to_collections()
+    val f = site_of("x", "authorsPath = \"team\"\npaginate = 1\ndateArchives = true\n[[authors]]\nid = \"ed\"\n")
+
+    defer f.remove()
+
+    f.write("content/a.md", "---\ntags: one\nauthor: ed\ndate: 2024-02-03\n---\n[t](/tags/one/) [l](/tags/) [e](/team/ed/) [y](/2024/) [m](/2024/02) [no](/tags/two/)\n")
+
+    for name in ["tag-list", "tag-page", "author-list", "author-page", "date-year", "date-month"] do layout(f, name, "x")
+
+    val w = warned(f)
+
+    has(w, "leads to '/tags/two/', where the site has nothing")
+    assert_eq(w.index_of("\n"), None)
+end links_to_collections
+
+// ## Authors
+
+private val PEOPLE = "[[authors]]\nid = \"ed\"\nname = \"Ed\"\nbio = \"Writes code.\"\navatar = \"/img/ed.jpg\"\n" +
+                     "[[authors.links]]\nlabel = \"L\"\nurl = \"u\"\n[[authors]]\nid = \"alice\"\nname = \"Alice\"\n"
+
+@test("a page's author is who the configuration says")
+author_of_page()
+    val f = site_of("x", PEOPLE, "{{ .page.author.name }}|{{ .page.author.bio }}|{{ .page.author.avatar }}|" +
+                                 "{{ for l <- .page.author.links }}{{ l.label }}={{ l.url }}{{ end }}|{{ for a <- .page.authors }}{{ a.name }};{{ end }}")
+
+    defer f.remove()
+
+    page(f, "post.md", "P", "author: ed\n")
+    page(f, "co.md", "C", "authors: [alice, ed, alice]\nauthor: nobody\n")
+    page(f, "none.md", "N")
+    assert_eq(warned(f), "")
+    assert_eq(f.out("post/index.html"), "Ed|Writes code.|/img/ed.jpg|L=u|Ed;")
+    assert_eq(f.out("co/index.html"), "Alice||||Alice;Ed;")
+    assert_eq(f.out("none/index.html"), "||||")
+end author_of_page
+
+@test("an author who is not in the configuration has an id alone, which is a warning if others are")
+unknown_author()
+    val f = site_of("x", "", "{{ .page.author.id }}|{{ .page.author.name }}")
+
+    defer f.remove()
+
+    page(f, "post.md", "P", "author: jo\n")
+    assert_eq(warned(f), "")
+    assert_eq(f.out("post/index.html"), "jo|")
+    f.write("zz.toml", PEOPLE)
+    has(warned(f), "content/post.md:3: no author in the configuration's 'authors' has the id 'jo'")
+    assert_eq(f.out("post/index.html"), "jo|")
+
+@test("an author has a page of theirs, the newest first, and one who wrote nothing has none")
+author_pages()
+    val f = site_of("{{ for a <- .site.authors }}{{ a.id }}={{ a.name }}{{ a.count }}{{ a.url }};{{ end }}", PEOPLE)
+
+    defer f.remove()
+
+    page(f, "p1.md", "First", "author: ed\ndate: 2024-03-01\n")
+    page(f, "p2.md", "Second", "authors: ed\ndate: 2024-08-01\nseries: S\n")
+    layout(f, "author-page", "{{ .author.id }}|{{ .author.name }}|{{ .author.count }}|{{ for p <- .author.pages }}{{ p.title }}{{ p.series }};{{ end }}")
+    layout(f, "author-list", "{{ for a <- .authors }}{{ a.id }}({{ a.count }});{{ end }}")
+    built(f)
+    assert_eq(f.out("authors/ed/index.html"), "ed|Ed|2|SecondS;First;")
+    assert_eq(f.out("authors/index.html"), "ed(2);")
+    assert_eq(f.out("index.html"), "ed=Ed2/authors/ed/;")
+    assert(!f.has("authors/alice/index.html"))
+end author_pages
+
+@test("everyone in the configuration is in .site.authorRegistry, in its order, and listed though none wrote")
+author_registry()
+    val f = site_of("{{ for a <- .site.authorRegistry }}[{{ a.id }}|{{ a.name }}]{{ end }}", PEOPLE)
+
+    defer f.remove()
+
+    layout(f, "author-list", "{{ for a <- .site.authorRegistry }}[{{ a.id }}]{{ end }}")
+    layout(f, "author-page", "P")
+    built(f)
+    assert_eq(f.out("index.html"), "[ed|Ed][alice|Alice]")
+    assert_eq(f.out("authors/index.html"), "[ed][alice]")
+    assert(!f.has("authors/ed/index.html"))
+
+@test("authorsPath moves the authors' pages, with its slashes or without, and is /authors/ when not set")
+authors_path()
+    val f = site_of("[{{ .site.authorsPath }}]{{ for a <- .site.authors }}{{ a.url }}{{ end }}", PEOPLE)
+
+    defer f.remove()
+
+    page(f, "post.md", "P", "author: ed\n")
+    layout(f, "author-list", "L")
+    layout(f, "author-page", "P")
+    built(f)
+    assert_eq(f.out("index.html"), "[/authors/]/authors/ed/")
+
+    for written in ["team", "/team", "team/", "/team/", " //team// "]
+        f.write("zz.toml", s"authorsPath = \"$written\"\n" + PEOPLE)
+        built(f)
+        assert_eq(f.out("index.html"), "[/team/]/team/ed/")
+        assert_eq(f.out("team/index.html"), "L")
+        assert_eq(f.out("team/ed/index.html"), "P")
+        assert(!f.has("authors/index.html"))
+end authors_path
+
+@test("authors who cannot be are an error at their line")
+wrong_authors()
+    val f = site_of("x")
+
+    defer f.remove()
+
+    val wrong = (text: string) ->
+        f.write("zz.toml", text)
+        f.build()
+
+    has(wrong("authors = \"ed\"\n"), "zz.toml:1: 'authors' must be written as [[authors]] tables")
+    has(wrong("authors = [\"ed\"]\n"), "zz.toml:1: 'authors' must be written as [[authors]] tables")
+    has(wrong("[[authors]]\nname = \"Ed\"\n"), ": an author must have an 'id'")
+    has(wrong("[[authors]]\nid = 7\n"), "zz.toml:2: an author's 'id' must be a string that can be part of an address")
+    has(wrong("[[authors]]\nid = \"a/b\"\n"), "zz.toml:2: an author's 'id' must be")
+    has(wrong("[[authors]]\nid = \"ed\"\n[[authors]]\nid = \"Ed\"\n"), "zz.toml:4: there is an author 'ed' already, and 'Ed'")
+    has(wrong("authorsPath = \"../up\"\n"), "zz.toml:1: 'authorsPath' cannot hold '..'")
+end wrong_authors
+
+@test("inside a loop .site.authorsPath is reached from the root, as set or not, and .site is the element's")
+authors_path_in_loop()
+    val f = site_of("x", PEOPLE, "{{ for a <- .page.authors }}<a href=\"{{ $.site.authorsPath }}{{ a.id }}/\">{{ a.name }}</a>{{ end }}")
+
+    defer f.remove()
+
+    page(f, "post.md", "P", "author: alice\n")
+    built(f)
+    assert_eq(f.out("post/index.html"), "<a href=\"/authors/alice/\">Alice</a>")
+    f.write("zz.toml", "authorsPath = \"/team/\"\n" + PEOPLE)
+    built(f)
+    assert_eq(f.out("post/index.html"), "<a href=\"/team/alice/\">Alice</a>")
+    layout(f, "file", "{{ for a <- .page.authors }}{{ relURL .site.authorsPath }}{{ end }}")
+    has(f.build(), "relURL")
+end authors_path_in_loop
+
+// ## Series
+
+private val PART = "{{ .page.series.name }} {{ .page.series.index }}/{{ .page.series.total }}" +
+                   " {{ if .page.series.prev }}{{ .page.series.prev.title }}{{ else }}-{{ end }}" +
+                   " {{ if .page.series.next }}{{ .page.series.next.title }}{{ else }}-{{ end }}" +
+                   " {{ for s <- .page.series.pages }}{{ s.title }};{{ end }}"
+
+@test("a page of a series has its place in it, all its pages, and those before and after")
+series()
+    val f = site_of("x", "", PART)
+
+    defer f.remove()
+
+    page(f, "p1.md", "P1", "series: OS Internals\nseriesOrder: 1\ndate: 2024-03-01\n")
+    page(f, "p2.md", "P2", "series: OS Internals\nseriesOrder: 2\ndate: 2024-02-01\n")
+    page(f, "p3.md", "P3", "series: OS Internals\nseriesOrder: 3\ndate: 2024-01-01\n")
+    page(f, "other.md", "O", "series: Alone\n")
+    built(f)
+    assert_eq(f.out("p1/index.html"), "OS Internals 1/3 - P2 P1;P2;P3;")
+    assert_eq(f.out("p2/index.html"), "OS Internals 2/3 P1 P3 P1;P2;P3;")
+    assert_eq(f.out("p3/index.html"), "OS Internals 3/3 P2 - P1;P2;P3;")
+    assert_eq(f.out("other/index.html"), "Alone 1/1 - - O;")
+end series
+
+@test("parts with a seriesOrder are first, then the others by date, and those without one by path")
+series_order_falls_back()
+    val f = site_of("x", "", "{{ for s <- .page.series.pages }}{{ s.title }};{{ end }}")
+
+    defer f.remove()
+
+    page(f, "b-undated.md", "U2", "series: Notes\n")
+    page(f, "a-undated.md", "U1", "series: Notes\n")
+    page(f, "newer.md", "Newer", "series: Notes\ndate: 2024-08-01\n")
+    page(f, "older.md", "Older", "series: Notes\ndate: 2024-01-15\n")
+    page(f, "pinned.md", "Pinned", "series: Notes\nseriesOrder: 1.5\ndate: 2025-01-01\n")
+    page(f, "odd.md", "Odd", "series: Notes\nseriesOrder: last\ndate: 2023-01-01\n")
+    has(warned(f), "content/odd.md:4: 'seriesOrder' must be a number, and this is a string; it is ignored")
+    assert_eq(f.out("pinned/index.html"), "Pinned;Odd;Older;Newer;U1;U2;")
+end series_order_falls_back
+
+@test("a page of no series has none, one that is not a name is a warning, and elsewhere it is the name")
+series_or_none()
+    val f = site_of("{{ for p <- .section.pages }}{{ p.series }};{{ end }}", "",
+                    "{{ if .page.series }}HAS={{ .page.series.name }}{{ else }}NONE{{ end }}")
+
+    defer f.remove()
+
+    page(f, "a.md", "A")
+    page(f, "b.md", "B", "series: [x]\n")
+    page(f, "c.md", "C", "series: Real\n")
+    has(warned(f), "content/b.md:3: 'series' must be a string, and this is a list; it is ignored")
+    assert_eq(f.out("a/index.html"), "NONE")
+    assert_eq(f.out("b/index.html"), "NONE")
+    assert_eq(f.out("c/index.html"), "HAS=Real")
+    assert_eq(f.out("index.html"), ";;Real;")
+end series_or_none
+
+// ## Pagination
+
+private val PAGER = "T={{ .section.paginator.total }};C={{ .section.paginator.current }}|" +
+                    "{{ for p <- .section.paginator.pages }}{{ p.title }};{{ end }}|" +
+                    "{{ .section.paginator.prevURL }}|{{ .section.paginator.nextURL }}|" +
+                    "{{ .section.paginator.url }}|{{ .section.paginator.first }}|{{ .section.paginator.last }}"
+
+private posts(f: Fixture, dir: string, n: int)
+    for i in 1..n do page(f, s"$dir${digits(i, 2)}.md", s"P$i")
+
+@test("a section's list is ten pages at a time, each at page/N/ with the addresses of the others")
+pagination()
+    val f = site_of(PAGER)
+
+    defer f.remove()
+
+    posts(f, "", 25)
+    built(f)
+    assert_eq(f.out("index.html"), "T=3;C=1|P1;P2;P3;P4;P5;P6;P7;P8;P9;P10;||/page/2/|/|/|/page/3/")
+    assert_eq(f.out("page/2/index.html"), "T=3;C=2|P11;P12;P13;P14;P15;P16;P17;P18;P19;P20;|/|/page/3/|/page/2/|/|/page/3/")
+    assert_eq(f.out("page/3/index.html"), "T=3;C=3|P21;P22;P23;P24;P25;|/page/2/||/page/3/|/|/page/3/")
+    assert(!f.has("page/4/index.html"))
+
+@test("paginate says how many are on a page, a section may say otherwise, and 0 is all of them")
+paginate()
+    val f = site_of(PAGER, "paginate = 2\nbaseURL = \"http://x/docs\"\n")
+
+    defer f.remove()
+
+    posts(f, "", 4)
+    page(f, "a/_index.md", "A", "paginate: 3\n")
+    posts(f, "a/", 4)
+    page(f, "b/_index.md", "B", "paginate: 0\n")
+    posts(f, "b/", 4)
+    page(f, "c/_index.md", "C", "paginate: few\n")
+    posts(f, "c/", 3)
+    page(f, "d/_index.md", "D")
+    has(warned(f), "content/c/_index.md:3: 'paginate' must be a whole number that is not less than 0; the site's is used")
+    assert_eq(f.out("page/2/index.html"), "T=2;C=2|P3;P4;|/docs/||/docs/page/2/|/docs/|/docs/page/2/")
+    assert_eq(f.out("a/page/2/index.html"), "T=2;C=2|P4;|/docs/a/||/docs/a/page/2/|/docs/a/|/docs/a/page/2/")
+    assert_eq(f.out("b/index.html"), "T=1;C=1|P1;P2;P3;P4;|||/docs/b/|/docs/b/|/docs/b/")
+    has(f.out("c/page/2/index.html"), "C=2|P3;")
+    assert_eq(f.out("d/index.html"), "T=1;C=1||||/docs/d/|/docs/d/|/docs/d/")
+    f.write("zz.toml", "paginate = -1\n")
+    assert_eq(f.build(), "zz.toml:1: 'paginate' cannot be less than 0")
+end paginate
+
+@test("sortBy orders a list by date, title or weight, pages with a weight being first, and .section.pages stays")
+sort_by_setting()
+    val f = site_of("{{ for p <- .section.paginator.pages }}{{ p.title }};{{ end }}|{{ for p <- .section.pages }}{{ p.title }};{{ end }}", "sortBy = \"date\"\n")
+
+    defer f.remove()
+
+    val all = (dir: string) ->
+        page(f, dir + "a.md", "old", "date: 2024-01-01\n")
+        page(f, dir + "b.md", "Mid", "date: 2024-06-01\n")
+        page(f, dir + "c.md", "Undated")
+        page(f, dir + "d.md", "New", "date: 2024-12-01\n")
+        page(f, dir + "e.md", "Pin", "weight: 1\n")
+
+    all("")
+    page(f, "t/_index.md", "T", "sortBy: title\n")
+    all("t/")
+    page(f, "w/_index.md", "W", "sortBy: weight\n")
+    all("w/")
+    page(f, "x/_index.md", "X", "sortBy: colour\n")
+    all("x/")
+    has(warned(f), "content/x/_index.md:3: 'sortBy' must be 'weight', 'date' or 'title'; the site's is used")
+    assert_eq(f.out("index.html"), "Pin;New;Mid;old;Undated;|Pin;old;Mid;Undated;New;")
+    assert_eq(f.out("t/index.html"), "Pin;Mid;New;old;Undated;|Pin;old;Mid;Undated;New;")
+    assert_eq(f.out("w/index.html"), "Pin;old;Mid;Undated;New;|Pin;old;Mid;Undated;New;")
+    assert_eq(f.out("x/index.html"), "Pin;New;Mid;old;Undated;|Pin;old;Mid;Undated;New;")
+    f.write("zz.toml", "sortBy = \"colour\"\n")
+    assert_eq(f.build(), "zz.toml:1: 'sortBy' must be 'weight', 'date' or 'title'")
+end sort_by_setting
+
+@test("a layout that shows nothing of the paginator makes one page of a long list")
+unused_paginator()
+    val f = site_of("{{ for p <- .section.pages }}{{ p.title }};{{ end }}", "paginate = 2\n")
+
+    defer f.remove()
+
+    posts(f, "", 5)
+    built(f)
+    assert_eq(f.out("index.html"), "P1;P2;P3;P4;P5;")
+    assert(!f.has("page"))
+
+@test("a page that is not an index has a paginator of one page")
+page_paginator()
+    val f = site_of("x", "", PAGER)
+
+    defer f.remove()
+
+    page(f, "a/b.md", "B")
+    built(f)
+    assert_eq(f.out("a/b/index.html"), "T=1;C=1||||/a/b/|/a/b/|/a/b/")
+
+@test("the pages of a list are beside the section's own where htmlDir is set, links to them lead there, and another page there is an error")
+slices_and_places()
+    val f = site_of(PAGER, "paginate = 1\nhtmlDir = \"html\"\n")
+
+    defer f.remove()
+
+    page(f, "a/_index.md", "A")
+    page(f, "a/b.md", "B")
+    f.write("content/a/c.md", "---\ntitle: C\n---\n[next](/a/page/2/)\n")
+    assert_eq(warned(f), "")
+    assert(f.has("html/a/page/2/index.html"))
+    page(f, "a/page/2.md", "Two")
+    assert_eq(f.build(), s"content/a/page/2.md: this page and page 2 of '${f.named("content/a/_index.md")}' both come out at " +
+                         "'html/a/page/2/index.html'")
+end slices_and_places
+
+// ## Years
+
+private val YEAR = "{{ .year }}|{{ for p <- .pages }}{{ p.title }};{{ end }}|" +
+                   "{{ for m <- .months }}{{ m.month }}:{{ m.monthName }}({{ m.count }}){{ m.url }}{{ for p <- m.pages }}{{ p.title }}{{ end }};{{ end }}"
+
+@test("dateArchives makes a page for each year and month, the newest posts first and the months in order")
+date_archives()
+    val f = site_of("x", "dateArchives = true\n")
+
+    defer f.remove()
+
+    page(f, "p1.md", "Post 1", "date: 2024-03-15\n")
+    page(f, "p2.md", "Post 2", "date: 2024-08-09\n")
+    page(f, "p3.md", "Post 3", "date: 2023-12-01\n")
+    page(f, "p4.md", "Post 4", "date: 2024-03-20\n")
+    page(f, "undated.md", "Undated")
+    layout(f, "date-year", YEAR)
+    layout(f, "date-month", "{{ .year }}-{{ .month }} {{ .monthName }}|{{ for p <- .pages }}{{ p.title }};{{ end }}")
+    built(f)
+    assert_eq(f.out("2024/index.html"), "2024|Post 2;Post 4;Post 1;|3:March(2)/2024/03/Post 4Post 1;8:August(1)/2024/08/Post 2;")
+    assert_eq(f.out("2023/index.html"), "2023|Post 3;|12:December(1)/2023/12/Post 3;")
+    assert_eq(f.out("2024/03/index.html"), "2024-3 March|Post 4;Post 1;")
+    assert_eq(f.out("2024/08/index.html"), "2024-8 August|Post 2;")
+    assert(!f.has("2026"))
+end date_archives
+
+@test("there are no pages of years unless dateArchives asks, nor of years or months without their layout")
+date_archives_off()
+    val f = site_of("x")
+
+    defer f.remove()
+
+    page(f, "p1.md", "P", "date: 2024-03-15\n")
+    layout(f, "date-month", "month")
+    built(f)
+    assert(!f.has("2024"))
+    f.write("zz.toml", "dateArchives = true\n")
+    built(f)
+    assert(f.has("2024/03/index.html"))
+    assert(!f.has("2024/index.html"))
+
+@test("a post is in the year and month its date was written in, whatever that is in UTC")
+year_as_written()
+    val f = site_of("{{ for y <- .site.pagesByYear }}{{ y.year }}{{ end }}", "dateArchives = true\n")
+
+    defer f.remove()
+
+    page(f, "p.md", "P", "date: 2024-12-31T23:30:00-05:00\n")
+    layout(f, "date-month", "x")
+    built(f)
+    assert_eq(f.out("index.html"), "2024")
+    assert(f.has("2024/12/index.html"))
+
+// ## Posts
+
+@test("the posts are the pages that say a date and are neither an index nor static, the newest first")
+site_posts()
+    val f = site_of("{{ for p <- .site.posts }}[{{ p.title }}]{{ end }}")
+
+    defer f.remove()
+
+    page(f, "older.md", "Older", "date: 2024-01-15\n")
+    page(f, "newer.md", "Newer", "date: 2024-09-01\n")
+    page(f, "about.md", "About", "static: true\ndate: 2024-06-01\n")
+    page(f, "undated.md", "Undated")
+    page(f, "s/_index.md", "S", "date: 2024-07-01\n")
+    built(f)
+    assert_eq(f.out("index.html"), "[Newer][Older]")
+
+@test("posts of one moment are in the order of their paths")
+posts_of_one_day()
+    val f = site_of("{{ for p <- .site.posts }}{{ p.title }}{{ end }}")
+
+    defer f.remove()
+
+    for name in ["c", "a", "d", "b"] do page(f, name + ".md", name, "date: 2024-01-15\n")
+
+    built(f)
+    assert_eq(f.out("index.html"), "abcd")
+
+@test("the posts are under .site.pagesByYear too, which a page may show by the layout it names")
+pages_by_year()
+    val f = site_of("x")
+
+    defer f.remove()
+
+    page(f, "a.md", "A", "date: 2023-04-01\n")
+    page(f, "b.md", "B", "date: 2024-02-15\n")
+    page(f, "c.md", "C", "date: 2024-11-30\n")
+    page(f, "all.md", "All", "layout: archive\n")
+    layout(f, "archive", "{{ for y <- .site.pagesByYear }}<{{ y.year }}:{{ y.count }}>{{ for p <- y.pages }}({{ p.title }}){{ end }}{{ end }}")
+    built(f)
+    assert_eq(f.out("all/index.html"), "<2024:2>(C)(B)<2023:1>(A)")
+
+@test("sermons are gathered from a section by their series, with who gave them")
+sermons()
+    val f = site_of("x", PEOPLE)
+
+    defer f.remove()
+
+    page(f, "sermons/_index.md", "Sermons", "layout: sermons\n")
+    page(f, "sermons/one.md", "One", "series: Mark\nseriesOrder: 1\nauthor: ed\nlayout: sermon\ndate: 2026-01-04\n")
+    page(f, "sermons/two.md", "Two", "series: Mark\nauthor: guest\nlayout: sermon\ndate: 2026-01-11\n")
+    page(f, "sermons/z.md", "Lone", "date: 2026-01-18\nlayout: sermon\n")
+    layout(f, "sermon", "{{ .page.author.name }} {{ .page.series.name }}")
+    layout(f, "sermons", "{{ names := .section.pages | map `.series` | compact | distinct }}{{ for n <- names }}{{ n }}:" +
+                         "{{ for p <- $.section.pages | filter `.series = $n` }}{{ p.title }} {{ p.seriesOrder }} {{ p.author.id }};{{ end }}{{ end }}" +
+                         "{{ for p <- .section.pages | filterNot `.series` }}{{ p.title }}{{ end }}|" +
+                         "{{ for p <- .site.posts | filter `.layout = \"sermon\"` }}{{ p.title }};{{ end }}")
+    _ = warned(f)
+    assert_eq(f.out("sermons/index.html"), "Mark:One 1 ed;Two  guest;Lone|Lone;Two;One;")
+    assert_eq(f.out("sermons/one/index.html"), "Ed Mark")
+end sermons
+
+// ## Events
+
+@test("events are the dated pages of their section, the earliest first, those to come among them")
+site_events()
+    val f = site_of("{{ for e <- .site.events }}[{{ e.title }}]{{ end }}")
+
+    defer f.remove()
+
+    page(f, "events/_index.md", "Events", "date: 2024-01-01\n")
+    page(f, "events/middle.md", "Middle", "date: 2024-09-01\n")
+    page(f, "events/early.md", "Early", "date: 2024-03-15\n")
+    page(f, "events/farout.md", "Farout", "date: 2027-06-15\n")
+    page(f, "events/fall/soon.md", "Soon", "date: 2026-09-15\n")
+    page(f, "events/undated.md", "Undated")
+    page(f, "news/elsewhere.md", "Elsewhere", "date: 2024-03-15\n")
+    page(f, "news/later.md", "Later", "date: 2026-09-15\n")
+    built(f)
+    assert_eq(f.out("index.html"), "[Early][Middle][Soon][Farout]")
+    assert(f.has("events/farout/index.html"))
+    assert(!f.has("news/later/index.html"))
+end site_events
+
+@test("eventsSection names the section of events")
+events_section()
+    val f = site_of("{{ for e <- .site.events }}[{{ e.title }}]{{ end }}", "eventsSection = \"calendar\"\n")
+
+    defer f.remove()
+
+    page(f, "calendar/x.md", "X", "date: 2026-08-01\n")
+    page(f, "events/y.md", "Y", "date: 2024-05-01\n")
+    built(f)
+    assert_eq(f.out("index.html"), "[X]")
+
+// Each month with its days that have an event or are today.
+private val DAYS = "{{ for m <- .site.calendar }}{{ for w <- m.weeks }}{{ for d <- w }}{{ if d.isToday }}*{{ d.day }} {{ end }}" +
+                   "{{ if d.events }}{{ m.month }}/{{ d.day }}:{{ for e <- d.events }}{{ e.title }}{{ end }} {{ end }}{{ end }}{{ end }}{{ end }}"
+
+@test("the calendar is twelve months from this one, over the new year, each six weeks from Sunday")
+calendar_shape()
+    val f = site_of("{{ .site.calendar.length }}|{{ for m <- .site.calendar }}{{ m.label }}={{ m.monthName }}{{ m.month }}/{{ m.year }}:{{ m.weeks.length }};{{ end }}")
+
+    defer f.remove()
+
+    built(f)
+
+    val text = f.out("index.html")
+
+    has(text, "12|June 2026=June6/2026:6;July 2026=")
+    has(text, "December 2026=December12/2026:6;January 2027=January1/2027:6;")
+    assert(text.ends_with("May 2027=May5/2027:6;"), text)
+
+    // June 2026 begins on a Monday and has 30 days.
+    layout(f, "folder", "{{ for w <- .site.calendar[0].weeks }}{{ for d <- w }}{{ if d.day }}{{ d.day }}{{ else }}-{{ end }} {{ end }}/{{ end }}")
+    built(f)
+    assert_eq(f.out("index.html"), "- 1 2 3 4 5 6 /7 8 9 10 11 12 13 /14 15 16 17 18 19 20 /21 22 23 24 25 26 27 /28 29 30 - - - - /- - - - - - - /")
+end calendar_shape
+
+@test("the calendar has an event on its day, today marked, and a weekly one on every such day from its first")
+calendar_events()
+    val f = site_of(DAYS, "calendarMonths = 2\n")
+
+    defer f.remove()
+
+    page(f, "events/once.md", "O", "date: 2026-06-20\n")
+    page(f, "events/past.md", "P", "date: 2026-05-20\n")
+    page(f, "events/after.md", "A", "date: 2026-08-01\n")
+
+    // A Friday, whose first Saturday is the 11th of July.
+    page(f, "events/new.md", "N", "date: 2026-07-10\nrecurring: weekly\nrecurringDay: saturday\n")
+
+    // Long under way, on the Tuesday of its date.
+    page(f, "events/old.md", "T", "date: 2020-01-07\nrecurring: true\n")
+    assert_eq(warned(f), "")
+    assert_eq(f.out("index.html"), "6/2:T 6/9:T *15 6/16:T 6/20:O 6/23:T 6/30:T 7/7:T 7/11:N 7/14:T 7/18:N 7/21:T 7/25:N 7/28:T ")
+end calendar_events
+
+@test("a day has its events by date, and recurring that is not weekly, or a day that is none, is a warning")
+calendar_warnings()
+    val f = site_of(DAYS, "calendarMonths = 1\n")
+
+    defer f.remove()
+
+    page(f, "events/a.md", "A", "date: 2026-06-24T18:00:00Z\n")
+    page(f, "events/b.md", "B", "date: 2026-06-24T09:00:00Z\n")
+    page(f, "events/m.md", "M", "date: 2026-06-03\nrecurring: monthly\n")
+    page(f, "events/w.md", "W", "date: 2026-06-25\nrecurring: weekly\nrecurringDay: Thors\n")
+    page(f, "events/no.md", "F", "date: 2026-06-04\nrecurring: false\n")
+
+    val w = warned(f)
+
+    has(w, "content/events/m.md:4: 'recurring' must be 'weekly', and this is 'monthly'")
+    has(w, "content/events/w.md:5: 'Thors' is not a day of the week")
+    assert_eq(f.out("index.html"), "6/3:M 6/4:F *15 6/24:BA 6/25:W ")
+    f.write("zz.toml", "calendarMonths = 0\n")
+    built(f)
+    assert_eq(f.out("index.html"), "")
+    f.write("zz.toml", "calendarMonths = -1\n")
+    assert_eq(f.build(), "zz.toml:1: 'calendarMonths' cannot be less than 0")
+end calendar_warnings
+
+// ## Photos
+
+@test("the photos of every page are together, the newest page's first and each page's in its order")
+site_photos()
+    val f = site_of("{{ for p <- .site.photos }}[{{ p.src }}|{{ p.caption }}|{{ p.alt }}|{{ p.page.title }}]{{ end }}")
+
+    defer f.remove()
+
+    page(f, "older.md", "Older", "date: 2024-03-15\nphotos:\n  - \"/a1.svg\"\n  - { src: \"/a2.svg\", caption: \"Pie\" }\n  - { src: /a3.svg, caption: C, alt: D }\n")
+    page(f, "newer.md", "Newer", "date: 2024-09-01\nphotos: /b1.svg\n")
+    page(f, "none.md", "None", "date: 2024-06-01\n")
+    page(f, "bad.md", "Bad", "photos:\n  - { caption: lost }\n  - 7\n")
+
+    val w = warned(f)
+
+    has(w, "content/bad.md:4: each of 'photos' must be an address, or a map with a 'src'; one is left out")
+    assert_eq(f.out("index.html"), "[/b1.svg|||Newer][/a1.svg|||Older][/a2.svg|Pie|Pie|Older][/a3.svg|C|D|Older]")
+end site_photos
+
+@test("what a deferred shortcode sees of the site has its collections")
+collections_in_shortcodes()
+    val f = site_of("{{ .content }}")
+
+    defer f.remove()
+
+    f.write("content/_index.md", "---\ntitle: H\n---\n\n[~ cloud /~]\n")
+    f.write("shortcodes/cloud.html", "{{ for t <- .site.tags }}<b>{{ t.name }}</b>{{ end }}")
+    page(f, "a.md", "A", "tags: [one, two]\n")
+    built(f)
+    has(f.out("index.html"), "<b>one</b><b>two</b>")
+
+// ## Languages
+
+private val TWO = "languages = [\"en\", \"fr\"]\ndefaultLanguageInRoot = true\n"
+
+// A site in English, at the top, and French, with a page of each tagged `web`.
+private two_languages(folder: string, settings: string = TWO) -> Fixture
+    val f = empty_fixture()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x\"\n")
+    f.write("zz.toml", settings)
+    layout(f, "folder", folder)
+    layout(f, "file", "x")
+    page(f, "en/_index.md", "Home")
+    page(f, "fr/_index.md", "Accueil")
+    page(f, "en/a.md", "A", "tags: [web, english]\nauthor: ed\ndate: 2024-03-01\nseries: S\n")
+    page(f, "fr/a.md", "Fa", "tags: [web, vin]\nauthor: ed\ndate: 2024-04-01\nseries: S\n")
+    f
+end two_languages
+
+@test("each language has collections of its own pages, at its own addresses")
+collections_by_language()
+    val f = two_languages("{{ for t <- .site.tags }}{{ t.name }}={{ t.count }}{{ t.url }};{{ end }}|{{ for p <- .site.posts }}{{ p.title }}{{ end }}|" +
+                          "{{ .site.authorsPath }}{{ for a <- .site.authors }}{{ a.count }}{{ a.url }}{{ end }}|" +
+                          "{{ for y <- .site.pagesByYear }}{{ y.count }}{{ end }}", TWO + "dateArchives = true\n" + PEOPLE)
+
+    defer f.remove()
+
+    layout(f, "tag-list", TERMS)
+    layout(f, "tag-page", TITLES)
+    layout(f, "author-page", "{{ for p <- .author.pages }}{{ p.title }}{{ end }}")
+    layout(f, "date-month", "{{ for p <- .pages }}{{ p.title }}{{ end }}")
+    layout(f, "date-year", "{{ for m <- .months }}{{ m.url }}{{ end }}")
+    layout(f, "file", "{{ .page.series.total }}")
+    built(f)
+    assert_eq(f.out("index.html"), "english=1/tags/english/;web=1/tags/web/;|A|/authors/1/authors/ed/|1")
+    assert_eq(f.out("fr/index.html"), "vin=1/fr/tags/vin/;web=1/fr/tags/web/;|Fa|/fr/authors/1/fr/authors/ed/|1")
+    assert_eq(f.out("tags/web/index.html"), "A;")
+    assert_eq(f.out("fr/tags/web/index.html"), "Fa;")
+    assert_eq(f.out("fr/tags/index.html"), "vin=1;web=1;")
+    assert_eq(f.out("fr/authors/ed/index.html"), "Fa")
+    assert_eq(f.out("fr/2024/index.html"), "/fr/2024/04/")
+    assert_eq(f.out("fr/2024/04/index.html"), "Fa")
+    assert_eq(f.out("fr/a/index.html"), "1")
+    assert(!f.has("2024/04") && !f.has("tags/vin") && !f.has("fr/tags/english"))
+end collections_by_language
+
+@test("a collection's page has its title, address and language, and the same page in other languages")
+list_translations()
+    val f = two_languages("x")
+
+    defer f.remove()
+
+    layout(f, "tag-page", "{{ .page.title }} {{ .page.url }} {{ .page.permalink }} {{ .page.lang }}|" +
+                          "{{ for t <- .page.translations }}{{ t.lang }}{{ t.url }}{{ end }}|" +
+                          "{{ for l <- .page.languages }}{{ l.lang }}{{ l.url }}{{ if l.current }}*{{ end }};{{ end }}|{{ relLangURL '/a/' }}")
+    built(f)
+    assert_eq(f.out("tags/web/index.html"), "web /tags/web/ http://x/tags/web/ en|fr/fr/tags/web/|en/tags/web/*;fr/fr/tags/web/;|/a/")
+    assert_eq(f.out("fr/tags/web/index.html"), "web /fr/tags/web/ http://x/fr/tags/web/ fr|en/tags/web/|en/tags/web/;fr/fr/tags/web/*;|/fr/a/")
+    assert_eq(f.out("fr/tags/vin/index.html"), "vin /fr/tags/vin/ http://x/fr/tags/vin/ fr||en/;fr/fr/tags/vin/*;|/fr/a/")
+end list_translations
+
+@test("a language's layout is used for its collections, and a page is not a translation if it has no layout")
+list_layouts_by_language()
+    val f = two_languages("x")
+
+    defer f.remove()
+
+    f.write("layouts/fr/tag-page.html", "FR{{ .page.translations.length }}")
+    built(f)
+    assert_eq(f.out("fr/tags/web/index.html"), "FR0")
+    assert(!f.has("tags/web"))
+    layout(f, "tag-page", "ANY{{ .page.translations.length }}")
+    built(f)
+    assert_eq(f.out("fr/tags/web/index.html"), "FR1")
+    assert_eq(f.out("tags/web/index.html"), "ANY1")
+
+@test("a language may have settings of its own for its collections, and not taxonomies")
+collection_settings_by_language()
+    val more = "sortBy = \"title\"\npaginate = 1\nauthorsPath = \"equipe\"\ncalendarMonths = 1\n"
+    val f = two_languages("{{ for p <- .section.paginator.pages }}{{ p.title }}{{ end }}/{{ .section.paginator.total }}{{ .site.authorsPath }}" +
+                          "{{ .site.calendar.length }}{{ for a <- .site.authors }}{{ a.name }}{{ end }}",
+                          TWO + PEOPLE + "[languageSettings.fr]\n" + more + "[[languageSettings.fr.authors]]\nid = \"ed\"\nname = \"Edouard\"\n")
+
+    defer f.remove()
+
+    page(f, "en/b.md", "B")
+    page(f, "fr/b.md", "Ab")
+    layout(f, "author-page", "{{ .author.name }}")
+    built(f)
+    assert_eq(f.out("index.html"), "AB/1/authors/12Ed")
+    assert_eq(f.out("fr/index.html"), "Ab/2/fr/equipe/1Edouard")
+    assert_eq(f.out("fr/page/2/index.html"), "Fa/2/fr/equipe/1Edouard")
+    assert_eq(f.out("fr/equipe/ed/index.html"), "Edouard")
+    f.write("zz.toml", TWO + "[languageSettings.fr]\npaginate = -1\n")
+    assert_eq(f.build(), "zz.toml:4: 'paginate' cannot be less than 0")
+    f.write("zz.toml", TWO + "[languageSettings.fr.taxonomies]\nx = \"xs\"\n")
+    has(f.build(), "'taxonomies' is for the whole site")
+end collection_settings_by_language
+
+@test("a page in no language goes with the default language's collections, which the whole site shows")
+collections_and_no_language()
+    val f = two_languages("{{ for t <- .site.tags }}{{ t.name }}{{ t.count }}{{ t.url }};{{ end }}", "languages = [\"en\", \"fr\"]\n")
+
+    defer f.remove()
+
+    page(f, "_index.md", "Choose")
+    page(f, "about.md", "About", "tags: web\n")
+    layout(f, "tag-page", TITLES)
+    built(f)
+    assert_eq(f.out("index.html"), "web2/en/tags/web/;english1/en/tags/english/;")
+    assert_eq(f.out("en/index.html"), "web2/en/tags/web/;english1/en/tags/english/;")
+    assert_eq(f.out("en/tags/web/index.html"), "A;About;")
+
+@test("the events of a language are those of its own section")
+site_events_by_language()
+    val f = two_languages("{{ for e <- .site.events }}{{ e.title }}{{ end }}")
+
+    defer f.remove()
+
+    page(f, "en/events/e.md", "Party", "date: 2027-01-01\n")
+    page(f, "fr/events/e.md", "Fete", "date: 2027-01-01\n")
+    built(f)
+    assert_eq(f.out("index.html"), "Party")
+    assert_eq(f.out("fr/index.html"), "Fete")
+
+@test("the pages of collections are in the sitemap, with the same page in other languages")
+lists_in_sitemap()
+    val f = two_languages("{{ .section.paginator.current }}", TWO + "paginate = 1\n")
+
+    defer f.remove()
+
+    page(f, "en/b.md", "B")
+    layout(f, "tag-page", "x")
+    built(f)
+
+    val s = f.out("sitemap.xml")
+
+    has(s, "<loc>http://x/fr/tags/vin/</loc>")
+    has(s, "<loc>http://x/tags/web/</loc>")
+    has(s, "hreflang=\"fr\" href=\"http://x/fr/tags/web/\"")
+    lacks(s, "hreflang=\"en\" href=\"http://x/tags/english/\"")
+    assert(f.has("page/2/index.html"))
+    lacks(s, "/page/2/")
+end lists_in_sitemap
+
+@test("each term that has a page has a feed beside it, in its language, unless the site has none")
+term_feeds()
+    val f = two_languages("x", TWO + "htmlDir = \"html\"\n[languageSettings.fr]\ntitle = \"Le S\"\n")
+
+    defer f.remove()
+
+    page(f, "en/b.md", "B", "tags: web\ndate: 2024-05-01\n")
+    layout(f, "tag-page", "x")
+    f.write("content/en/c.md", "---\ntitle: C\n---\n[feed](/tags/web/feed.xml)\n")
+    assert_eq(warned(f), "")
+
+    val en = f.out("tags/web/feed.xml")
+
+    has(en, "<title>S · web</title>")
+    has(en, "http://x/tags/web/feed.xml")
+    assert(en.index_of("<title>B</title>").unwrap() < en.index_of("<title>A</title>").unwrap())
+    lacks(en, "Fa")
+    has(f.out("html/fr/tags/web/feed.xml"), "<title>Le S · web</title>")
+    assert(f.has("html/fr/tags/web/index.html"))
+    f.write("zz.toml", TWO + "feeds = false\n")
+    built(f)
+    assert(!f.has("tags/web/feed.xml"))
+end term_feeds

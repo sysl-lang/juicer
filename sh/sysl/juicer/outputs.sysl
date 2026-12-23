@@ -22,7 +22,7 @@ import sysl.unicode.{Form, fold, normalize as normal_form}
  * answers the addresses of the generated files, which `htmlDir` can make different from their places.
  */
 private[juicer] add_generated(host: Host, out: Outputs, graph: Graph, pages: Buf[&Described], finished: Buf[Finished],
-                              sites: Sites, now: Instant) -> Result[Buf[string], BuildError]
+                              sites: Sites, lists: Buf[&ListPage], now: Instant) -> Result[Buf[string], BuildError]
     val config = host.site.config
     val settings = config.settings
     val at = address(config.base_url)
@@ -33,12 +33,12 @@ private[juicer] add_generated(host: Host, out: Outputs, graph: Graph, pages: Buf
 
         out.warnings.push(warning(settings.wrong("baseURL", why)))
 
-    g.offer("sitemap.xml", "/sitemap.xml", sitemap(sitemap_urls(at, pages, out.warnings)))?
+    g.offer("sitemap.xml", "/sitemap.xml", sitemap(sitemap_urls(at, pages, lists, out.warnings)))?
 
     if settings.truth("robots", true)? then
         g.offer("robots.txt", "/robots.txt", robots(whole_url(at, "/sitemap.xml"), disallowed(settings)?))?
 
-    if settings.truth("feeds", true)? then add_feeds(g, at, graph, pages, finished, now)?
+    if settings.truth("feeds", true)? then add_feeds(g, at, graph, pages, finished, lists, now)?
 
     g.offer("search.json", "/search.json", search_index(pages, finished))?
 
@@ -60,6 +60,9 @@ private enum Holder
 
     /** A page: its path. */
     OfPage(origin: string)
+
+    /** A page of a collection, such as a tag's, or a later one of a section's list. */
+    OfList(origin: Origin)
 
     /** A generated file: its place. */
     Generated(rel: string)
@@ -111,10 +114,12 @@ private taken_places(out: Outputs, pages: Buf[&Described]) -> Places
     val places = Places(map(), set())
 
     for i in 0..<out.files.len()
-        val (origin, is_page) = out.origins[i]
+        val o = out.origins[i]
         val rel = out.files[i].rel
 
-        places.take(rel, "/" + rel, if is_page then OfPage(origin) else Own(origin))
+        o.url match
+            Some(url) -> places.take(rel, url, OfList(o))
+            None -> places.take(rel, "/" + rel, if o.page then OfPage(o.file) else Own(o.file))
 
     // A page's file is not its address where `htmlDir` is set.
     for p in pages do places.take(p.place.file, p.place.url, OfPage(p.parsed.page.path))
@@ -197,9 +202,9 @@ private[juicer] struct SitemapUrl
     versions: Buf[(string, string)]
 
 /** The addresses of the pages that are to be found by search engines, which is all but those whose
- * front matter says `noindex: true`.
+ * front matter says `noindex: true`, and then those of tags, authors, years and the like.
  */
-private sitemap_urls(at: Address, pages: Buf[&Described], warnings: Buf[string]) -> Buf[SitemapUrl]
+private sitemap_urls(at: Address, pages: Buf[&Described], lists: Buf[&ListPage], warnings: Buf[string]) -> Buf[SitemapUrl]
     val hidden: Buf[bool] = buf()
     val out: Buf[SitemapUrl] = buf()
 
@@ -213,6 +218,13 @@ private sitemap_urls(at: Address, pages: Buf[&Described], warnings: Buf[string])
         for (l, url) in versions(*pages[i], pages, t -> !is_hidden(t, buf())) do in_languages.push((l, whole_url(at, url)))
 
         out.push(SitemapUrl(whole_url(at, pages[i].place.url), in_languages))
+
+    for l in lists
+        val in_languages: Buf[(string, string)] = buf()
+
+        for (language, url) in l.versions(lists) do in_languages.push((language, whole_url(at, url)))
+
+        out.push(SitemapUrl(whole_url(at, l.url), in_languages))
 
     out
 end sitemap_urls
@@ -329,7 +341,7 @@ private[juicer] struct Enclosure
  * otherwise it is of the pages in every language.
  */
 private add_feeds(g: Additions, at: Address, graph: Graph, pages: Buf[&Described], finished: Buf[Finished],
-                  now: Instant) -> Result[unit, BuildError]
+                  lists: Buf[&ListPage], now: Instant) -> Result[unit, BuildError]
     val config = g.config
     val entries: Buf[FeedEntry] = buf()
 
@@ -371,6 +383,24 @@ private add_feeds(g: Additions, at: Address, graph: Graph, pages: Buf[&Described
         g.offer(normalize(join(config.html_dir, url[1..])), url,
                 atom(at, text_in(config, language, "author", config.author)?,
                      Feed(if inside.len == 0 then site else s"$site · $name", url, own), now))?
+    end for
+
+    val numbers: Map[string, usize] = map()
+
+    for i in 0..<pages.len() do numbers.put(pages[i].place.url, i)
+
+    // A term's, beside its page.
+    for l in lists
+        if l.feed.is_empty() then continue
+
+        val own: Buf[FeedEntry] = buf()
+
+        for p in l.feed do own.push(entries[numbers.get(p.place.url).expect("a page of the site")])
+
+        val site = text_in(config, l.language, "title", config.title)?
+
+        g.offer(join(parent(l.rel).unwrap_or(""), "feed.xml"), l.url + "feed.xml",
+                atom(at, text_in(config, l.language, "author", config.author)?, Feed(s"$site · ${l.title}", l.url + "feed.xml", own), now))?
     end for
 
     Ok(())
@@ -674,6 +704,7 @@ private may_redirect(g: Additions, to: RedirectPlace, alias: string, number: usi
             g.out.warnings.push(warning(wrong(s"the site has '${path_here(path)}' at the alias '$alias'; that is used")))
             return Ok(false)
         OfPage(path) -> s"the page '${from(path)}'"
+        OfList(o) -> o.named(from(o.file))
         Generated(rel) -> s"the '$rel' that juicer makes"
         Redirect(_, path) -> s"an alias of '${from(path)}'"
 

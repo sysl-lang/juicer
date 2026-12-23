@@ -17,6 +17,7 @@ import sysl.time.{Instant, Offset, at_offset, date_text, day_of, from_offset, mo
 //     resolve_links   the links between pages, which need every page's address
 //     describe_pages  what is known of each page: its record, `.page`
 //     section_graph   the tree of sections, from which `connect` adds to the records
+//     collect         tags, authors, series and the like, which add to the records too
 //     site_record     `.site`, which holds the records of all the pages
 //     finish_page     a page's deferred shortcodes, which may ask about any page of the site
 //     lay_out         a page in its layouts
@@ -72,6 +73,7 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
 
     val whole = site_record(host, graph, pages, now)?
     val sites = sites_by_language(config, graph, pages, whole)?
+    val collections = collect_by_language(config, pages, sites, now, warnings)?
     val finished: Buf[Finished] = buf()
 
     for p in pages do finished.push(finish_page(markup, *p, sites.seen_by(*p.parsed.page))?)
@@ -90,9 +92,18 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
 
     for i in 0..<pages.len()
         val p = pages[i]
-        val html = lay_out(host, *p, finished[i], graph.section_of(*placed[i]).data, sites.seen_by(*p.parsed.page))?
+        val section = graph.section_of(*placed[i])
+        val seen = sites.seen_by(*p.parsed.page)
 
-        out.add_page(p.place.file, html, p.parsed.page.path)?
+        if p.parsed.page.is_index then lay_out_section(host, *p, finished[i], *section, pages, seen, out)?
+        else
+            val own = unpaginated(section.data, p.record.get("url").unwrap_or(squiggly.Null))
+
+            out.add_page(p.place.file, lay_out(host, *p, finished[i], own, seen)?, p.parsed.page.path)?
+
+    val lists = list_pages(host, collections)?
+
+    lay_out_lists(host, graph, pages, sites, lists, out)?
 
     for f in site.others
         val data = squiggly.new_obj()
@@ -104,7 +115,7 @@ render_site(site: Site, destination: string, future: bool, now: Instant,
 
     add_copies(out, host.images)?
 
-    val generated = add_generated(host, out, graph, pages, finished, sites, now)?
+    val generated = add_generated(host, out, graph, pages, finished, sites, lists, now)?
 
     // Again, for those that only the template of `404.html` asked for.
     add_copies(out, host.images)?
@@ -163,7 +174,7 @@ private parse_pages(host: Host, markup: Markup, future: bool, now: Instant,
         val date = page_date(*p, warnings)
 
         // An event is announced before it happens, so its date does not hold it back.
-        val is_event = p.folders().len > 0 && p.folders()[0] == events
+        val is_event = in_section(*p, events)
 
         if !future && !is_event && date.given && date.at > now then continue
 
@@ -251,7 +262,8 @@ private[juicer] struct Described
     /** The numbers of the pages that are this one in other languages, in the order of `languages`. */
     translations: Buf[usize]
 
-    private put(self, key: string, v: squiggly.Value)
+    /** Put a key in both records. */
+    put(self, key: string, v: squiggly.Value)
         self.record.put(key, v)
         self.full.put(key, v)
 
@@ -584,8 +596,8 @@ end contents_data
  * `.section`, the page's HTML as `.content`, its table of contents as `.tocList`, and what is under its
  * first heading as `.sub`.
  */
-private lay_out(host: Host, p: Described, f: Finished, section: squiggly.Value,
-                site: squiggly.Value) -> Result[string, BuildError]
+private[juicer] lay_out(host: Host, p: Described, f: Finished, section: squiggly.Value,
+                        site: squiggly.Value) -> Result[string, BuildError]
     val data = squiggly.new_obj()
 
     put_whereabouts(data, host.site.config, p.parsed.page.path)
@@ -606,8 +618,8 @@ private[juicer] struct Outputs
     config: Config
     files: Buf[Output]
 
-    /** The file each of them was made from, and whether that is a page. */
-    origins: Buf[(string, bool)]
+    /** What each of them was made from. */
+    origins: Buf[Origin]
     places: Map[string, usize]
 
     /** The places of the assets. */
@@ -615,7 +627,8 @@ private[juicer] struct Outputs
     warnings: Buf[string]
 
     /** Add a file made from `origin`. It replaces one that has its place, with a warning. */
-    add(self, rel: string, made: Made, origin: string) -> Result[unit, BuildError] = self.take(rel, made, origin, false)
+    add(self, rel: string, made: Made, origin: string) -> Result[unit, BuildError] =
+        self.take(rel, made, Origin(origin, "this", "", false, None))
 
     /** Add an asset. It replaces a static file of a theme's without a word, since a theme has its style
      * sheet and script ready-made for the sites that do not build them. So it does the file it is made from.
@@ -627,9 +640,9 @@ private[juicer] struct Outputs
             other == f.from || themes.iter().any(t -> path_from(t.root, other) != other)
 
         self.places.get(f.rel) match
-            Some(i) if expected(self.origins[i].0) ->
+            Some(i) if expected(self.origins[i].file) ->
                 self.files[i] = Output(f.rel, Bytes(f.bytes))
-                self.origins[i] = (f.from, false)
+                self.origins[i] = Origin(f.from, "this", "", false, None)
                 Ok(())
             _ -> self.add(f.rel, Bytes(f.bytes), f.from)
     end add_asset
@@ -638,7 +651,17 @@ private[juicer] struct Outputs
      * reach only one.
      */
     add_page(self, rel: string, text: string, origin: string) -> Result[unit, BuildError] =
-        self.take(rel, Text(text), origin, true)
+        self.take(rel, Text(text), Origin(origin, "this page", "", true, None))
+
+    /** Add page `number` of the list of the section whose index is `origin`, at the address `url`. */
+    add_slice(self, rel: string, url: string, text: string, origin: string, number: usize) -> Result[unit, BuildError]
+        val what = s"page $number of "
+
+        self.take(rel, Text(text), Origin(origin, what + "this section", what, true, Some(url)))
+
+    /** Add a page that is made from no one file, at the address `url`. `what` is it as an error names it. */
+    add_list(self, rel: string, url: string, text: string, what: string) -> Result[unit, BuildError] =
+        self.take(rel, Text(text), Origin("", what, what, true, Some(url)))
 
     /** Every address the site has something at, as `bare` has addresses. */
     addresses(self, pages: Buf[&Placed], assets: Buf[PlacedAsset]) -> Set[string]
@@ -648,36 +671,62 @@ private[juicer] struct Outputs
         for a in assets do _ = out.add(bare(decoded(a.url)))
 
         for i in 0..<self.files.len()
-            val (_, is_page) = self.origins[i]
+            val o = self.origins[i]
 
             // A page's file is not its address where `htmlDir` is set, nor is one beside a page.
-            if !is_page then _ = out.add(bare("/" + self.files[i].rel))
+            o.url match
+                Some(url) -> _ = out.add(bare(url))
+                None -> if !o.page then _ = out.add(bare("/" + self.files[i].rel))
 
         out
     end addresses
 
-    private take(self, rel: string, made: Made, origin: string, page: bool) -> Result[unit, BuildError]
+    private take(self, rel: string, made: Made, origin: Origin) -> Result[unit, BuildError]
         if is_absolute(rel) || rel == ".." || rel.starts_with("../") then
-            return Err(mistake_in(origin, s"this would be written outside the destination, to '$rel'"))
+            return Err(origin.mistake(s"this would be written outside the destination, to '$rel'"))
 
         self.places.get(rel) match
             // Found twice, as where the content directory is the static one too.
-            Some(i) if self.origins[i].0 == origin -> ()
+            Some(i) if origin.file != "" && self.origins[i].file == origin.file -> ()
             None ->
                 self.places.put(rel, self.files.len())
                 self.files.push(Output(rel, made))
-                self.origins.push((origin, page))
+                self.origins.push(origin)
             Some(i) ->
-                val (other, was_page) = self.origins[i]
-                val rival = path_here(other)
+                val other = self.origins[i]
+                val seen = other.named(path_here(other.file))
 
-                if page && (was_page || self.assets.has(rel)) then
-                    return Err(mistake_in(origin, s"this page and '$rival' both come out at '$rel'"))
+                if origin.page && (other.page || self.assets.has(rel)) then
+                    return Err(origin.mistake(s"${origin.here} and $seen both come out at '$rel'"))
 
-                self.warnings.push(warning(mistake_in(origin, s"this and '$rival' both come out at '$rel'; this is used")))
+                self.warnings.push(warning(origin.mistake(s"${origin.here} and $seen both come out at '$rel'; ${origin.here} is used")))
                 self.files[i] = Output(rel, made)
-                self.origins[i] = (origin, page)
+                self.origins[i] = origin
 
         Ok(())
     end take
 end Outputs
+
+/** What a file of the finished site was made from. */
+private[juicer] struct Origin
+    /** The file, or nothing where there is not one alone. */
+    file: string
+
+    /** What to call it in an error about that file. */
+    here: string
+
+    /** What to call it in an error about another: the whole of that, or what goes before the file. */
+    what: string
+
+    /** Whether it is a page, no two of which may have one place. */
+    page: bool
+
+    /** Its address, where that is known here. */
+    url: Option[string]
+
+    /** It in an error about another, its file being shown as `file`. */
+    private[juicer] named(self, file: string) -> string = if self.file == "" then self.what else s"${self.what}'$file'"
+
+    private mistake(self, message: string) -> BuildError =
+        if self.file == "" then mistake(message) else mistake_in(self.file, message)
+end Origin

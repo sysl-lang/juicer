@@ -267,6 +267,7 @@ themes/                   the official themes, decision 5
 | `Page` | path, cleaned section and name, front matter with what its sections pass down, Markdown body and the line it begins on |
 | `ParsedPage`, `Placed`, `Described` | a page with its date and `Doc`; then with its address, file and weight; then with its contents, summary and template records |
 | `Section` | a directory of the content: its index page if it has one, its pages, the directories in it, and `.section` |
+| `Collections` | taxonomies, authors, posts, years, events, the calendar and photos: what they put in `.site`, and the pages they have |
 | `Graph` | the tree of sections and the reading order |
 | `Sites` | `.site` as the pages of each language see it, and the whole of it |
 | `Bundles` | the published files that stand beside pages, with their addresses |
@@ -397,6 +398,25 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 
 <!-- numbers -->
 | N1 | A `draft` that is not true or false, an empty one included, is an error at its line, in a page and in a `cascade`, whether or not drafts are asked for | `draft: yes` and `draft: "true"` are text in YAML 1.2, and such a page was published without a word | A warning, which still publishes the page; reading `yes` as true |
+
+<!-- collections -->
+| C1 | Terms that come to one address are one term, with the pages of them all, each once. It is named by the spelling most pages use, then by the first in byte order, capitals first. A warning says so where they differ in more than capitals, as `C++` and `C#` do | The name does not depend on the order of the files, and the themes make a term's link with `slugify`, so two addresses would not be reached | The Scala juicer's first spelling met, and a page twice that writes a tag twice; an error |
+| C2 | A site defines a taxonomy with `[taxonomies]` and `cuisine = "cuisines"`: the name of one term, for the layouts `cuisine-list` and `cuisine-page`, and of all, for front matter, `.site` and the address. Tags and categories are always there. One that would hide something in `.site` is an error | Layout names need the singular, which cannot be worked out | A list of plurals; replacing the two usual ones |
+| C3 | A page that says no date is listed after those that do, by its path, wherever pages are ordered by date | A file's time differs from one copy of a site to another, so the order would too | The Scala juicer's order by the file's time |
+| C4 | A term, an author, `.site.posts` and the archives lead to the record in which `series` is the name. `.page.series`, and `series` in `.site.pages`, is the map | It is the record that every other list has, and `juicerchurch` prints `series` from it | The Scala juicer has the map in some lists and the name in others |
+| C5 | Tags and authors' pages leave out section indexes, and the archives of years hold what `.site.posts` holds | An index is not a post, and `.site.pagesByYear` and the pages it links to agree | The Scala juicer lists indexes for authors and years, and static pages for years |
+| C6 | Only a section's list is divided into pages. Where the layout writes the same for the second as for the first, only the first is kept | A layout that shows nothing of the paginator would give copies that nothing links to | Dividing terms' and authors' pages, whose layouts have no paginator |
+| C7 | `paginate = 0` puts all pages on one | The Scala juicer says so in its comments, and puts one on each | – |
+| C8 | A page of a collection in the place of a page of the content is an error naming both | The Scala juicer writes over it | – |
+| C9 | A setting that is wrong (`sortBy`, `paginate`, `authorsPath`, `calendarMonths`, `[[authors]]`, `[taxonomies]`) is an error at its line. The same in a page is a warning, and the site's is used | As for `weight` | The Scala juicer's silence |
+| C10 | Two authors whose ids differ only in capitals are an error, as is an id with a `/`, `\`, `?`, `#` or `%`. A page's author who is not in `[[authors]]`, where there is one, is a warning | An id is a directory's name and is written in addresses as it is | – |
+| C11 | `recurring` is `weekly` or `true`; with anything else the calendar has the event's own day, with a warning | The Scala juicer shows a `monthly` event every week | – |
+| C12 | A term without a Latin letter or digit is left out, with a warning | `slugify` gives it no address, and the themes link with `slugify`. A site with tags in another script needs that changed in squiggly | An address of its own that no theme would link to |
+| C13 | Each language has collections of its own pages at its own addresses, `/fr/tags/vin/`, and may set `authors`, `authorsPath`, `paginate`, `sortBy`, `calendarMonths` and `dateArchives` for itself. `taxonomies` is for the whole site | A term's page would otherwise mix languages. The keys of front matter are one for the site, and pages could not be matched if they differed | – |
+| C14 | A page in no language is in the default language's collections, and those are what the whole of the site shows | A page outside the languages would otherwise be under no tag, and a term of every language has no address | Collections of every language together in the whole `.site` |
+| C15 | The same term, author, year or month in two languages is a translation where both have a page. A term is the same if its address is | – | Matching `wine` to `vin`, which nothing says |
+| C16 | The pages of collections are in the sitemap; the later pages of a section's list are not | They show nothing that the pages they list do not, and are reached from the first | – |
+| C17 | A term that has a page has a feed, `feed.xml` beside it. Authors and years have none | A reader follows a subject | – |
 
 <!-- languages -->
 
