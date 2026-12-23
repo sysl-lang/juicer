@@ -11,7 +11,7 @@
     {{ partial 'topbar' . }}
     <main class="juicerblog-main">
       <p class="juicerblog-breadcrumb">
-        <a href="{{ relURL '/' }}{{ .year }}/">{{ .year }}</a>
+        <a href="{{ relLangURL '/' }}{{ .year }}/">{{ .year }}</a>
         <span class="juicerblog-sep">›</span>
         <span>{{ .monthName }}</span>
       </p>
