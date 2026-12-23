@@ -1,0 +1,621 @@
+module sh.sysl.juicer
+
+import sh.sysl.toml
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.fs.{IoError, canonicalize, entries, is_dir, is_file, make_dir, make_dir_all, read_bytes, remove_dir_all, remove_file, symlink, temp_dir, write_bytes_atomic}
+import sysl.path.{extension, file_name, join, normalize, parent, relative_to, stem}
+import sysl.process.{Output, capture}
+import sysl.text.{Search, lines, split}
+
+// The files that `[assets]` in the site's configuration asks for: style sheets compiled by `sass`,
+// scripts bundled by `esbuild`, and files copied as they are.
+//
+// Everything is made in memory first. A site's templates can then be told the names of the results,
+// which may hold a hash of what is in them, before anything is written.
+
+/** The programs that make assets, by name or by path. */
+struct AssetTools
+    sass: string = "sass"
+    esbuild: string = "esbuild"
+
+/** What the asset pipeline made. */
+struct BuiltAssets
+    /** The URL of each asset by the name that templates ask for it with, from the top of the site. */
+    urls: Map[string, string]
+
+    files: []BuiltFile
+
+    /** What was not built, and what the tools warned of. */
+    warnings: []string
+
+    /** Write the files under `destination`, each whole or not at all.
+     *
+     * A style sheet or script that a theme also ships ready-made in its static directory can have the
+     * same path, and the one made here is the newer: write these after the static files.
+     */
+    write(self, destination: string) -> Result[unit, BuildError]
+        for f in self.files
+            val file = join(destination, f.rel)
+
+            make_dir_all(parent(file).unwrap_or(destination)).map_err(e -> refused(file, e))?
+            write_bytes_atomic(file, f.bytes).map_err(e -> refused(file, e))?
+
+        Ok(())
+    end write
+end BuiltAssets
+
+/** A file to write, and where it goes relative to the destination. */
+struct BuiltFile
+    rel: string
+    bytes: []const u8
+
+private enum Maker
+    Sass
+    Esbuild
+    Copy
+
+/** One file that the configuration asks for. `output` is relative to the destination. */
+private struct Wanted
+    maker: Maker
+    logical: string
+    input: string
+    output: string
+    minify: bool
+
+/** The `[assets]` table. */
+private struct AssetSettings
+    fingerprint: bool
+    wanted: []Wanted
+    warnings: []string
+
+// Where an asset comes from: a file, and the site or theme directory it is in, with its path there.
+// `root` is absent for a file that is in none of them.
+private struct AssetSource
+    file: string
+    root: Option[string]
+    rel: string
+
+/** Make every asset the configuration of `site` asks for. Nothing is written.
+ *
+ * An `input` is looked for in the site and then in each theme in the order of `Site.themes`. One that
+ * is nowhere is an error, and so is one that its tool refuses.
+ *
+ * A style sheet sees the site and its themes as one tree in which the first of them to have a file
+ * wins, so a site replaces a theme's partial by having one of the same name in the same place.
+ *
+ * Where `sass` is not installed the style sheet is not made and its URL is still answered, for a
+ * theme's ready-made copy at the same path. Where `esbuild` is not installed a script is copied as it
+ * is, unless it is in a language that browsers do not read. Each is a warning that says so.
+ */
+build_assets(site: Site, tools: AssetTools = AssetTools()) -> Result[BuiltAssets, BuildError]
+    val settings = asset_settings(site.config.settings)?
+    val urls: Map[string, string] = map()
+    val files: Buf[BuiltFile] = buf()
+    val warnings: Buf[string] = buf()
+
+    warnings.extend(settings.warnings)
+
+    for w in settings.wanted
+        val from = asset_source(site, w)?
+        val made = w.maker match
+            Sass -> compiled(site, tools.sass, w, from, warnings)?
+            Esbuild -> bundled(site, tools.esbuild, w, from, warnings)?
+            Copy -> Some(contents(from.file)?)
+
+        made match
+            Some(bytes) ->
+                val rel = if settings.fingerprint then fingerprinted(w.output, bytes) else w.output
+
+                files.push(BuiltFile(rel, bytes))
+                urls.put(w.logical, "/" + rel)
+            None -> urls.put(w.logical, "/" + w.output)
+
+    Ok(BuiltAssets(urls, files.into_view(), warnings.into_view()))
+end build_assets
+
+private contents(file: string) -> Result[[]const u8, BuildError] = read_bytes(file) match
+    Ok(b) -> Ok(b)
+    Err(e) -> Err(refused(file, e))
+
+// ## Settings
+
+private asset_settings(settings: Settings) -> Result[AssetSettings, BuildError]
+    val nothing = AssetSettings(false, [], [])
+    val table = settings.find("assets") match
+        None -> return Ok(nothing)
+        Some(toml.Table(t)) -> t
+        Some(_) -> return Err(settings.wrong("assets", "'assets' must be a table"))
+
+    var enabled: Option[bool] = None
+    var fingerprint = false
+    val wanted: Buf[Wanted] = buf()
+    val warnings: Buf[string] = buf()
+
+    for e in table
+        e.key match
+            "enabled" -> enabled = Some(truth_in(settings, "assets.enabled", e.value)?)
+            "fingerprint" -> fingerprint = truth_in(settings, "assets.fingerprint", e.value)?
+            "sass" -> add_wanted(settings, Maker.Sass, e, wanted)?
+            "esbuild" -> add_wanted(settings, Maker.Esbuild, e, wanted)?
+            "copy" -> add_wanted(settings, Maker.Copy, e, wanted)?
+            _ -> warnings.push(s"'assets.${e.key}' is not a setting, and is ignored")
+
+    if !enabled.unwrap_or(false) then
+        if enabled.is_none() && !wanted.is_empty() then
+            warnings.push("no assets were built: [assets] does not say 'enabled = true'")
+
+        return Ok(AssetSettings(false, [], warnings.into_view()))
+
+    for i in 0..<wanted.len()
+        for j in 0..<i
+            if wanted[i].logical == wanted[j].logical then
+                return Err(settings.wrong("assets",
+                    s"two assets are called '${wanted[i].logical}'; give one of them another name with 'logical'"))
+
+            if wanted[i].output == wanted[j].output then
+                return Err(settings.wrong("assets", s"two assets have the output '/${wanted[i].output}'"))
+
+    Ok(AssetSettings(fingerprint, wanted.into_view(), warnings.into_view()))
+end asset_settings
+
+private truth_in(settings: Settings, key: string, v: toml.Value) -> Result[bool, BuildError] = v match
+    toml.Bool(b) -> Ok(b)
+    _ -> Err(settings.wrong("assets", s"'$key' must be true or false"))
+
+// A kind of asset is written as one table, or as an array of them.
+private add_wanted(settings: Settings, maker: Maker, e: toml.Entry, out: Buf[Wanted]) -> Result[unit, BuildError]
+    val key = s"assets.${e.key}"
+
+    e.value match
+        toml.Table(t) -> out.push(wanted_from(settings, maker, key, t)?)
+        toml.Arr(items) ->
+            for x in items
+                x match
+                    toml.Table(t) -> out.push(wanted_from(settings, maker, key, t)?)
+                    _ -> return Err(settings.wrong("assets", s"'$key' must be a table or an array of tables"))
+        _ -> return Err(settings.wrong("assets", s"'$key' must be a table or an array of tables"))
+
+    Ok(())
+end add_wanted
+
+private wanted_from(settings: Settings, maker: Maker, key: string, table: Buf[toml.Entry]) -> Result[Wanted, BuildError]
+    var input = ""
+    var output = ""
+    var logical = ""
+    var minify = false
+
+    for e in table
+        e.key match
+            "input" -> input = text_of_key(settings, key, e)?
+            "output" -> output = text_of_key(settings, key, e)?
+            "logical" -> logical = text_of_key(settings, key, e)?
+            "minify" -> minify = truth_in(settings, s"$key.minify", e.value)?
+            _ -> return Err(settings.wrong("assets", s"'$key' has no setting '${e.key}'"))
+
+    if input == "" then return Err(settings.wrong("assets", s"'$key' needs an 'input', the file it is made from"))
+    if output == "" then return Err(settings.wrong("assets", s"'$key' needs an 'output', the path it is published at"))
+
+    val rel = normalize(output.trim_start_matches("/"))
+
+    if output.ends_with("/") || rel == "." || rel == ".." || rel.starts_with("../") then
+        return Err(settings.wrong("assets", s"'$key' has the output '$output', which is not a file in the site"))
+
+    Ok(Wanted(maker, if logical == "" then file_name(rel).unwrap_or(rel) else logical,
+              normalize(input.trim_start_matches("/")), rel, minify))
+end wanted_from
+
+private text_of_key(settings: Settings, key: string, e: toml.Entry) -> Result[string, BuildError] = e.value match
+    toml.Str(s) -> Ok(s.trim())
+    _ -> Err(settings.wrong("assets", s"'$key.${e.key}' must be a string"))
+
+// ## Sources
+
+private asset_source(site: Site, w: Wanted) -> Result[AssetSource, BuildError]
+    val own = join(site.config.source, w.input)
+
+    if is_file(own) then return Ok(source_at(site, normalize(own)))
+
+    // A path that climbs out of the site names a place and not a file that a theme might have too.
+    if !w.input.starts_with("../") then
+        for t in site.themes
+            val file = join(t.root, w.input)
+
+            if is_file(file) then return Ok(AssetSource(file, Some(t.root), w.input))
+
+    val where = if site.themes.len == 0 then "the site" else "the site or its themes"
+
+    Err(site.config.settings.wrong("assets", s"there is no file '${w.input}' in $where, which '/${w.output}' is made from"))
+end asset_source
+
+// A site may name a theme's file by its path through the theme directory. It is still that theme's,
+// and what it imports is found as for any of the theme's files.
+private source_at(site: Site, file: string) -> AssetSource
+    for t in site.themes
+        within(t.root, file) match
+            Some(rel) -> return AssetSource(file, Some(t.root), rel)
+            None -> ()
+
+    within(site.config.source, file) match
+        Some(rel) -> AssetSource(file, Some(site.config.source), rel)
+        None -> AssetSource(file, None, file_name(file).unwrap_or(file))
+end source_at
+
+private within(root: string, file: string) -> Option[string] = relative_to(file, root) match
+    Some(rel) -> if rel == ".." || rel.starts_with("../") then None else Some(rel)
+    None -> None
+
+// ## Sass
+
+private compiled(site: Site, sass: string, w: Wanted, from: AssetSource, warnings: Buf[string]) -> Result[Option[[]const u8], BuildError]
+    // `sass` reads an argument with a colon in it as an input and an output.
+    if from.rel.contains(":") then return Err(mistake_in(from.file, "sass cannot compile a file with ':' in its path"))
+
+    val tree = overlay(site, from)?
+
+    defer tree.remove()
+
+    val style = if w.minify then "--style=compressed" else "--style=expanded"
+    val args = ["--no-source-map", "--no-color", "--no-error-css", style, s"--load-path=${tree.dir}",
+                join(tree.dir, from.rel)]
+    val shown = path_from(site.config.source, from.file)
+
+    val o = capture(sass, args, tree.dir, stderr = true) match
+        Ok(o) -> o
+        Err(IoError.NotFound) ->
+            val ready = has_static(site, w.output)
+            val instead = if ready then s"/${w.output} is the ready-made file from a static directory"
+                          else s"nothing was made for /${w.output}, and pages that use it will not find it"
+
+            warnings.push(s"'$sass' was not found, so $shown was not compiled: $instead")
+            return Ok(None)
+        Err(e) -> return Err(mistake(s"'$sass' could not be run: ${e.message()}"))
+
+    val said = o.err.unwrap_or("").trim()
+
+    if !o.status.ok() then return Err(sass_mistake(tree, from.file, s"'$sass' failed: ${o.status}", said))
+
+    if said != "" then
+        val out: Buf[string] = buf()
+
+        for line in lines(said)
+            out.push(frame_in(line) match
+                Some(f) -> line.replace_all(f.file, path_from(site.config.source, tree.original(f.file)))
+                None -> line)
+
+        warnings.push(s"sass, compiling $shown: ${out.join("\n")}")
+
+    Ok(Some(o.bytes))
+end compiled
+
+private has_static(site: Site, rel: string) -> bool
+    for f in site.static_files do if f.rel == rel then return true
+
+    false
+
+/** What `sass` says of a style sheet it refuses:
+ *
+ *     Error: Undefined variable.
+ *       ╷
+ *     3 │   color: $gone;
+ *       │          ^^^^^
+ *       ╵
+ *       src/_tokens.scss 3:10  @use
+ *       src/site.scss 1:1      root stylesheet
+ *
+ * The message is what comes before the excerpt, and the place is the first of those named after it.
+ * Anything else it says is passed on whole.
+ */
+private sass_mistake(tree: Overlaid, file: string, failed: string, said: string) -> BuildError
+    val message: Buf[string] = buf()
+    var in_message = true
+
+    for line in lines(said)
+        frame_in(line) match
+            Some(f) ->
+                val text = message.join(" ").trim_start_matches("Error:").trim()
+
+                return BuildError(text, Some(tree.original(f.file)), Some(f.line), Some(f.column))
+            None -> ()
+
+        if line.trim().starts_with("╷") then in_message = false
+
+        if in_message && line.trim() != "" then message.push(line.trim())
+
+    mistake_in(file, if said == "" then failed else said)
+end sass_mistake
+
+/** A place in a file. Lines and columns count from one. */
+private struct Place
+    file: string
+    line: usize
+    column: usize
+
+// The place that a line of `sass`'s names, where it is one that names a place: indented, the file,
+// then `line:column`.
+private frame_in(line: string) -> Option[Place]
+    if !line.starts_with("  ") then return None
+
+    for ending in [".scss ", ".sass ", ".css "]
+        line.index_of(ending) match
+            Some(i) ->
+                val file = line[0..<i + ending.len - 1].trim()
+                val at = split(line[i + ending.len..<line.len].trim(), " ")[0]
+                val parts = split(at, ":")
+
+                if parts.len == 2 then
+                    (count(parts[0]), count(parts[1])) match
+                        (Some(l), Some(c)) -> return Some(Place(file, l, c))
+                        _ -> ()
+            None -> ()
+
+    None
+end frame_in
+
+// A run of at most nine decimal digits, as a number.
+private count(s: string) -> Option[usize]
+    if s.len == 0 || s.len > 9 then return None
+
+    var n: usize = 0
+
+    for b in s.bytes
+        if b < u8('0') || b > u8('9') then return None
+
+        n = n * 10 + usize(b - u8('0'))
+
+    Some(n)
+end count
+
+// ## The site and its themes as one tree
+
+/** A directory in which the site and its themes are one tree, made of links to their files.
+ *
+ * `sass` looks for an import beside the file that asks for it before it looks anywhere else, so a load
+ * path alone could never put a site's partial before the theme's own. Here they are not both beside
+ * it: only the winner is.
+ */
+private struct Overlaid
+    dir: string
+
+    // Whether `dir` was made for this and is to be removed.
+    made: bool
+
+    // What each link in the tree is to, by its path there.
+    links: Map[string, string]
+
+    /** The file that a path in the tree, as `sass` prints it, stands for. */
+    original(self, printed: string) -> string
+        val whole = normalize(join(self.dir, printed))
+        val rel = within(self.dir, whole).unwrap_or("")
+
+        for i in 0..rel.len
+            if i == rel.len || rel[i] == u8('/') then
+                self.links.get(rel[0..<i]) match
+                    Some(target) -> return target + rel[i..<rel.len]
+                    None -> ()
+
+        whole
+    end original
+
+    remove(self)
+        if self.made then _ = remove_dir_all(self.dir)
+end Overlaid
+
+private overlay(site: Site, from: AssetSource) -> Result[Overlaid, BuildError]
+    val links: Map[string, string] = map()
+
+    // A file outside the site and its themes has only its own surroundings.
+    if from.root.is_none() then return Ok(Overlaid(parent(from.file).unwrap_or("/"), false, links))
+
+    val dir = temp_dir("juicer-sass-").map_err(e -> mistake(s"no temporary directory could be made: ${e.message()}"))?
+    val tree = Overlaid(canonicalize(dir).unwrap_or(dir), true, links)
+    val roots: Buf[string] = buf()
+
+    roots.push(site.config.source)
+
+    for t in site.themes do roots.push(t.root)
+
+    merge(tree, "", roots.view()).and_then(_ -> pin(tree, from)) match
+        Ok(_) -> Ok(tree)
+        Err(e) ->
+            tree.remove()
+            Err(e)
+end overlay
+
+// Put what is in `dirs`, the first winning, at `rel` in the tree. A directory that only one of them
+// has is a single link, so what is read is no more than what they have in common.
+private merge(tree: Overlaid, rel: string, dirs: []const string) -> Result[unit, BuildError]
+    val seen: Map[string, bool] = map()
+    val modules: Map[string, usize] = map()
+
+    for i in 0..<dirs.len
+        val names = entries(dirs[i]).map_err(e -> refused(dirs[i], e))?
+
+        names.sort_stable()
+
+        for name in names
+            if seen.get(name).is_some() then continue
+
+            seen.put(name, true)
+
+            val here = join(dirs[i], name)
+            val to = join(rel, name)
+
+            if !is_dir(here) then
+                // `_tokens.scss` and `tokens.sass` are both what `@use "tokens"` asks for, and `sass`
+                // refuses to choose. The nearer directory's hides the other.
+                val hidden = module_name(name) match
+                    None -> false
+                    Some(m) -> modules.get(m) match
+                        Some(owner) -> owner < i
+                        None ->
+                            modules.put(m, i)
+                            false
+
+                if !hidden then link(tree, to, here)?
+
+                continue
+
+            val both: Buf[string] = buf()
+
+            both.push(here)
+
+            // What is hidden from version control, or by it, is never an import that two share.
+            if !name.starts_with(".") then
+                for d in dirs[i + 1..<dirs.len] do if is_dir(join(d, name)) then both.push(join(d, name))
+
+            if both.len() == 1 then
+                link(tree, to, here)?
+            else
+                val dir = join(tree.dir, to)
+
+                make_dir(dir).map_err(e -> refused(dir, e))?
+                merge(tree, to, both.view())?
+
+    Ok(())
+end merge
+
+// The name a style sheet is imported by.
+private module_name(name: string) -> Option[string] = extension(name) match
+    Some("scss" | "sass" | "css") -> stem(name).map(s -> s.trim_start_matches("_"))
+    _ -> None
+
+private link(tree: Overlaid, rel: string, target: string) -> Result[unit, BuildError]
+    val at = join(tree.dir, rel)
+
+    symlink(target, at).map_err(e -> refused(at, e))?
+    tree.links.put(rel, target)
+    Ok(())
+
+// Make sure that the file to compile is the one that was asked for, where the site named a theme's
+// file by its whole path and a nearer directory has one of that name too.
+private pin(tree: Overlaid, from: AssetSource) -> Result[unit, BuildError]
+    val at = join(tree.dir, from.rel)
+
+    if tree.original(at) == from.file then return Ok(())
+
+    if is_file(at) then remove_file(at).map_err(e -> refused(at, e))?
+
+    link(tree, from.rel, from.file)
+end pin
+
+// ## esbuild
+
+// What a browser can run without esbuild.
+private val SCRIPTS = ["js", "mjs", "css"]
+
+private bundled(site: Site, esbuild: string, w: Wanted, from: AssetSource, warnings: Buf[string]) -> Result[Option[[]const u8], BuildError]
+    val args: Buf[string] = buf()
+    val shown = path_from(site.config.source, from.file)
+
+    args.extend([from.file, "--bundle", "--color=false", "--log-level=warning"])
+
+    if w.minify then args.push("--minify")
+
+    // The result names its parts by their paths from here, so it is the same wherever juicer is run.
+    val o = capture(esbuild, args.view(), site.config.source, stderr = true) match
+        Ok(o) -> o
+        Err(IoError.NotFound) ->
+            if SCRIPTS.contains(extension(from.file).unwrap_or("")) then
+                warnings.push(s"'$esbuild' was not found, so $shown was copied to /${w.output} as it is: " +
+                    "it is not minified, and anything it imports is missing")
+                return Ok(Some(contents(from.file)?))
+
+            val instead = if has_static(site, w.output) then s"/${w.output} is the ready-made file from a static directory"
+                          else s"nothing was made for /${w.output}, and pages that use it will not find it"
+
+            warnings.push(s"'$esbuild' was not found, so $shown was not compiled: $instead")
+            return Ok(None)
+        Err(e) -> return Err(mistake(s"'$esbuild' could not be run: ${e.message()}"))
+
+    val said = o.err.unwrap_or("").trim()
+
+    if !o.status.ok() then return Err(esbuild_mistake(site, from.file, s"'$esbuild' failed: ${o.status}", said))
+
+    if said != "" then warnings.push(s"esbuild, bundling $shown: $said")
+
+    Ok(Some(o.bytes))
+end bundled
+
+/** What `esbuild` says of a script it refuses, once for each mistake:
+ *
+ *     ✘ [ERROR] Could not resolve "./gone.js"
+ *
+ *         src/main.js:1:7:
+ *           1 │ import "./gone.js"
+ *             ╵        ~~~~~~~~~~~
+ *
+ * The first is reported, with how many more there are. Its columns count from zero.
+ */
+private esbuild_mistake(site: Site, file: string, failed: string, said: string) -> BuildError
+    var message: Option[string] = None
+    var place: Option[Place] = None
+    var others: usize = 0
+
+    for line in lines(said)
+        line.index_of("[ERROR] ") match
+            Some(i) ->
+                if message.is_none() then message = Some(line[i + 8..<line.len].trim()) else others += 1
+                continue
+            None -> ()
+
+        if message.is_some() && others == 0 && place.is_none() then place = place_in(line)
+
+    val text = message match
+        Some(m) -> m
+        None -> return mistake_in(file, if said == "" then failed else said)
+    val more = if others == 0 then "" else if others == 1 then " (and 1 more error)" else s" (and $others more errors)"
+
+    place match
+        Some(p) -> BuildError(text + more, Some(printed_file(site.config.source, p.file)), Some(p.line), Some(p.column + 1))
+        None -> mistake_in(file, text + more)
+end esbuild_mistake
+
+// The place in a line that is `<file>:<line>:<column>:` and nothing else.
+private place_in(line: string) -> Option[Place]
+    val parts = split(line.trim(), ":")
+    val n = parts.len
+
+    if !line.starts_with("  ") || n < 4 || parts[n - 1] != "" then return None
+
+    Some(Place(parts[0..<n - 3].join(":"), count(parts[n - 3])?, count(parts[n - 2])?))
+
+// A path that esbuild printed, which is from the directory it ran in as that is on disk.
+private printed_file(dir: string, printed: string) -> string =
+    if printed.starts_with("../") then normalize(join(canonicalize(dir).unwrap_or(dir), printed))
+    else normalize(join(dir, printed))
+
+// ## Fingerprints
+
+/** `rel` with a hash of `bytes` before its extension: `css/site.css` is `css/site.<16 digits>.css`.
+ * The same bytes always have the same name, and a changed file has one that no browser has kept.
+ */
+private[juicer] fingerprinted(rel: string, bytes: []const u8) -> string
+    val name = file_name(rel).unwrap_or(rel)
+    val dir = rel[0..<rel.len - name.len]
+
+    // A name that begins with its only dot has no extension.
+    name.last_index_of(".") match
+        Some(i) -> if i > 0 then return s"$dir${name[0..<i]}.${hash_of(bytes)}${name[i..<name.len]}"
+        None -> ()
+
+    s"$dir$name.${hash_of(bytes)}"
+end fingerprinted
+
+// FNV-1a over 64 bits, as 16 hexadecimal digits. It tells versions of a file apart, and is no guard
+// against someone who wants two files to have one name.
+private hash_of(bytes: []const u8) -> string
+    var h = 0xcbf29ce484222325u64
+
+    for b in bytes do h = (h ^ u64(b)) *% 0x100000001b3u64
+
+    val digits = "0123456789abcdef"
+    val out: Buf[string] = buf()
+
+    for i in 0..<16
+        val d = usize((h >> (60 - 4 * i)) & 15)
+
+        out.push(digits[d..d])
+
+    out.join("")
+end hash_of

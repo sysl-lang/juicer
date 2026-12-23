@@ -134,8 +134,10 @@ struct PageLayout
     own: Option[squiggly.Template]
     base: Option[squiggly.Template]
 
-/** What renders the templates of `site`. `markdown` is what `markdownify` calls. */
-host_for(site: Site, markdown: Markdown) -> Result[Host, BuildError]
+/** What renders the templates of `site`. `markdown` is what `markdownify` calls, and `asset` answers
+ * from `asset_urls`, which is `BuiltAssets.urls`.
+ */
+host_for(site: Site, markdown: Markdown, asset_urls: Map[string, string] = map()) -> Result[Host, BuildError]
     val strings = string_tables(site)?
     val parsed: Map[string, squiggly.Template] = map()
     val unread: Buf[BuildError] = buf()
@@ -151,6 +153,7 @@ host_for(site: Site, markdown: Markdown) -> Result[Host, BuildError]
                 Some(Err(unreadable(t.path))))
 
     define_functions(e, site.config, strings, markdown)
+    define_asset(e, asset_urls)
     Ok(Host(site, strings, e, parsed, unread))
 end host_for
 
@@ -250,6 +253,14 @@ private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.V
         squiggly.Obj(_) -> Ok(squiggly.Str(og_tags(at, a[0], c.root_value().get("site").unwrap_or(squiggly.Null))))
         v -> squiggly.fail(s"expected a page, but got ${v.kind()}"))
 end define_functions
+
+// The URL of an asset the site builds. Any other name is unchanged, so a template can ask for a file
+// that only some sites build, and a misspelt name is seen in the page.
+private define_asset(e: squiggly.Engine, urls: Map[string, string]) =
+    e.define("asset", 1, 1, (_, a) ->
+        val name = text_arg(a[0])?.trim()
+
+        Ok(squiggly.Str(urls.get(name).unwrap_or(name))))
 
 private text_arg(v: squiggly.Value) -> Result[string, squiggly.Fail] = v match
     squiggly.Str(s) -> Ok(s)
