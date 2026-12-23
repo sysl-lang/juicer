@@ -2,6 +2,7 @@
 title: "Dezeen · Pendel pendant uses spun aluminium and linen cord"
 summary: A product launch piece in Dezeen covering the Pendel pendant, with notes on the manufacturing setup with the spinner outside Helsingborg.
 date: 2023-09-22
+weight: 3
 ---
 
 A product-launch piece in *Dezeen* covering the first run of the

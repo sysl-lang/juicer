@@ -35,21 +35,21 @@ prev/next nav across the project series.
   the white flash on dark.
 - **Project grid with filter chips** — `[[workCategories]]` in
   site.toml drives chips above the grid; clicking filters in place
-  via a tiny JS that toggles a `data-active-filter` attribute on the
-  grid root. No framework, no router, no fetch.
+  via a tiny JS that marks the cards of the chosen category. No framework, no router, no fetch.
 - **Project page** — hero figure, sticky right-side meta sidebar
   (mobile: wraps to a flex row above the body), writeup body,
-  optional `[[gallery]]` figure grid, prev/next nav, "All work" back
+  optional `gallery` figure grid, prev/next nav, "All work" back
   link.
 - **Materials chips** — `tools: [...]` in frontmatter renders as
-  small monospace-tabular chips in the meta sidebar; useful for
+  small chips in the meta sidebar, under "Materials"; useful for
   materials, techniques, software, or whatever the project tracks.
 - **`/work/_index.md` archive** — folder.html doubles as a complete
   text-list of every project, complementary to the home grid's
   curated image-led view.
 - **`file.html`** for prose pages (about, contact, CV, press, etc.)
   with a constrained measure for comfortable reading.
-- **404 page** that doesn't depend on the rest of the chrome.
+- **404 page** with a plain header of its own. It has the theme's
+  style sheet, but not your palette, your `customCSS`, or dark mode.
 - **Theme toggle** in the topbar with localStorage persistence.
 
 ## When to use it (and when not to)

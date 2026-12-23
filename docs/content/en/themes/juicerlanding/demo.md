@@ -24,14 +24,14 @@ stack renders:
   `featured = true` to get the badge + ring + scale-up treatment.
 - **`[[testimonials]]`** — multi-customer quotes with avatars.
 - **`[[faqs]]`** — native `<details>` accordion, no JS.
-- **`[showcase]`** — featured-customer logos block.
+- **`[showcase]`** — a screenshot of the dashboard beside its copy.
 - **`[code]`** — standalone code-snippet section.
-- **`[[trust]]`** — security / compliance badges row.
+- **`[[trust]]`** — a row of customers' logos.
 - **`[[footerColumns]]`** — four-column footer with brand blurb
   auto-generated from `title` + `tagline`.
 - **Secondary pages** — `/changelog/`, `/privacy/`, `/about/` — using
   the generic `file.html` prose layout.
-- **404 page** that survives even if the topbar partial errors out.
+- **404 page** with a plain header of its own.
 
 ## Preview locally
 

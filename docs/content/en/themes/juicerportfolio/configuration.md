@@ -38,6 +38,16 @@ label = "Instagram"
 url   = "https://instagram.com/example"
 ```
 
+The home page is `content/_index.md`, with `layout: home`. Without an `_index.md` there is no home page. Its text is shown above the grid:
+
+```markdown
+---
+layout: home
+---
+
+A sentence or two about the studio.
+```
+
 A minimal project page (`content/work/my-project.md`):
 
 ```markdown
@@ -71,8 +81,8 @@ Standard juicer keys plus a few portfolio-specific ones.
 | Key                | Type        | Default | Notes |
 |--------------------|-------------|---------|-------|
 | `title`            | `String`    | `"Untitled"` | Brand text in topbar + footer; `<title>` element. |
-| `tagline`          | `String`    | unset   | Italic subtitle next to the brand in the topbar; appended to `<title>` when the page title equals the site title. |
-| `description`      | `String`    | unset   | Default `<meta name="description">` for pages that don't set their own `summary`. |
+| `tagline`          | `String`    | unset   | Italic subtitle next to the brand in the topbar and under the site's title on the home page; appended to `<title>` when the page has no title or has the site's. |
+| `description`      | `String`    | unset   | The site's description in the structured data of the home page, and `<meta name="description">` of a page that has neither a `summary` nor any text to take one from. |
 | `author`           | `String`    | `"Unnamed"` | Footer name + copyright line. |
 | `baseURL`          | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`            | `String`    | required | Set to `"juicerportfolio"`. |
@@ -91,20 +101,22 @@ All optional. Anything you don't set keeps the warm-paper / rust defaults. The f
 | Key                | CSS variable     | Default                | Notes |
 |--------------------|------------------|------------------------|-------|
 | `brand`            | `--brand`        | `#c4633b` (warm rust)  | The single accent — link hover, active filter chip, project meta link, blockquote rule. |
-| `brandStrong`      | `--brand-strong` | `#8a3f22`              | Hover-emphasis on brand-coloured elements. |
-| `brandSoft`        | `--brand-soft`   | `#f4e6dc`              | Subtle paper-tinted backgrounds. |
-| `accent`           | `--accent`       | `#2b2620` (near-black) | Reserved; not used by Stage-1/2 sections. |
+| `brandStrong`      | `--brand-strong` | `#8a3f22`              | Links in the prose and in the meta sidebar, under the pointer. |
+| `brandSoft`        | `--brand-soft`   | `#f4e6dc`              | The line under links in the prose and in the meta sidebar. |
+| `accent`           | `--accent`       | `#2b2620` (near-black) | The theme's style sheet uses it nowhere. It is there for your own `customCSS`. |
 | `brandDark`        | `--brand` *(dark)* | `#d6845f`            | Lifted rust for dark backgrounds. |
 | `brandStrongDark`  | `--brand-strong` *(dark)* | `#f0a982`     | |
 | `brandSoftDark`    | `--brand-soft` *(dark)* | `rgba(214,132,95,0.16)` | |
 | `accentDark`       | `--accent` *(dark)* | `#ede7d9`           | |
 | `fontSans`         | `--font-sans`    | system-ui stack | Body / UI / nav face. |
-| `fontSerif`        | `--font-serif`  | Iowan Old Style stack | Project titles, brand, page titles. |
-| `fontMono`         | `--font-mono`    | system mono stack | Materials chips, code in writeups. |
-| `measure`          | `--measure`      | `62ch` | Prose column max-width on `file.html` / `folder.html`. |
+| `fontSerif`        | `--font-serif`  | Iowan Old Style stack | Headings, brand, quotations, gallery captions. |
+| `fontMono`         | `--font-mono`    | system mono stack | Code in writeups. |
+| `measure`          | `--measure`      | `62ch` | Prose column max-width on `file.html` / `folder.html`. The writeup of a project is as wide as its column. |
 | `gutter`           | `--gutter`       | `1.5rem` | Outer padding around content blocks. |
-| `radiusLg`         | `--radius-lg`    | `0.375rem` | Large border-radius (cards, hero images). |
+| `radiusLg`         | `--radius-lg`    | `0.375rem` | Border-radius of the pictures in the home grid and the gallery. |
 | `logo`             | (none)           | unset | Path to a small image; rendered next to the brand name in the topbar. |
+
+A `*Dark` key is not derived from its light one. A light colour that you set without its dark one holds in dark mode too, so set both.
 
 ## Per-project frontmatter
 
@@ -114,10 +126,11 @@ Projects opt into the project layout by setting `layout: project`. The home grid
 |----------------|----------|------|
 | `layout`       | `String` | `project` to opt in. Required for the home grid + project layout. |
 | `title`        | `String` | The project name. Required. |
-| `date`         | `Date`   | Drives `sortBy = "date"` ordering across the grid + the prev/next reading order. |
-| `year`         | `String` | Display-only year (e.g. `"2024"` or `"2023–2024"`). Appears on the home card byline and in the meta sidebar. Quote it; TOML reads bare `2024` as an integer. |
+| `weight`       | `Int`    | Place among the projects of its folder, the lowest first, in the archive and the prev/next order. Projects without one come after, by file name. The home grid has all projects by the path of their files, whatever their weight. |
+| `date`         | `Date`   | Used as `dateCreated` in the structured data, and shown in the archive when there is no `year`. It does not order the projects. |
+| `year`         | `String` | Display-only year (e.g. `"2024"` or `"2023–2024"`). Appears on the home card byline, in the meta sidebar, and in the archive. |
 | `tagline`      | `String` | One-line subtitle on the home card under the title. |
-| `summary`      | `String` | Italic subtitle directly under the title on the project page; also `<meta name="description">`. |
+| `summary`      | `String` | Italic subtitle directly under the title on the project page; also `<meta name="description">`, and its line in the archive. Without one, juicer takes the first paragraph of the page. Set `summary: ""` to have none. |
 | `category`     | `String` | Matches a `value` in one of the `[[workCategories]]` rows. Drives the home-page filter chips. |
 | `role`         | `String` | What you did on the project. Renders as a meta-sidebar row. Optional. |
 | `client`       | `String` | Who the project was for. Omit for self-initiated work. |
@@ -137,15 +150,15 @@ indexes (`/work/_index.md`, `/press/_index.md`).
 | Key       | Type     | What |
 |-----------|----------|------|
 | `title`   | `String` | Page heading + `<title>`. |
-| `summary` | `String` | Italic subtitle under the page title; also `<meta name="description">`. |
-| `date`    | `Date`   | Sort key for `folder.html` listings. Optional on prose pages. |
-| `lang`    | `String` | Sets `<html lang>` for the page. Defaults to `en`. |
+| `summary` | `String` | Italic subtitle under the title of a prose page; also `<meta name="description">`. Without one, juicer takes the first paragraph of the page. Set `summary: ""` to have none. |
+| `date`    | `Date`   | Shown under the title in `folder.html` listings. Optional on prose pages. |
+| `weight`  | `Int`    | Place in `folder.html` listings, the lowest first. Pages without one come after, by file name. |
 
 ## Prev / next reading order
 
-Project pages get `← Previous` / `Next →` nav at the bottom, sourced from the engine's `.page.prev` / `.page.next` fields. The reading order is a depth-first traversal anchored at the root section, so the project series only links across siblings if `/work/` itself has an `_index.md` to anchor it. Without that anchor, every project's `.page.prev` and `.page.next` are null and the nav block silently omits.
+Project pages get `← Previous` / `Next →` nav at the bottom, sourced from the engine's `.page.prev` / `.page.next` fields. The reading order goes through the whole site, folder by folder, and each folder by `weight` and then file name. It does not stop at the projects: if `/work/` has an `_index.md`, that page is the one before the first project, and otherwise it is the last page before the folder. The page after the last project is the first of the next folder.
 
-The demo's `content/work/_index.md` is intentionally minimal — it doubles as a text-list archive of all projects via `folder.html`. If you don't want a `/work/` archive page rendered, set `static: true` in the `_index.md` frontmatter (excluded from `.site.posts`) — it still anchors the section for the prev/next math.
+The demo's `content/work/_index.md` is intentionally minimal — it doubles as a text-list archive of all projects via `folder.html`. If you don't want a `/work/` archive page, leave the `_index.md` out.
 
 ## SEO
 
@@ -189,7 +202,7 @@ noindex: true   # excluded from sitemap, JSON-LD suppressed, <meta robots> emitt
 | Page | Schema |
 |------|--------|
 | Root section | `WebSite` (+ `Person` when `[person]` is set in `site.toml`) |
-| Project page with `image` | `CreativeWork` (name, url, image, description, dateCreated) |
+| Any other page with `image` | `CreativeWork` (name, url, image, description, dateCreated) |
 | Any page with ancestors | `BreadcrumbList` |
 
 `noindex: true` suppresses ALL JSON-LD on that page.

@@ -1,7 +1,7 @@
-# Example landing-site — exercises the juicerlanding theme. Stage-2
-# demo: hero, features, code section, screenshot showcase, pricing,
-# testimonials, FAQ, final CTA, footer. Stage-3 will add the trust
-# bar, secondary pages (changelog/about/privacy), and dark-mode polish.
+# Example landing-site — exercises the juicerlanding theme: hero,
+# trust bar, features, code section, screenshot showcase, pricing,
+# testimonials, FAQ, final CTA, footer, and secondary pages
+# (changelog/about/privacy).
 #
 # Demo product: "Tally" — a fictional privacy-first analytics tool
 # for indie devs. Picked because every section of the theme has
@@ -20,7 +20,6 @@ themeDir = "../../../themes"
 theme    = "juicerlanding"
 
 htmlDir = ""
-sortBy  = "date"
 
 # Optional engine keys, all themes read these.
 # favicon          = "/favicon.svg"

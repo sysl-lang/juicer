@@ -14,7 +14,7 @@ The home layout calls nine section partials in a fixed order: **hero → trust �
 
 ## Quick example
 
-A minimal `site.toml` that produces a credible landing page:
+A minimal `site.toml` that produces a credible landing page. It needs a `content/_index.md` with `layout: home` in its frontmatter beside it: without an `_index.md` there is no home page.
 
 ```toml
 title    = "My product"
@@ -58,8 +58,8 @@ Standard juicer keys plus a few landing-specific ones. juicerlanding-specific ke
 | Key                    | Type        | Default | Notes |
 |------------------------|-------------|---------|-------|
 | `title`                | `String`    | `"Untitled"` | Brand text in topbar + footer; used as `<title>` element. |
-| `tagline`              | `String`    | unset   | Appears under the brand in the footer; appended to `<title>` when the page title equals the site title. |
-| `description`          | `String`    | unset   | Default `<meta name="description">` for pages that don't set their own `summary`. |
+| `tagline`              | `String`    | unset   | Appears under the brand in the footer; appended to `<title>` when the page has no title or has the site's. |
+| `description`          | `String`    | unset   | The site's description in the structured data of the home page, and `<meta name="description">` of a page that has neither a `summary` nor any text to take one from. |
 | `author`               | `String`    | `"Unnamed"` | Footer copyright line. |
 | `baseURL`              | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`                | `String`    | required | Set to `"juicerlanding"`. |
@@ -67,21 +67,21 @@ Standard juicer keys plus a few landing-specific ones. juicerlanding-specific ke
 | `favicon`              | `String`    | unset   | Path to a favicon; emitted as `<link rel="icon">` in `<head>`. |
 | `hideJuicerCredit`     | `Boolean`   | `false` | Set `true` to remove the "Built with juicer" line in the footer. |
 | `customCSS`            | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS. See [Theming → Layer 2](/reference/theming/#layer-2--customcss-drop-your-own-stylesheet-alongside-the-theme). |
-| `topbarCta`            | `Object`    | unset   | `{label, url}` — adds a CTA button to the topbar. Surfaced on every page so the conversion path is one click from anywhere. |
-| `topnav`               | `Array`     | unset   | Topbar nav links: `[[topnav]]` rows of `{label, url}`. **Note:** keyed `topnav` because top-level `nav` is reserved by juicer for table-of-contents config. |
+| `topbarCta`            | `Object`    | unset   | `{label, url}` — adds a CTA button to the topbar of every page. Not shown on screens narrower than 560px. |
+| `topnav`               | `Array`     | unset   | Topbar nav links: `[[topnav]]` rows of `{label, url}`. Not shown on screens narrower than 960px. **Note:** keyed `topnav` because top-level `nav` is reserved by juicer for table-of-contents config. |
 | `footerColumns`        | `Array`     | unset   | Footer link columns: `[[footerColumns]]` rows of `{title, links: [{label, url}]}`. The brand-blurb column is auto-generated. |
 | `trustLabel`           | `String`    | `"Trusted by teams at"` | Header line above the trust-bar logos. |
 
 ## Palette + token overrides — `[juicerlanding]`
 
-All optional. Anything you don't set keeps the slate / indigo / amber defaults. The full mapping (which token drives which CSS variable) is documented in [Theming](/reference/theming/) — juicerlanding follows the same pattern as the other themes.
+All optional. Anything you don't set keeps the slate / indigo defaults. The full mapping (which token drives which CSS variable) is documented in [Theming](/reference/theming/) — juicerlanding follows the same pattern as the other themes.
 
 | Key                | CSS variable     | Default               | Notes |
 |--------------------|------------------|-----------------------|-------|
-| `brand`            | `--brand`        | `#4f46e5` (indigo-600) | Primary brand colour — primary buttons, focus rings, link hover. |
-| `brandStrong`      | `--brand-strong` | `#3730a3` (indigo-800) | Heading emphasis on light backgrounds; primary-button hover. |
-| `brandSoft`        | `--brand-soft`   | `#eef2ff` (indigo-50)  | Eyebrow chip background, hero gradient, feature-card icon background. |
-| `accent`           | `--accent`       | `#f59e0b` (amber-500)  | Reserved for "warm" highlights; not used by Stage-1 sections. |
+| `brand`            | `--brand`        | `#4f46e5` (indigo-600) | Primary brand colour — links, primary buttons, the "Most popular" badge, borders of cards under the pointer. |
+| `brandStrong`      | `--brand-strong` | `#3730a3` (indigo-800) | Primary buttons and links under the pointer; eyebrow text and inline code; the lower end of the final CTA's gradient. |
+| `brandSoft`        | `--brand-soft`   | `#eef2ff` (indigo-50)  | Background of the eyebrow chip, the feature icons, and quotations; hero gradient. |
+| `accent`           | `--accent`       | `#f59e0b` (amber-500)  | The theme's style sheet uses it nowhere. It is there for your own `customCSS`. |
 | `leaf`             | `--leaf`         | `#10b981` (emerald-500) | Checkmark colour in the pricing + code-section bullet lists. |
 | `brandDark`        | `--brand` *(dark)* | `#818cf8` (indigo-400) | Lifted indigo for dark-mode backgrounds. |
 | `brandStrongDark`  | `--brand-strong` *(dark)* | `#c7d2fe` (indigo-200) | |
@@ -90,10 +90,12 @@ All optional. Anything you don't set keeps the slate / indigo / amber defaults. 
 | `leafDark`         | `--leaf` *(dark)* | `#34d399` (emerald-400) | |
 | `fontSans`         | `--font-sans`    | Inter stack | Body / UI / heading face. |
 | `fontMono`         | `--font-mono`    | JetBrains Mono stack | Code blocks. |
-| `measure`          | `--measure`      | `65ch` | Prose column max-width on `file.html` / `folder.html`. |
+| `measure`          | `--measure`      | unset | Max-width of the prose on secondary pages (`file.html` / `folder.html`). When unset, the prose is as wide as the page's column, which is `56rem` with its gutters. |
 | `gutter`           | `--gutter`       | `1.5rem` | Outer padding around content blocks. |
-| `radiusLg`         | `--radius-lg`    | `1rem` | Large border-radius (cards, hero panels, code frame). |
+| `radiusLg`         | `--radius-lg`    | `1rem` | Large border-radius (cards, screenshots, code frames). |
 | `logo`             | (none)           | unset | Path to a small image; rendered next to the brand name in the topbar + footer. |
+
+A `*Dark` key is not derived from its light one. A light colour that you set without its dark one holds in dark mode too, so set both.
 
 ## Section blocks
 
@@ -115,7 +117,7 @@ primaryCta   = { label = "Start free", url = "/signup/" }
 secondaryCta = { label = "View on GitHub", url = "https://github.com/..." }
 ```
 
-`codeSnippet` and `screenshot` are mutually exclusive — `codeSnippet` wins if both are set. If neither is set, the hero renders as a single-column copy block. `codeSnippet` is plain text, as is `snippet` in `[code]`: write `<` and `&` as they are, and the theme escapes them.
+`codeSnippet` and `screenshot` are mutually exclusive — `codeSnippet` wins if both are set. If neither is set, the copy stands alone on the left. `codeSnippet` is plain text, as is `snippet` in `[code]`: write `<` and `&` as they are, and the theme escapes them.
 
 ### `[[trust]]` — the social-proof strip
 
@@ -130,7 +132,7 @@ url  = "https://acme.example/"          # optional — wraps the logo in <a>
 
 `trustLabel` is a key of the site and not of a table, so it stands above the first `[table]` of `site.toml`.
 
-Logos are rendered greyscale with a hover that lifts the saturation back. Aim for monochrome wordmarks at ~120×40.
+Logos are rendered greyscale and get their colours back under the pointer; in dark mode they are turned light and stay grey. They are at most 2rem high. Aim for monochrome wordmarks at ~120×40.
 
 ### `[featuresHead]` + `[[features]]` — the feature grid
 
@@ -140,12 +142,12 @@ title = "Everything you need, nothing you don't"
 body  = "Optional intro paragraph."
 
 [[features]]
-icon  = "⚡"            # any emoji, OR a path to an SVG
+icon  = "⚡"            # any emoji, OR the path of a picture: "/img/fast.svg"
 title = "Title"
 body  = "Body copy."
 ```
 
-3-up at desktop, 2-up at tablet, 1-up at mobile. The icon is rendered inline; emoji-as-icon is the recommended path because it ships zero asset weight.
+3-up at desktop, 2-up at tablet, 1-up at mobile. An icon that begins with `/`, `http://`, or `https://` is shown as a picture, and any other as it stands; emoji-as-icon is the recommended path because it ships zero asset weight.
 
 ### `[code]` — code showcase with bullet list
 
@@ -195,7 +197,7 @@ featured = false
 cta      = { label = "Get the source", url = "/docs/install/" }
 ```
 
-The row marked `featured = true` gets the highlighted column treatment (border, glow, scale-up, "Most popular" badge). Order in the file is left-to-right on the page.
+The row marked `featured = true` gets the highlighted column treatment (border, glow, "Most popular" badge, and a scale-up on screens wider than 960px). Order in the file is left-to-right on the page.
 
 ### `[testimonialsHead]` + `[[testimonials]]` — quote cards
 
@@ -212,7 +214,7 @@ company = "..."         # optional
 avatar  = "/img/avatars/jane.svg"   # optional
 ```
 
-3-up at desktop, 1-up at mobile. The avatar is rendered as a 2.5rem circle; SVG initial-badges work well as placeholders before you have real photos.
+3-up at desktop, 1-up on screens narrower than 960px. The avatar is rendered as a 2.5rem circle; SVG initial-badges work well as placeholders before you have real photos.
 
 ### `[faqHead]` + `[[faqs]]` — accordion
 
@@ -248,10 +250,10 @@ Most pages on a juicerlanding site are the home page (`layout: home`) and a hand
 | Key       | Type     | What |
 |-----------|----------|------|
 | `layout`  | `String` | `home` for the section-driven landing page, omitted (or `file`) for prose pages, `folder` for section indexes (e.g. `/blog/_index.md`). |
-| `title`   | `String` | Heading at the top of the page; also `<title>`. The home `_index.md` should omit this so the page title falls through to `.site.title`. |
-| `summary` | `String` | Subtitle under the page title; also `<meta name="description">` for that page. |
-| `date`    | `Date`   | Sort key for `folder.html` listings. Optional. |
-| `lang`    | `String` | Sets `<html lang>` for the page. Defaults to `en`. |
+| `title`   | `String` | Heading at the top of a secondary page; also `<title>`. The home `_index.md` should omit this so the page title falls through to `.site.title`. |
+| `summary` | `String` | Subtitle under the title of a prose page; also `<meta name="description">` for the page, and its line in the list of its section. Without one, juicer takes the first paragraph of the page. Set `summary: ""` to have none. |
+| `date`    | `Date`   | Shown under the title in `folder.html` listings. Optional. |
+| `weight`  | `Int`    | Place in `folder.html` listings, the lowest first. Pages without one come after, by file name. |
 
 ## SEO
 
