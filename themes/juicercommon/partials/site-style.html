@@ -9,8 +9,9 @@
    // of tags, authors and dates.
    //
    // The plain names are set on :root and those ending in `Dark` on
-   // [data-theme="dark"], so that neither palette leaks into the other. What
-   // the site leaves out keeps the value it has in the theme's style sheet. }}
+   // [data-theme="dark"]. Both follow the theme's style sheet, so a plain name
+   // holds in the dark too where the site does not set its `Dark` one. What the
+   // site leaves out keeps the value it has in the theme's style sheet. }}
 {{ if .site.customCSS }}{{ for css <- .site.customCSS }}<link rel="stylesheet" href="{{ relURL css }}">
 {{ end }}{{ end }}
 {{ if .own }}

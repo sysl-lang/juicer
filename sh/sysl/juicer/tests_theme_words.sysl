@@ -403,6 +403,9 @@ numbered_steps()
 
         for n in 1..6 do has(tight, s".juicer-steps:has(>h$n:first-child)>h$n::before")
 
+        // It names the first child as those do, or it would weigh less than they do and change nothing.
+        has(tight.replace_all("\"", ""), "[data-theme=dark].juicer-steps:has(>:first-child)>:is(h1,h2,h3,h4,h5,h6)::before{color:#0a0a0a")
+
         val f = themed(theme)
 
         defer f.remove()

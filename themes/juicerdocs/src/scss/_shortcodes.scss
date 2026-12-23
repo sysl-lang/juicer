@@ -215,7 +215,7 @@
   }
 }
 .juicer-steps > :is(h1, h2, h3, h4, h5, h6):first-child { margin-top: 0; }
-[data-theme="dark"] .juicer-steps > :is(h1, h2, h3, h4, h5, h6)::before { color: #0a0a0a; }
+[data-theme="dark"] .juicer-steps:has(> :first-child) > :is(h1, h2, h3, h4, h5, h6)::before { color: #0a0a0a; }
 
 
 /* ----- Tabs ----- */
