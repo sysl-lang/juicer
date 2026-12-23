@@ -4,9 +4,8 @@ A static site generator written in [sysl](https://sysl.sh): Markdown content, TO
 themes in, a finished site out.
 
 **Status: early. It builds the pages of a site, and not yet everything around them.** Still missing are
-files kept beside a page, languages, tags, Sass and image sizes, and `serve`. A template that
-calls a function that is not there yet stops the build with a message naming it. This is the port of the Scala
-[juicer](https://github.com/edadma/juicer), which is the one to use until this one replaces it.
+Sass and image sizes. A template that calls a function that is not there yet stops the build with a message
+naming it. This is the port of the Scala [juicer](https://github.com/edadma/juicer), which is the one to use until this one replaces it.
 
 It is built on sysl's own packages: [markdown](https://github.com/sysl-lang/markdown),
 [highlighter](https://github.com/sysl-lang/highlighter) and
@@ -15,7 +14,8 @@ in.
 
 ## Building
 
-It needs sysl 0.22.0 or later and libyaml (`brew install libyaml`, or Debian's `libyaml-dev`).
+It needs sysl 0.22.0 or later, libyaml and libuv (`brew install libyaml libuv`, or Debian's `libyaml-dev`
+and `libuv1-dev`).
 
 ```
 sysl build .
@@ -75,6 +75,23 @@ before it is left as it was. Files that a page or a static file no longer accoun
 juicer did not write is never removed: it keeps the list of its own files in `.juicer-files`, in the
 destination. A destination that is, or holds, the site or one of the directories it is read from is
 refused.
+
+```
+juicer serve -s <site>
+```
+
+This builds the site in the same way and serves it at `http://localhost:8080/`, until Ctrl-C. When a file of the
+site or of its themes changes, it builds the site again and the pages that are open reload. If the
+build fails, they go on showing the last good site, with the error over it. The script that does this
+is only in what is served, never in the files that are written.
+
+- `-p` chooses another port. `-D` and `-F` are as for `build`.
+- Where `baseURL` has a path, the site is served under it, and `/` leads there. Links that are written with
+  the whole `baseURL`, as `absURL` writes them, lead to the published site; `-b http://localhost:8080` has them
+  lead to this one, and the files that are written then have that address too.
+- Only programs on the same machine can reach it, unless `--host` says otherwise: `--host 0.0.0.0` is every
+  address of the machine. A browser is answered if it asks for an IP address, for `localhost`, or for the name
+  given to `--host`, and refused by any other name, so that another website cannot read yours.
 
 ```
 juicer theme add <git-url> -s <site>

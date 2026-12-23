@@ -69,8 +69,8 @@ Each is fixed in the repository named, not worked around here.
 
 | # | Gap | Evidence | Repository | Blocks |
 |---|---|---|---|---|
-| 1 | httpd cannot be imported, and its routes are fixed | A program that names it as a dependency fails: `'httpd' has no modules — a package is a tree of directories holding source, each of them a module, and there is nothing here to import`. `serve` takes an address and a `Config`, with no request handler | httpd | S6 |
-| 2 | A recursive watch is not recursive on Linux | Documented in libuv's README: `FS_EVENT_RECURSIVE` "is not honoured there and each subdirectory needs a watcher of its own". Not run on Linux. `sysl.fs.watch` is non-recursive by design | libuv | live reload on Linux |
+| 1 | httpd cannot be imported, and its routes are fixed | A program that names it as a dependency fails: `'httpd' has no modules — a package is a tree of directories holding source, each of them a module, and there is nothing here to import`. `serve` takes an address and a `Config`, with no request handler | httpd | nothing once httpd 0.2.0 is released, which juicer uses |
+| 2 | A recursive watch is not recursive on Linux | Documented in libuv's README: `FS_EVENT_RECURSIVE` "is not honoured there and each subdirectory needs a watcher of its own". Not run on Linux. `sysl.fs.watch` is non-recursive by design | libuv | nothing: fixed by `watch_tree` in libuv 0.1.25, which juicer uses |
 | 3 | No AVIF | stb's `decode` answers `unknown image type` for an AVIF file, libwebp handles WebP only, and there is no AVIF package | a new binding | the `avif` image format |
 | 4 | No attribute syntax in markdown | `## Hello {#own .big}` renders as `<h2 id="hello-own-big">Hello {#own .big}</h2>`, and `{width=30}` after an image stays as text | markdown | nothing (decision 1) |
 | 5 | squiggly 0.1.5 does not build with json 0.5.0 | `enum 'Json' has no variant 'Real'` at `convert.sysl:53`. It builds with json 0.2.6 | squiggly | nothing: fixed in squiggly 0.2.0, which juicer uses |
@@ -266,6 +266,7 @@ themes/                   the official themes, decision 5
 | `Page` | path, cleaned section and name, front matter with what its sections pass down, Markdown body and the line it begins on |
 | `ParsedPage`, `Placed`, `Described` | a page with its date and `Doc`; then with its address, file and weight; then with its contents, summary and template records |
 | `Section` | a directory of the content: its index page if it has one, its pages, the directories in it, and `.section` |
+| `Collections` | taxonomies, authors, posts, years, events, the calendar and photos: what they put in `.site`, and the pages they have |
 | `Graph` | the tree of sections and the reading order |
 | `Sites` | `.site` as the pages of each language see it, and the whole of it |
 | `Bundles` | the published files that stand beside pages, with their addresses |
@@ -397,6 +398,25 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 <!-- numbers -->
 | N1 | A `draft` that is not true or false, an empty one included, is an error at its line, in a page and in a `cascade`, whether or not drafts are asked for | `draft: yes` and `draft: "true"` are text in YAML 1.2, and such a page was published without a word | A warning, which still publishes the page; reading `yes` as true |
 
+<!-- collections -->
+| C1 | Terms that come to one address are one term, with the pages of them all, each once. It is named by the spelling most pages use, then by the first in byte order, capitals first. A warning says so where they differ in more than capitals, as `C++` and `C#` do | The name does not depend on the order of the files, and the themes make a term's link with `slugify`, so two addresses would not be reached | The Scala juicer's first spelling met, and a page twice that writes a tag twice; an error |
+| C2 | A site defines a taxonomy with `[taxonomies]` and `cuisine = "cuisines"`: the name of one term, for the layouts `cuisine-list` and `cuisine-page`, and of all, for front matter, `.site` and the address. Tags and categories are always there. One that would hide something in `.site` is an error | Layout names need the singular, which cannot be worked out | A list of plurals; replacing the two usual ones |
+| C3 | A page that says no date is listed after those that do, by its path, wherever pages are ordered by date | A file's time differs from one copy of a site to another, so the order would too | The Scala juicer's order by the file's time |
+| C4 | A term, an author, `.site.posts` and the archives lead to the record in which `series` is the name. `.page.series`, and `series` in `.site.pages`, is the map | It is the record that every other list has, and `juicerchurch` prints `series` from it | The Scala juicer has the map in some lists and the name in others |
+| C5 | Tags and authors' pages leave out section indexes, and the archives of years hold what `.site.posts` holds | An index is not a post, and `.site.pagesByYear` and the pages it links to agree | The Scala juicer lists indexes for authors and years, and static pages for years |
+| C6 | Only a section's list is divided into pages. Where the layout writes the same for the second as for the first, only the first is kept | A layout that shows nothing of the paginator would give copies that nothing links to | Dividing terms' and authors' pages, whose layouts have no paginator |
+| C7 | `paginate = 0` puts all pages on one | The Scala juicer says so in its comments, and puts one on each | – |
+| C8 | A page of a collection in the place of a page of the content is an error naming both | The Scala juicer writes over it | – |
+| C9 | A setting that is wrong (`sortBy`, `paginate`, `authorsPath`, `calendarMonths`, `[[authors]]`, `[taxonomies]`) is an error at its line. The same in a page is a warning, and the site's is used | As for `weight` | The Scala juicer's silence |
+| C10 | Two authors whose ids differ only in capitals are an error, as is an id with a `/`, `\`, `?`, `#` or `%`. A page's author who is not in `[[authors]]`, where there is one, is a warning | An id is a directory's name and is written in addresses as it is | – |
+| C11 | `recurring` is `weekly` or `true`; with anything else the calendar has the event's own day, with a warning | The Scala juicer shows a `monthly` event every week | – |
+| C12 | A term without a letter or digit of any script, such as `!!`, is left out, with a warning | `slugify` gives it no address, and the themes link with `slugify` | An address of its own that no theme would link to |
+| C13 | Each language has collections of its own pages at its own addresses, `/fr/tags/vin/`, and may set `authors`, `authorsPath`, `paginate`, `sortBy`, `calendarMonths` and `dateArchives` for itself. `taxonomies` is for the whole site | A term's page would otherwise mix languages. The keys of front matter are one for the site, and pages could not be matched if they differed | – |
+| C14 | A page in no language is in the default language's collections, and those are what the whole of the site shows | A page outside the languages would otherwise be under no tag, and a term of every language has no address | Collections of every language together in the whole `.site` |
+| C15 | The same term, author, year or month in two languages is a translation where both have a page. A term is the same if its address is | – | Matching `wine` to `vin`, which nothing says |
+| C16 | The pages of collections are in the sitemap; the later pages of a section's list are not | They show nothing that the pages they list do not, and are reached from the first | – |
+| C17 | A term that has a page has a feed, `feed.xml` beside it. Authors and years have none | A reader follows a subject | – |
+
 <!-- languages -->
 
 | # | Decision | Why | Rejected |
@@ -432,3 +452,21 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | O10 | An alias that ends in `.html` without a slash is that file | It is what the old address asked for | The Scala juicer's directory `old.html/` |
 | O11 | A `baseURL` that is not a whole address is a warning | The sitemap and feeds then hold addresses that nothing can follow | An error, as the pages themselves work |
 | O12 | `ogTags` takes the words of a `summary`, which is HTML | An `&` in it was escaped twice | – |
+
+<!-- serve -->
+| S1 | `serve` always builds again and reloads the pages. `-L` is accepted and changes nothing | It is what the command is for, and older scripts give `-L` | The Scala juicer's rule, where nothing is watched without `-L` |
+| S2 | A page is told to reload when its version differs from the site's, and versions begin at the time in milliseconds | A page from before a restart then comes right, even if the clock went back | Counting from 0; "greater than" alone |
+| S3 | A page is also told the number of the failure since the last good build, and its text, which it sets as text | One question serves both, and a second error replaces the first | An error page in place of the site |
+| S4 | A hidden page asks every two seconds, and only a visible one waits for its answer | A browser opens six connections to a server, so six open tabs would keep a seventh from loading | The Scala juicer's wait in every tab |
+| S5 | A mistake in the site when `serve` starts does not end it. It serves what an earlier run built, or the error if there is nothing, until the site builds | The author mends the file and goes on | Exiting with 1 |
+| S6 | A build waits until nothing has changed for 100 ms, and for 1 s at most | One save is several changes; a program that never stops writing should not keep the site from being built | – |
+| S7 | What is watched is worked out before each build: the site, the directories its settings name, its themes, and where symbolic links lead. A linked file, and what is not there yet, are looked at twice a second | A build reads all of them, and a tree cannot be watched before it exists | Watching the site's directory alone |
+| S8 | A file that holds what it did at its last change causes no build | A program that a build runs may write a source again as it was, and the builds would have no end. The first such write causes one | Passing over all changes made during a build, which loses the author's |
+| S9 | Passed over are the destination, `publicDir`, `excludeDirs` but for what the site reads in them, `.git`, and names that editors and macOS use for their own files, `.tmp` and `.bak` among them | None changes the site, or not for its author. A static file so named is published with the next build | – |
+| S10 | A `Host` is answered if it is an IP address, `localhost`, or the name given to `--host`; any other, or none, gets 403 | Another website can have its own name lead to this machine and so read the site, but not a number | Checking `Origin`, which a plain page load does not send |
+| S11 | `baseURL` is used as it is, so links written with the whole of it lead to the published site | The files written are the ones that get published | Putting the preview's address in, as Hugo does, which has led to sites published with links to `localhost` |
+| S12 | A port in use is an error that names it and `--port` | The address in the browser and in `-b` stays what was asked for | The Scala juicer's next free port |
+| S13 | Before it listens, `serve` tries the port on 127.0.0.1 and `::1`. If another program answers, it warns, and gives its own address as 127.0.0.1 | On macOS both can listen, and `localhost` may lead to the other | Refusing to start |
+| S14 | Ctrl-C is not handled, so the system ends the program at once, during a build too | A build that is stopped leaves nothing that the next one cannot deal with, bar its work directory, as with `build` | A graceful stop, which would wait for a build |
+| S15 | An address of a directory without its last slash leads to the one with it | Links in the page count from there, and servers of static files do the same | The Scala juicer's answer with the page, whose relative links are then wrong |
+| S16 | A file is served if, with all links followed, it is in the destination; `.git` and juicer's own files there are not | – | – |

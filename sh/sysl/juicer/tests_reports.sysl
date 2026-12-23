@@ -96,7 +96,7 @@ warnings_from_here()
     val f = Fixture(came_from())
 
     f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x\"\nslugStyle = \"juicer\"\ntheme = \"nowhere\"\n")
-    f.write("content/_index.md", "---\ntitle: home\ncascade: 3\n---\n\n[x](/gone/)\n")
+    f.write("content/_index.md", "---\ntitle: home\ncascade: 3\n---\n\n[x](/gone/)\n\n```x\nok\n```\n")
     f.write("content/a.md", "---\ntitle: A\ndate: soon\nheadingShift: far\nslugStyle: x\nweight: heavy\n---\n")
     f.write("layouts/_default/folder.html", "F")
     f.write("layouts/_default/file.html", "A")
@@ -126,7 +126,7 @@ warnings_from_here()
                   "site.toml:4: the theme 'nowhere' is not installed: there is no directory themes/nowhere",
                   "content/_index.md:3: 'cascade'", "content/_index.md:6: the link to '/gone/'",
                   "content/a.md:3: 'date'", "content/a.md:4: 'headingShift'", "content/a.md:5: 'slugStyle'",
-                  "content/a.md:6: 'weight'", "content/_index.md: this and 'static/index.html'",
+                  "content/a.md:6: 'weight'", "content/_index.md: this page and 'static/index.html'",
                   "content/b.md:3: 'noindex'", "content/b.md:4: 'enclosure'", "content/b.md:6: 'audioLength'",
                   "content/b.md:7: the site has 'static/s.css' at the alias '/s.css'",
                   "content/b.md:7: the alias '/B/' is left out: it differs only in case from the address of the page 'content/b.md'",

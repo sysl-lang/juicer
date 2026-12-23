@@ -56,6 +56,8 @@ private struct Ways
     future: bool = false
     destination: string = ""
     hold: Duration = millis(60000)
+    calm: Duration = millis(100)
+    patience: Duration = millis(1000)
 
     /** Done before each build reads anything but the settings. */
     first: &Fn() -> unit = nothing_first
@@ -74,7 +76,7 @@ private try_serve(f: Fixture, w: Ways = Ways()) -> Result[Rig, BuildError]
         publish(destination, render_site(read_site(c, destination, w.drafts)?, w.future, NOON, buf())?)
 
     val p = start_preview(io, lp, Serving(f.dir, w.host, w.port, locate, build, (s) -> said.push(s),
-                                          (s) -> errors.push(s), hold = w.hold))?
+                                          (s) -> errors.push(s), calm = w.calm, patience = w.patience, hold = w.hold))?
 
     Ok(Rig(f, io, lp, p, said, errors))
 end try_serve
@@ -513,6 +515,34 @@ gathered()
     r.finish()
 end gathered
 
+@test("a change while a build is due puts it off, so that there is one for both")
+put_off()
+    val f = plain()
+    val r = serve(f, Ways(calm = millis(500), patience = millis(60000)))
+
+    for i in 0..<3
+        f.write(s"content/p$i.md", s"# P$i\n")
+        compare_trees(r.p)
+
+        // Far enough for the build to be due, and not for it to begin.
+        for _ in 0..<3 do r.lp.pass(NoWait)
+
+        assert_eq(r.p.builds, 1)
+
+    assert_eq(settle_down(r), 1)
+    assert_eq(get(r, "/p2/").code, 200)
+    r.finish()
+end put_off
+
+@test("changes that never stop do not put a build off for ever")
+not_for_ever()
+    val f = plain()
+    val r = serve(f, Ways(calm = millis(3600000), patience = millis(1)))
+
+    f.write("content/_index.md", "new\n")
+    assert_eq(settle_down(r), 1)
+    r.finish()
+
 @test("a change during a build causes one more after it")
 during_a_build()
     val f = plain()
@@ -673,17 +703,18 @@ failing_start()
     val f = empty_fixture()
 
     f.write("site.toml", "title = \"S\"\n")
-    f.write("content/_index.md", "x\n")
-    f.write("layouts/_default/folder.html", "{{ .content | \"<script>alert(1)</script>\" }}")
+    f.write("content/_index.md", "---\nlayout: <script>alert(1)</script>\n---\nx\n")
+    f.write("layouts/_default/folder.html", "good")
 
     val r = serve(f)
     val page = get(r, "/any/")
 
     assert_eq(page.code, 500)
-    assert(page.body.contains("folder.html"), page.body)
+    assert(page.body.contains("_index.md:2: "), page.body)
+    assert(page.body.contains("&lt;script&gt;alert"), page.body)
     assert(!page.body.contains("<script>alert"), page.body)
     assert(page.body.contains(s"var failed = ${r.p.live.failure};"))
-    assert(after_change(r, () -> f.write("layouts/_default/folder.html", "good")).contains("\"reload\":true"))
+    assert(after_change(r, () -> f.write("content/_index.md", "x\n")).contains("\"reload\":true"))
     assert(get(r, "/").body.starts_with("good"))
     r.finish()
 end failing_start

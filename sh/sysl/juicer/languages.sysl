@@ -24,7 +24,7 @@ private val WHOLE_SITE = ["baseURL", "contentDir", "layoutDir", "partialDir", "s
                           "themeDir", "publicDir", "htmlDir", "excludeDirs", "theme", "defaultLayout", "baseofLayout",
                           "fileLayout", "folderLayout", "folderContent", "stripPrefix", "headingShift", "slugStyle",
                           "languages", "defaultLanguage", "defaultLanguageInRoot", BY_LANGUAGE, "permalinks",
-                          "eventsSection", "assets"]
+                          "eventsSection", "taxonomies", "assets"]
 
 /** Check what the configuration says about languages: that each has a name fit for an address and is
  * named once, that the default one is among them, and that the settings by language are tables for
@@ -246,10 +246,7 @@ private[juicer] connect_languages(config: Config, graph: Graph, pages: Buf[&Desc
 
             if !places.has(key) then places.put(key, p.number)
 
-        val first = run[0]
-        val home = language_section(graph, first.parsed.page.language).and_then(s -> s.index).unwrap_or(first)
-
-        homes.put(first.parsed.page.language, url_in(*pages[home.number]))
+        homes.put(run[0].parsed.page.language, home_url(graph, run[0], pages))
 
     for p in pages
         val page = p.parsed.page
@@ -269,13 +266,7 @@ private[juicer] connect_languages(config: Config, graph: Graph, pages: Buf[&Desc
             val url = if own then Some(url_in(*p)) else other.map(n -> url_in(*pages[n])).or_else(() -> homes.get(l))
 
             url match
-                Some(u) ->
-                    val item = squiggly.new_obj()
-
-                    item.put("lang", squiggly.Str(l))
-                    item.put("url", u)
-                    item.put("current", squiggly.Bool(own))
-                    languages.push(item)
+                Some(u) -> languages.push(choice_of(l, u, own))
                 None -> ()
         end for
 
@@ -284,7 +275,49 @@ private[juicer] connect_languages(config: Config, graph: Graph, pages: Buf[&Desc
     end for
 end connect_languages
 
+/** The address of the home page of a language, or that of its first page, `first`, if it has none. */
+private home_url(graph: Graph, first: &Placed, pages: Buf[&Described]) -> squiggly.Value =
+    url_in(*pages[language_section(graph, first.parsed.page.language).and_then(s -> s.index).unwrap_or(first).number])
+
+/** Where a page that is made for a language and from no file of its own is in the others: its
+ * `translations` and `languages`, as `connect_languages` has them for a page. `own` is its address, and
+ * `others` holds `(language, record)` for each of the others that it is made in.
+ */
+private[juicer] put_languages(page: squiggly.Value, config: Config, graph: Graph, pages: Buf[&Described], language: string,
+                              own: squiggly.Value, others: Buf[(string, squiggly.Value)])
+    val translations = squiggly.new_list()
+    val languages = squiggly.new_list()
+
+    val homes: Map[string, squiggly.Value] = map()
+
+    for run in by_language(graph.order) do homes.put(run[0].parsed.page.language, home_url(graph, run[0], pages))
+
+    for l in config.languages
+        var url = if l == language then Some(own) else homes.get(l)
+
+        for (other, record) in others
+            if other == l then
+                translations.push(record)
+                url = record.get("url")
+
+        url match
+            Some(u) -> languages.push(choice_of(l, u, l == language))
+            None -> ()
+
+    page.put("translations", translations)
+    page.put("languages", languages)
+end put_languages
+
 private url_in(p: Described) -> squiggly.Value = p.record.get("url").expect("a page's address")
+
+/** A language to change to, for `languages`. */
+private choice_of(language: string, url: squiggly.Value, current: bool) -> squiggly.Value
+    val item = squiggly.new_obj()
+
+    item.put("lang", squiggly.Str(language))
+    item.put("url", url)
+    item.put("current", squiggly.Bool(current))
+    item
 
 private place_within(language: string, page: Page) -> string =
     s"$language/${page.folders().join("/")}/" + (if page.is_index then "" else page.name)
@@ -299,7 +332,10 @@ private[juicer] struct Sites
     whole: squiggly.Value
     private by_name: Map[string, squiggly.Value]
 
-    seen_by(self, page: Page) -> squiggly.Value = self.by_name.get(page.language).unwrap_or(self.whole)
+    seen_by(self, page: Page) -> squiggly.Value = self.seen_in(page.language)
+
+    /** The site as a language's pages see it, or the whole for "". */
+    seen_in(self, language: string) -> squiggly.Value = self.by_name.get(language).unwrap_or(self.whole)
 
 /** The site for each language, from the whole of it. It has the settings that the language has of its
  * own over the site's, a table being merged with the site's a key at a time. `pages` and `toc` are of

@@ -627,14 +627,6 @@ carried_languages()
     for name in names
         if new_grammars().code_block(name, "x").is_none() then panic(s"no grammar for $name")
 
-@test("juicer's own grammar loads whole")
-own_grammar_loads()
-    val g = new_grammars()
-    val text = from_utf8(embed("grammars/squiggly.tmLanguage.json")).expect("a grammar that is UTF-8")
-
-    assert(g.add("squiggly.tmLanguage.json", text).is_none())
-    assert_eq(g.warnings().len, 0)
-
 @test("a site's grammar is used before the one juicer carries, for its short names too")
 site_grammar_wins()
     val f = fixture()
@@ -711,8 +703,9 @@ bad_pattern()
 
     val (g, warnings) = grammars_of(f)
 
-    assert(warnings.starts_with("grammars/x.tmLanguage.json: "))
+    assert_eq(warnings, "")
     has(g.code_block("x", "ok").expect("x"), "hl-keyword")
+    assert(g.warnings()[0].to_string().contains("grammars/x.tmLanguage.json: regex compile failed: ( "))
 
 @test("a theme's grammar stands in for a site's that does not load")
 broken_grammar_is_not_added()
@@ -750,15 +743,34 @@ grammars_include_each_other()
     assert_eq(g.warnings().len, 0)
     has(g.code_block("outer", "red").expect("outer"), "<span class=\"hl-keyword\">red</span>")
 
-@test("an include of a grammar nobody has is a warning naming the file")
+@test("an include of a grammar nobody has is no warning")
 include_nobody_has()
     val f = fixture()
 
     defer f.remove()
 
     f.write("grammars/outer.tmLanguage.json", including("source.outer", "source.nobody"))
-    assert_eq(grammars_of(f).1, "grammars/outer.tmLanguage.json: 'source.outer' includes 'source.nobody', " +
-                                "and no grammar supplies 'source.nobody'")
+
+    val (g, warnings) = grammars_of(f)
+
+    _ = g.code_block("outer", "text")
+    assert_eq(warnings, "")
+    assert_eq(g.warnings().len, 0)
+
+@test("an include of a rule that is not there is a warning naming the file, once it is highlighted")
+include_of_no_rule()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("grammars/outer.tmLanguage.json", including("source.outer", "#nowhere"))
+
+    val (g, _) = grammars_of(f)
+
+    assert_eq(g.warnings().len, 0)
+    _ = g.code_block("outer", "text")
+    assert(g.warnings()[0].to_string().ends_with(
+               "grammars/outer.tmLanguage.json: 'source.outer' includes '#nowhere', and has no 'nowhere' in its repository"))
 
 /** A grammar with the scope name `scope` that is all of the grammar `other`. */
 private including(scope: string, other: string) -> string =

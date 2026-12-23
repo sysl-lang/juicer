@@ -214,7 +214,7 @@ private permalink(pattern: string, p: ParsedPage) -> Buf[string]
         "title" ->
             val slug = squiggly.slugify(title_of(p.front).unwrap_or(page.name))
 
-            // What a title without a Latin letter or a digit comes to.
+            // What a title without a letter or a digit comes to.
             if slug == "-" then page.name else slug
         "section" -> page.folders()[0]
         _ -> page.name)).unwrap_or("")
@@ -242,7 +242,7 @@ private fill(pattern: string, value: &Fn(string) -> Result[string, string]) -> R
     Ok(out.finish())
 end fill
 
-private digits(n: long, width: usize) -> string
+private[juicer] digits(n: long, width: usize) -> string
     var out = n.to_string()
 
     while out.len < width do out = "0" + out
