@@ -564,6 +564,8 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | Y6 | A name that a page inherits from a `cascade` is looked for beside the page, then beside each index above it. One that the page writes itself is looked for only beside the page | The index that wrote it owns it | – |
 | Y7 | `juicerlanding` escapes `codeSnippet` and `[code]`'s `snippet` | Its documentation shows them as plain text. A site that wrote `&lt;` itself to work round it now shows that | Highlighting them, which would change the look |
 | Y8 | The pictures of the demos' authors are initials on the themes' colours, drawn for them as SVG | They named files that were never there | Photographs |
+| Y9 | Up to 40rem wide, `juicercook` has its links below the site's name, on as many lines as they need | They ran off the screen | Hiding them behind a button, which needs a script |
+| Y10 | `juicerlanding` swaps the light and dark of the trust bar's logos on a dark page | Logos drawn for a light page were almost invisible there | A second logo for the dark page, which each site would have to supply |
 
 <!-- ship -->
 | R1 | 0.5.0 is for macOS on arm64, from macOS 15, and for Linux on arm64. x86-64 follows when sysl has a compiler for it | There is nothing to build it with (gap 6) | Waiting for it |
@@ -577,8 +579,6 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | R9 | `THIRD-PARTY-NOTICES.txt` lists each package with its version, and the build fails when the list is not what is used | Someone then looks at what a new version carries | A list kept by memory |
 | R10 | The Pages recipe installs the package with its libraries on an Arm runner, and takes the address from `configure-pages` | It takes seconds, and a wrong `-b` was the commonest mistake | Homebrew, which is slower; building juicer from source |
 | R11 | `markdownify` writes a blank line in a `<pre>` with `&#10;` for its end | In the body of a shortcode such as `steps`, code with a blank line fell apart there: what a shortcode writes is read as Markdown again, where a blank line ends HTML | Putting the HTML in after Markdown, as for deferred shortcodes, with which a template could no longer write Markdown |
-| Y9 | Up to 40rem wide, `juicercook` has its links below the site's name, on as many lines as they need | They ran off the screen | Hiding them behind a button, which needs a script |
-| Y10 | `juicerlanding` swaps the light and dark of the trust bar's logos on a dark page | Logos drawn for a light page were almost invisible there | A second logo for the dark page, which each site would have to supply |
 
 <!-- summaries -->
 | U1 | A template has `inlinify`, which makes Markdown into HTML that fits inside a line, and every theme writes summaries with it. It knows code, emphasis, struck-out text, links, images and the author's HTML, and makes one run of text of it all, with a space between paragraphs | The lists showed the Markdown as it is written, and `<N>` in code was lost as a tag | `markdownify` with its `<p>` taken off, which makes a list of `1. First` and has nothing to take off where there are two paragraphs |
