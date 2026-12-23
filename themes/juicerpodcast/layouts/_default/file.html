@@ -23,7 +23,7 @@
           Your browser doesn't support the audio element. <a href="{{ relURL .page.audio }}">Download the episode</a>.
         </audio>
         <p class="juicerpodcast-episode-download">
-          <a href="{{ relURL .page.audio }}" download>Download episode</a>{{ if .page.audioLength }} <span>({{ .page.audioLength }} bytes){{ end }}</span>
+          <a href="{{ relURL .page.audio }}" download>Download episode</a>{{ if .page.audioLength }} <span>({{ .page.audioLength }} bytes)</span>{{ end }}
         </p>
         {{ end }}
       </div>
@@ -40,7 +40,7 @@
     <section class="juicerpodcast-episode-links" aria-label="Mentioned in this episode">
       <h2 class="juicerpodcast-section-h">Mentioned</h2>
       <ul class="juicerpodcast-episode-link-list">
-        {{ for l <- .page.links }}<li><a href="{{ l.url }}">{{ l.label }}</a></li>{{ end }}
+        {{ for l <- .page.links }}<li><a href="{{ relURL l.url }}">{{ l.label }}</a></li>{{ end }}
       </ul>
     </section>
     {{ end }}

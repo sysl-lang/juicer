@@ -1,6 +1,6 @@
 # juicerpodcast
 
-Audio-first blog / podcast theme for [juicer](https://github.com/edadma/juicer). Each episode is a markdown file with an `audio:` path — the page embeds a native `<audio>` player, the Atom feed emits a `<link rel="enclosure">` so podcast platforms can ingest it, and a schema.org `PodcastEpisode` JSON-LD block ships in the head.
+Audio-first blog / podcast theme for [juicer](https://github.com/sysl-lang/juicer). Each episode is a markdown file with an `audio:` path — the page embeds a native `<audio>` player, the Atom feed emits a `<link rel="enclosure">` so podcast platforms can ingest it, and a schema.org `PodcastEpisode` JSON-LD block ships in the head.
 
 ## Shape
 

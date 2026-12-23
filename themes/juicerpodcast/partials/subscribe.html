@@ -6,7 +6,7 @@
   <h2 class="juicerpodcast-subscribe-h">Subscribe</h2>
   <ul class="juicerpodcast-subscribe-list">
     {{ for s <- .site.juicerpodcast.subscribe }}
-    <li><a class="juicerpodcast-subscribe-link" href="{{ s.url }}">{{ s.label }}</a></li>
+    <li><a class="juicerpodcast-subscribe-link" href="{{ relURL s.url }}">{{ s.label }}</a></li>
     {{ end }}
   </ul>
 </section>
