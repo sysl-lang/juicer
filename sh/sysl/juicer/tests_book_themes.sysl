@@ -98,7 +98,7 @@ book_alert_styles()
         // A note has the colour that the others replace.
         for kind in ["", "-tip", "-important", "-warning", "-caution"]
             assert(css.contains(s"\n.markdown-alert$kind "), s"$theme $kind")
-            assert(css.contains(s"\n[data-theme=\"dark\"] .markdown-alert$kind "), s"$theme $kind")
+            assert(css.contains(s"\n  [data-theme=\"dark\"] .markdown-alert$kind "), s"$theme $kind")
 end book_alert_styles
 
 @test("a figure in juicerstudy keeps the shape of its picture")
