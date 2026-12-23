@@ -14,7 +14,7 @@ A fictional Reykjavík photographer — "Hella Studio" — with three small gall
 - **Studio portraits** — tall portrait crops, packed into the same grid.
 - **Local sunsets** — wide horizontals.
 
-Every photo is rendered through the `imageVariants` pipeline, so the build emits webp + JPG variants at three widths and the `<picture>` markup carries a full multi-width `srcset`. View the page source on a gallery detail to see the variant URLs the browser picks from.
+Every photo is rendered through the `imageVariants` pipeline, so the build emits webp + JPG variants at three widths, up to the photo's own, and the `<picture>` markup carries a full multi-width `srcset`. View the page source on a gallery detail to see the variant URLs the browser picks from.
 
 The home page uses `layout: home` to opt into the cover-grid; each gallery detail uses the default folder layout (no opt-in needed); the about page is a plain `file.html` prose layout.
 

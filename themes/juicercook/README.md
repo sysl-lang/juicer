@@ -8,6 +8,7 @@ Recipe-site theme for [juicer](https://github.com/sysl-lang/juicer). Each recipe
 - **Hero image, then ingredients + steps.** The visual anchor is the dish; the ingredients list runs alongside numbered instructions.
 - **schema.org Recipe JSON-LD** auto-emitted from frontmatter — `recipeIngredient`, `recipeInstructions` (HowToStep), `prepTime`, `cookTime`, `recipeYield`.
 - **Print-friendly stylesheet** — `print` media query strips chrome.
+- **Home page** — a root `_index.md` with `layout: home` is a card grid of every recipe with a `date:`.
 
 ## Frontmatter
 
@@ -44,6 +45,8 @@ the recipe card. The card itself is built from frontmatter.
 [juicercook]
 brand        = "#7a2e10"   # terracotta
 accent       = "#c0571d"   # cooked-paprika accent
+brandDark    = "#ffb085"   # the same two in dark mode
+accentDark   = "#f5915a"
 fontSans     = "'Inter', system-ui, sans-serif"
 fontSerif    = "'Playfair Display', Georgia, serif"
 ```
