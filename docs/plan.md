@@ -235,6 +235,7 @@ sh/sysl/juicer/
     outputs.sysl          feeds, sitemap, robots, search, aliases, 404
     assets.sysl           Sass, esbuild, fingerprints
     images.sysl           dimensions and variants
+    image_header.sysl     size, orientation, animation and colours from an image's header
     serve.sysl            server, watcher, live reload
     themes.sysl           theme add and upgrade
 themes/                   the official themes, decision 5

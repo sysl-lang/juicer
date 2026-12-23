@@ -25,11 +25,14 @@ struct Host
     /** The words of the site and its themes by language, then by key: what `i18n` looks in. */
     strings: squiggly.Value
 
+    /** The images that templates have asked for, and what a person should hear about them. */
+    images: Images
+
     private[juicer] engine: squiggly.Engine
     private parsed: Map[string, squiggly.Template]
 
-    // Why a partial's file could not be read, which the engine has no form for. It is put here when
-    // the engine asks for the partial, and taken in place of the engine's own error.
+    // Why a partial's file or an image could not be read, which the engine has no form for. It is put
+    // here when the engine asks for the file, and taken in place of the engine's own error.
     private unread: Buf[BuildError]
 
     /** `t` rendered against `data`. */
@@ -134,9 +137,12 @@ struct PageLayout
     own: Option[squiggly.Template]
     base: Option[squiggly.Template]
 
-/** What renders the templates of `site`. `markdown` is what `markdownify` calls. */
-host_for(site: Site, markdown: Markdown) -> Result[Host, BuildError]
+/** What renders the templates of `site`. `markdown` is what `markdownify` calls. `destination` is where
+ * the site is built, for the copies made of images: the configured directory where it is not given.
+ */
+host_for(site: Site, markdown: Markdown, destination: Option[string] = None) -> Result[Host, BuildError]
     val strings = string_tables(site)?
+    val images = images_for(site, destination.unwrap_or(site.config.at(site.config.public_dir)))?
     val parsed: Map[string, squiggly.Template] = map()
     val unread: Buf[BuildError] = buf()
     val partials = site.partials
@@ -151,7 +157,8 @@ host_for(site: Site, markdown: Markdown) -> Result[Host, BuildError]
                 Some(Err(unreadable(t.path))))
 
     define_functions(e, site.config, strings, markdown)
-    Ok(Host(site, strings, e, parsed, unread))
+    define_images(e, images, unread)
+    Ok(Host(site, strings, images, e, parsed, unread))
 end host_for
 
 /** The error for a template that does not parse or will not render, where the mistake is. */
@@ -251,7 +258,7 @@ private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.V
         v -> squiggly.fail(s"expected a page, but got ${v.kind()}"))
 end define_functions
 
-private text_arg(v: squiggly.Value) -> Result[string, squiggly.Fail] = v match
+private[juicer] text_arg(v: squiggly.Value) -> Result[string, squiggly.Fail] = v match
     squiggly.Str(s) -> Ok(s)
     _ -> Err(squiggly.Message(s"expected a string, but got ${v.kind()}"))
 
@@ -266,7 +273,7 @@ private word(strings: squiggly.Value, language: string, key: string) -> Option[s
         None -> None
 
 /** Where a site is served from: `https://example.com` and `/docs`, the path empty at the top. */
-private struct Address
+private[juicer] struct Address
     origin: string
     path: string
 
@@ -279,7 +286,7 @@ private struct Address
     url_of(self, url: string) -> string = if names_its_place(url) then url else self.origin + self.path_to(url)
 end Address
 
-private address(base_url: string) -> Address
+private[juicer] address(base_url: string) -> Address
     val host_at = base_url.index_of("://") match
         Some(i) -> i + 3
         None -> 0
@@ -290,7 +297,7 @@ private address(base_url: string) -> Address
 private rooted(url: string) -> string = if url.starts_with("/") then url else "/" + url
 
 // Whether a URL is complete without the site's address: `https://…`, `mailto:…`, `//host/…`.
-private names_its_place(url: string) -> bool
+private[juicer] names_its_place(url: string) -> bool
     if url.starts_with("//") then return true
 
     for i in 0..<url.len

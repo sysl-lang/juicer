@@ -13,7 +13,8 @@ in.
 
 ## Building
 
-It needs sysl 0.22.0 or later and libyaml (`brew install libyaml`, or Debian's `libyaml-dev`).
+It needs sysl 0.22.0 or later, and libyaml, libwebp and libavif (`brew install libyaml webp libavif`,
+or Debian's `libyaml-dev libwebp-dev libavif-dev`).
 
 ```
 sysl build .
