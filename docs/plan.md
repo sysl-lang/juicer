@@ -194,6 +194,18 @@ version. They are for the sources to fix, and they fail S7's link check until th
 | juicer | 9, between a theme's `demo` and `configuration` pages | `../configuration/` in `themes/juicerblog/demo.md` gives `/en/themes/configuration` |
 | sysl | 3, in `reference/declarations` and `reference/modules` | `../patterns/` in `reference/declarations.md` gives `/patterns` |
 
+Checking every link of the juicer and sysl docs, built with plain layouts, found 13 more that lead to
+no page, which that comparison did not cover:
+
+| Docs | Links | Which |
+|---|---|---|
+| juicer | 7 relative, on pages with shortcodes | `../template-data/` (5) and `../template-syntax/` in `reference/config.md`, `../config/` in `reference/template-data.md` |
+| juicer | 5 from the top of the site | `/reference/image-variants/` (3), `/reference/search/`, `/juicerdocs/` |
+| sysl | 1 from the top of the site | `/reference/functions/` in `library/args.md` |
+
+It also found links to anchors that are not there, 12 in juicer and 223 in sysl. Those looked at are
+written for the Scala juicer's slugs, and move with decision 6.
+
 ### Pages with shortcodes
 
 Of the 34 juicer pages that contain `[=`, three only show the syntax, escaped as `\[=`. They were
@@ -238,7 +250,7 @@ sh/sysl/juicer/
     markup.sysl           markdown options, headings, contents, links, highlighting
     shortcode.sysl        both shortcode passes
     host.sysl             the functions templates call
-    graph.sysl            sections, cascade, permalinks, languages
+    graph.sysl            cascade, permalinks, sections, links between pages; later languages
     collect.sysl          taxonomies, authors, series, archives, events, photos
     render.sysl           pages: parsed, placed, finished and laid out; later archives, bundle assets
     publish.sysl          the finished site put in its destination
@@ -255,9 +267,11 @@ themes/                   the official themes, decision 5
 | `Config` | the settings that place and name things, typed; the source root, absolute |
 | `Settings` | every key with the file that set it, asked by type: `text`, `truth`, `number`, `names` |
 | `Site` | the manifest: pages, bundle assets, templates by kind, static files, data, the theme chain, warnings |
-| `Page` | path, cleaned section and name, front matter, Markdown body and the line it begins on. Later stages add language, parsed `Doc`, contents, URL, rendered HTML, summary |
-| `Section` | its index page, child pages and child sections |
-| `Graph` | sections, page order, links between pages, translations |
+| `Page` | path, cleaned section and name, front matter with what its sections pass down, Markdown body and the line it begins on |
+| `ParsedPage`, `Placed`, `Described` | a page with its date and `Doc`; then with its address, file and weight; then with its contents, summary and template records |
+| `Section` | a directory of the content: its index page if it has one, its pages, the directories in it, and `.section` |
+| `Graph` | the tree of sections and the reading order; later translations |
+| `SiteLink` | a link from a page to somewhere in the site: its line, what was written, and the address it leads to |
 | `BuildError` | a message and, where known, a file, line and column |
 
 `Site` says what there is and writes nothing: static files and assets are lists, and the stage that
@@ -359,7 +373,7 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 20 | A grammar that does not load is a warning naming its file | The site still builds, with that language plain | An error |
 | 21 | A build is written whole into a directory inside the destination, then moved into place a file at a time. A record, `.juicer-files`, names what juicer wrote; of that, what the site no longer has is removed | A failed build leaves the last one alone, and a stale page or a withdrawn draft does not stay published | The Scala juicer writes in place and never removes anything. Replacing the whole directory would delete a `.git`, or what another program adds after the build |
 | 22 | A destination that is, or holds, a directory the site is read from is refused | Its files could be overwritten | – |
-| 23 | `htmlDir` keeps its meaning: pages in sections are written under it, and their addresses leave it out | The two versions' trees can be compared by path; sites that do not want it already set it to `""` | Ignoring it, or making `""` the default, which can still be done |
+| 23 | `htmlDir` is `""` unless a site sets it: a page's file is at its address. A site that sets it still has the pages of sections written under it, with addresses that leave it out | With the Scala juicer's default, `"html"`, a site that did not set it had links leading nowhere, and every real site sets it to `""` | Keeping `"html"`; ignoring the setting |
 | 24 | Two pages that come out in one place are an error. A page over a static file is a warning | The Scala juicer keeps whichever it wrote last | – |
 | 25 | A `date` that is not a date is a warning, and the page has its file's | The Scala juicer uses the file's in silence | An error |
 | 26 | While deferred shortcodes are expanded, every page's summary and word count are what they are without them, and no page has `.content` | What a shortcode sees then does not depend on the order of the pages | – |
@@ -369,3 +383,15 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 30 | Two keys of a YAML mapping with one name, such as `1` and `"1"`, are an error naming both lines | A template could reach only one of them | Keeping the last in silence |
 | 31 | A YAML key that is a list or a mapping is an error | It has no name for a template to use, and it is mostly an unquoted `{{ … }}` | The text it would print as |
 | 32 | A number in front matter or data stays a number, and prints as its value until gap 13 is closed | Text would print right and then compare and calculate wrong | Holding it as text; guessing which numbers are versions |
+| 33 | What an index passes down is merged into a page's front matter before anything reads it, so `draft`, `date`, `layout` and `headingShift` can all be passed down. A `cascade` that is not a map is a warning | One front matter for the whole build | The Scala juicer's rule: drafts, future dates and `headingShift` go by the page's own front matter alone |
+| 34 | A draft index still passes down what it has | Its pages are published, and should not change when it is | – |
+| 35 | Pages of one weight, or of none, are in order of their names on disk | A leading number, which addresses leave out, then orders them as it orders the files | The Scala juicer's order, by the name in the address |
+| 36 | A directory without an index is a section without a page: its pages have previous and next, and the parent and ancestors above it, and the sections in it are listed by the one it is in | – | The Scala juicer leaves such pages without a parent, and out of previous and next |
+| 37 | The section is `.section`, as the themes have it, and `.page.section` too | A deferred shortcode sees `.page` and not `.section` | – |
+| 38 | The records that `parent`, `ancestors`, `prev`, `next`, `pages` and `subsections` lead to do not have `parent`, `ancestors`, `prev`, `next` or `section` themselves | No circle can be reached from a template, so printing or comparing a page ends, and memory is freed | One record for a page everywhere |
+| 39 | An unknown part of a permalink pattern, such as `:yeer`, and a `..` in one are errors | The Scala juicer publishes pages at `/:yeer/` | – |
+| 40 | Two pages at one address are an error naming both files, also where `htmlDir` gives them different files | A reader could reach only one | Comparing files alone |
+| 41 | Links are checked against everything the build makes, once it is made: a link, or an image, that leads to nothing in the site is a warning. A stage that adds files adds them to `Outputs` before that | One rule for pages, static files and whatever later stages write | Checking relative links to pages alone; an error, which would stop sites that build today |
+| 42 | A missing anchor on a page that exists is not reported | An `id` may come from raw HTML, a shortcode or a layout | – |
+| 43 | A relative link may also be written as an address, `next/` beside `02-next.md`, and gets the page's address with its last slash | The Scala juicer finds only names on disk, and drops the slash | – |
+| 44 | The line of a link that a shortcode wrote, or that is in the body of a `[= =]` call, is the call's | The template decides what becomes of the body, so its lines cannot be followed | – |

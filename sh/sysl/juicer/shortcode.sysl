@@ -35,6 +35,23 @@ struct Expanded
 
     private host: Host
     private calls: Buf[&Call]
+    private stretches: Buf[Stretch]
+
+    /** The line of the page's file that what is at `at` in `text` was written on. For what a shortcode
+     * wrote, or was given as its body, it is the line of the call.
+     */
+    line_at(self, at: usize) -> usize
+        var i = self.stretches.len()
+
+        while i > 0
+            i -= 1
+
+            val s = self.stretches[i]
+
+            if s.at <= at then return if s.own then s.line + newlines(self.text[s.at..<at].bytes) else s.line
+
+        1
+    end line_at
 
     /** `html`, made from `text`, with the deferred calls replaced. `page` and `site` are what their
      * templates see under those names.
@@ -85,8 +102,8 @@ end Expanded
 expand_shortcodes(host: Host, file: string, line: usize, text: string) -> Result[Expanded, BuildError]
     var r = Reader(source_of(file, text), text, line, 0)
     val calls: Buf[&Call] = buf()
-    val open: Buf[&Open] = buf()
-    var out = str_builder()
+    val open: Buf[&Unended] = buf()
+    var out = woven()
     var from: usize = 0
 
     loop
@@ -95,15 +112,15 @@ expand_shortcodes(host: Host, file: string, line: usize, text: string) -> Result
         if at == text.len then break
 
         if at > from && text[at - 1] == u8('\\') && may_escape(text, at) then
-            out.push(text[from..<at - 1])
-            out.push(text[at..<at + 2])
+            out.own(text[from..<at - 1], r.line_of(from))
+            out.own(text[at..<at + 2], r.line_of(at))
             from = at + 2
             continue
 
-        out.push(text[from..<at])
+        out.own(text[from..<at], r.line_of(from))
 
         if !starts_tag(text, at) then
-            out.push("[")
+            out.own("[", r.line_of(at))
             from = at + 1
             continue
 
@@ -121,12 +138,12 @@ expand_shortcodes(host: Host, file: string, line: usize, text: string) -> Result
 
                 if closed then
                     if call.deferred then
-                        push_mark(&out, ALONE, calls.len())
+                        out.mark(ALONE, calls.len(), call.line)
                         calls.push(call)
-                    else out.push(render_call(host, *call, None, None)?)
+                    else out.made(render_call(host, *call, None, None)?, call.line)
                 else
-                    open.push(Open(call, out))
-                    out = str_builder()
+                    open.push(Unended(call, out))
+                    out = woven()
             Closes(name, deferred) ->
                 val o = open.pop() match
                     Some(o) -> o
@@ -136,16 +153,16 @@ expand_shortcodes(host: Host, file: string, line: usize, text: string) -> Result
                     return Err(r.wrong(at, s"this ends '$name', but ${o.call.shown()}, begun on line ${o.call.line}, " +
                                            "has not ended"))
 
-                val content = out.finish()
+                val content = out
 
                 out = o.outer
 
                 if deferred then
-                    push_mark(&out, BEGIN, calls.len())
-                    out.push(content)
-                    push_mark(&out, END, calls.len())
+                    out.mark(BEGIN, calls.len(), o.call.line)
+                    out.join(content)
+                    out.mark(END, calls.len(), o.call.line)
                     calls.push(o.call)
-                else out.push(render_call(host, *o.call, Some(content), None)?)
+                else out.made(render_call(host, *o.call, Some(content.text.finish()), None)?, o.call.line)
 
         from = r.at
 
@@ -157,9 +174,51 @@ expand_shortcodes(host: Host, file: string, line: usize, text: string) -> Result
                                     s"$left /${o.call.name} $right after its body, or /$right if it has none"))
         None -> ()
 
-    out.push(text[from..<text.len])
-    Ok(Expanded(out.finish(), host, calls))
+    out.own(text[from..<text.len], r.line_of(from))
+    Ok(Expanded(out.text.finish(), host, calls, out.stretches))
 end expand_shortcodes
+
+/** A call whose end has not been read, and the text that it is in. */
+private struct Unended
+    call: &Call
+    outer: Woven
+
+/** A piece of expanded text from `at` up to the next: the file's own, line for line from `line`, or
+ * all of it owed to that line.
+ */
+private struct Stretch
+    at: usize
+    line: usize
+    own: bool
+
+/** Expanded text being put together, and where each piece of it is from. */
+private struct Woven
+    text: StrBuilder
+    stretches: Buf[Stretch]
+
+    /** Add the file's own text, which is on `line`. */
+    own(*self, s: string, line: usize)
+        self.stretches.push(Stretch(self.text.len, line, true))
+        self.text.push(s)
+
+    /** Add what a shortcode called on `line` wrote. */
+    made(*self, s: string, line: usize)
+        self.stretches.push(Stretch(self.text.len, line, false))
+        self.text.push(s)
+
+    mark(*self, kind: u8, number: usize, line: usize)
+        self.stretches.push(Stretch(self.text.len, line, false))
+        push_mark(&self.text, kind, number)
+
+    join(*self, other: Woven)
+        val base = self.text.len
+
+        for s in other.stretches do self.stretches.push(Stretch(base + s.at, s.line, s.own))
+
+        self.text.push(other.text.finish())
+end Woven
+
+private woven() -> Woven = Woven(str_builder(), buf())
 
 // ## Calls
 
@@ -259,6 +318,9 @@ private struct Reader
         val loc = self.src.locate(at)
 
         BuildError(message, Some(self.src.name), Some(loc.line + self.first_line - 1), Some(loc.col))
+
+    /** The line of the file that `at` is on. */
+    line_of(self, at: usize) -> usize = self.src.locate(at).line + self.first_line - 1
 
     /** The tag that begins at `start`, leaving the reader after it. */
     tag(*self, start: usize) -> Result[Tag, BuildError]

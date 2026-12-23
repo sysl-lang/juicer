@@ -4,8 +4,7 @@ A static site generator written in [sysl](https://sysl.sh): Markdown content, TO
 themes in, a finished site out.
 
 **Status: early. It builds the pages of a site, and not yet everything around them.** Still missing are
-sections as trees with previous and next pages, permalinks, links between Markdown files, files kept
-beside a page, languages, tags, feeds and the sitemap, Sass and image sizes, and `serve`. A template that
+files kept beside a page, languages, tags, feeds and the sitemap, Sass and image sizes, and `serve`. A template that
 calls a function that is not there yet stops the build with a message naming it. This is the port of the Scala
 [juicer](https://github.com/edadma/juicer), which is the one to use until this one replaces it.
 
@@ -41,9 +40,12 @@ juicer build -s <site>
 ```
 
 This writes the site to its `public` directory, or to the one that `-d` names. `-D` includes drafts and
-`-F` pages dated in the future; `-v` says what was found. Two settings are worth knowing at first:
-`baseURL` is where the site will be served from, and `htmlDir = ""` puts the pages of sections at their
-addresses rather than under `html/`.
+`-F` pages dated in the future; `-v` says what was found. One setting is worth knowing at first:
+`baseURL` is where the site will be served from.
+
+A link from one page to another may name its Markdown file, `[Types](../reference/types.md#numbers)`, so
+that it works in the repository as well as on the site. A link that leads to nothing in the site is
+a warning that names the file and the line.
 
 A mistake in the site is reported as `juicer: <file>:<line>: <message>`, and the site that was built
 before it is left as it was. Files that a page or a static file no longer accounts for are removed. What

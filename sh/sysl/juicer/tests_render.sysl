@@ -4,9 +4,9 @@ module sh.sysl.juicer
 import sysl.buf.{Buf, buf}
 import sysl.text.Search
 
-// A site whose layouts are these, and whose pages come out without `htmlDir`.
+// A site whose layouts are these.
 private site_with(folder: string, file: string = "{{ .content }}", settings: string = "") -> Fixture
-    val f = fixture("htmlDir = \"\"\n" + settings)
+    val f = fixture(settings)
 
     f.write("layouts/_default/folder.html", folder)
     f.write("layouts/_default/file.html", file)
@@ -64,7 +64,7 @@ end places
 
 @test("htmlDir holds the pages of sections, and is not in their addresses")
 html_dir()
-    val f = fixture()
+    val f = fixture("htmlDir = \"html\"\n")
 
     defer f.remove()
 
@@ -100,7 +100,7 @@ same_place()
 
     page(f, "01-a.md", "One")
     page(f, "02-a.md", "Two")
-    assert_eq(f.build(), "content/02-a.md: this page and 'content/01-a.md' both come out at 'a/index.html'")
+    assert_eq(f.build(), "content/02-a.md: this page and 'content/01-a.md' both come out at '/a/'")
     assert(!f.has("index.html"), "nothing is written")
 
 // ## What a page says of itself
@@ -305,7 +305,7 @@ end nested_partials
 
 @test("a theme's layouts, partials, shortcodes and static files are used where the site has none")
 theme_files()
-    val f = fixture("htmlDir = \"\"\ntheme = [\"a\", \"b\"]\n")
+    val f = fixture("theme = [\"a\", \"b\"]\n")
 
     defer f.remove()
 
@@ -453,9 +453,9 @@ end default_nav
 @test("a nav that names no page, or is not a list of names, is an error in the file that has it")
 wrong_nav()
     assert_eq(home("x", "", "", "nav = [\"gone.md\"]\n"),
-              "site.toml:4: 'nav' names 'gone.md', and no such page of 'content' is published")
-    has(home("x", "", "", "nav = [1]\n"), "site.toml:4: an element of 'nav' must be")
-    has(home("x", "", "", "nav = \"a.md\"\n"), "site.toml:4: 'nav' must be an array")
+              "site.toml:3: 'nav' names 'gone.md', and no such page of 'content' is published")
+    has(home("x", "", "", "nav = [1]\n"), "site.toml:3: an element of 'nav' must be")
+    has(home("x", "", "", "nav = \"a.md\"\n"), "site.toml:3: 'nav' must be an array")
 
 // ## Other files
 

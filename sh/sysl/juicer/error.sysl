@@ -72,7 +72,8 @@ private[juicer] read_source(file: string) -> Result[string, BuildError]
         Err(e) -> Err(mistake_at(file, 1 + newlines(bytes[0..<e.offset]), "the file is not UTF-8 text"))
 end read_source
 
-private newlines(bytes: []const u8) -> usize
+/** How many line ends are in `bytes`. */
+private[juicer] newlines(bytes: []const u8) -> usize
     var n: usize = 0
 
     for b in bytes do if b == u8('\n') then n += 1

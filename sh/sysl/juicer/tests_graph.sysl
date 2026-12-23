@@ -1,0 +1,667 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.text.Search
+
+// A site laid out by these.
+private site_of(folder: string, file: string, settings: string = "") -> Fixture
+    val f = fixture()
+
+    // A file of its own, so that it may set again what the site's sets.
+    f.write("zz.toml", settings)
+    f.write("layouts/_default/folder.html", folder)
+    f.write("layouts/_default/file.html", file)
+    f
+
+// Write a page with a title, any other front matter, and a body that begins on line 5 where there is no
+// other front matter.
+private page(f: Fixture, rel: string, title: string, more: string = "", body: string = "") =
+    f.write(s"content/$rel", s"---\ntitle: $title\n$more---\n\n$body\n")
+
+private built(f: Fixture) = assert_eq(f.build(), "built")
+
+private has(text: string, part: string) = assert(text.contains(part), s"'$part' should be in:\n$text")
+
+private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' should not be in:\n$text")
+
+// ## Sections
+
+private val INSIDE = "{{ for p <- .section.pages }}{{ p.title }};{{ end }}"
+private val BELOW = "{{ for s <- .section.subsections }}{{ s.title }}={{ s.url }};{{ end }}"
+
+@test("a section has its pages, on its index and on each of them, and .page.section is the same")
+section_pages()
+    val f = site_of(INSIDE + "{{ .section.index.title }}", INSIDE + "{{ .page.section.index.title }}{{ .page.section.pages.length }}")
+
+    defer f.remove()
+
+    page(f, "docs/_index.md", "Docs")
+    page(f, "docs/one.md", "One")
+    page(f, "docs/two.md", "Two")
+    page(f, "docs/deep/three.md", "Three")
+    built(f)
+    assert_eq(f.out("docs/index.html"), "One;Two;Docs")
+    assert_eq(f.out("docs/one/index.html"), "One;Two;Docs2")
+    assert_eq(f.out("index.html"), "home")
+end section_pages
+
+@test("a section's pages are by weight, then by name on disk, and those without a weight are last")
+section_order()
+    val f = site_of(INSIDE, "x")
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home")
+    page(f, "z.md", "First", "weight: 1\n")
+    page(f, "a.md", "Half", "weight: 1.5\n")
+    page(f, "m.md", "Heavy", "weight: 10\n")
+    page(f, "10-b.md", "Ten")
+    page(f, "02-y.md", "Two")
+    page(f, "c-d.md", "CD")
+    page(f, "c.md", "C")
+    page(f, "n.md", "Negative", "weight: -1\n")
+    built(f)
+    assert_eq(f.out("index.html"), "Negative;First;Half;Heavy;Two;Ten;C;CD;")
+end section_order
+
+@test("a weight that is not a number is a warning, and the page has none")
+wrong_weight()
+    val f = site_of(INSIDE, "x")
+    val warnings: Buf[string] = buf()
+
+    defer f.remove()
+
+    page(f, "a.md", "A", "weight: heavy\n")
+    page(f, "b.md", "B", "weight: 3\n")
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(f.out("index.html"), "B;A;")
+    assert_eq(warnings.len(), 1)
+    has(warnings[0], "content/a.md:3: 'weight' must be a number, and this is")
+
+    // Inherited, it is not written in the page.
+    page(f, "s/_index.md", "S", "cascade: {weight: heavy}\n")
+    page(f, "s/c.md", "C")
+    page(f, "a.md", "A")
+    warnings.clear()
+    assert_eq(f.build(warnings = warnings), "built")
+    assert_eq(warnings.len(), 1)
+    has(warnings[0], "content/s/c.md: 'weight' must be a number")
+end wrong_weight
+
+@test("a section has the sections in it, by weight, then by directory")
+subsections()
+    val f = site_of(BELOW, "x")
+
+    defer f.remove()
+
+    page(f, "b/_index.md", "B")
+    page(f, "02-a/_index.md", "A")
+    page(f, "z/_index.md", "Z", "weight: 1\n")
+    page(f, "b/in/_index.md", "In")
+    built(f)
+    assert_eq(f.out("index.html"), "Z=/z/;A=/a/;B=/b/;")
+    assert_eq(f.out("b/index.html"), "In=/b/in/;")
+    assert_eq(f.out("b/in/index.html"), "")
+end subsections
+
+@test("the sections in a directory without an index stand in its place")
+no_index()
+    val f = site_of(BELOW + INSIDE, "{{ for a <- .page.ancestors }}{{ a.title }};{{ end }}{{ .page.parent.title }}")
+
+    defer f.remove()
+
+    page(f, "a/_index.md", "A")
+    page(f, "b/x/_index.md", "X")
+    page(f, "b/loose.md", "Loose")
+    page(f, "c/_index.md", "C")
+    built(f)
+    assert_eq(f.out("index.html"), "A=/a/;X=/b/x/;C=/c/;")
+    assert_eq(f.out("b/loose/index.html"), "home;home")
+end no_index
+
+@test("a page's parent and ancestors are the indexes above it, and the home page has none")
+ancestors()
+    val line = "{{ for a <- .page.ancestors }}{{ a.title }}>{{ end }}{{ .page.title }}" +
+               "{{ if .page.parent }}^{{ .page.parent.title }}{{ else }}^none{{ end }}"
+    val f = site_of(line, line)
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home")
+    page(f, "a/_index.md", "A")
+    page(f, "a/b/_index.md", "B")
+    page(f, "a/b/leaf.md", "Leaf")
+    built(f)
+    assert_eq(f.out("index.html"), "Home^none")
+    assert_eq(f.out("a/index.html"), "Home>A^Home")
+    assert_eq(f.out("a/b/index.html"), "Home>A>B^A")
+    assert_eq(f.out("a/b/leaf/index.html"), "Home>A>B>Leaf^B")
+end ancestors
+
+private val AROUND = "{{ if .page.prev }}{{ .page.prev.title }}{{ end }}<{{ .page.title }}>{{ if .page.next }}{{ .page.next.title }}{{ end }}"
+
+@test("previous and next go through a section's index, its pages, then the sections in it")
+reading_order()
+    val f = site_of(AROUND, AROUND)
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home")
+    page(f, "about.md", "About")
+    page(f, "a/_index.md", "A", "weight: 2\n")
+    page(f, "a/one.md", "A1")
+    page(f, "a/in/_index.md", "AI")
+    page(f, "b/_index.md", "B", "weight: 1\n")
+    page(f, "b/two.md", "B2", "weight: 2\n")
+    page(f, "b/one.md", "B1", "weight: 1\n")
+    built(f)
+    assert_eq(f.out("index.html"), "<Home>About")
+    assert_eq(f.out("about/index.html"), "Home<About>B")
+    assert_eq(f.out("b/index.html"), "About<B>B1")
+    assert_eq(f.out("b/one/index.html"), "B<B1>B2")
+    assert_eq(f.out("b/two/index.html"), "B1<B2>A")
+    assert_eq(f.out("a/index.html"), "B2<A>A1")
+    assert_eq(f.out("a/one/index.html"), "A<A1>AI")
+    assert_eq(f.out("a/in/index.html"), "A1<AI>")
+end reading_order
+
+@test("pages in a directory without an index are in the reading order too")
+reading_without_index()
+    val f = site_of(AROUND, AROUND)
+
+    defer f.remove()
+
+    page(f, "blog/x.md", "X")
+    page(f, "blog/y.md", "Y")
+    built(f)
+    assert_eq(f.out("index.html"), "<home>X")
+    assert_eq(f.out("blog/x/index.html"), "home<X>Y")
+    assert_eq(f.out("blog/y/index.html"), "X<Y>")
+end reading_without_index
+
+@test("a site without a home page has its sections, and no root")
+no_home()
+    val f = site_of(AROUND, "{{ if .site.root }}root{{ else }}none{{ end }}" + AROUND)
+
+    defer f.remove()
+
+    sysl.fs.remove_file(sysl.path.join(f.dir, "content/_index.md")).expect("the file goes")
+    page(f, "a.md", "A")
+    page(f, "s/_index.md", "S")
+    built(f)
+    assert_eq(f.out("a/index.html"), "none<A>S")
+    assert_eq(f.out("s/index.html"), "A<S>")
+end no_home
+
+@test("the whole tree is reached from .site.root, with what is known of each page")
+site_root()
+    val f = site_of("x", "{{ .site.root.title }}:{{ for s <- .site.root.subsections }}{{ s.title }}(" +
+                         "{{ for p <- s.pages }}{{ p.title }} {{ p.content }}{{ p.wordCount }}{{ end }}" +
+                         "{{ for t <- s.subsections }}{{ t.title }}{{ t.isSection }}{{ end }}){{ end }}")
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home")
+    page(f, "p.md", "P")
+    page(f, "s/_index.md", "S")
+    page(f, "s/q.md", "Q", "", "Two words.")
+    page(f, "s/t/_index.md", "T")
+    built(f)
+    assert_eq(f.out("p/index.html"), "Home:S(Q <p>Two words.</p>2Ttrue)")
+end site_root
+
+@test("an index's record has its pages and sections wherever it is met, and a deferred shortcode sees them")
+records_of_indexes()
+    val f = site_of("{{ .content }}{{ for p <- .page.pages }}{{ p.title }}{{ end }}", "{{ for s <- .page.parent.subsections }}{{ s.title }}{{ end }}")
+
+    defer f.remove()
+
+    f.write("shortcodes/list.html", "{{ for s <- .page.subsections }}<{{ s.title }}>{{ end }}{{ .page.section.index.title }}{{ .page.next.title }}")
+    page(f, "_index.md", "Home", "", "[~ list /~]")
+    page(f, "p.md", "P")
+    page(f, "s/_index.md", "S")
+    built(f)
+    assert_eq(f.out("index.html"), "<S>HomePP")
+    assert_eq(f.out("p/index.html"), "S")
+end records_of_indexes
+
+@test("juicer's keys for where a page is are not the front matter's")
+graph_keys()
+    val f = site_of("x", "{{ .page.parent.title }} {{ .page.section.index.title }} {{ if .page.next }}next{{ end }}")
+
+    defer f.remove()
+
+    page(f, "a.md", "A", "parent: P\nsection: S\nnext: N\n")
+    built(f)
+    assert_eq(f.out("a/index.html"), "home home ")
+end graph_keys
+
+// ## Cascade
+
+private val TONE = "{{ .page.tone }}"
+
+@test("an index passes front matter down to every page under it, and nothing to itself")
+cascade()
+    val f = site_of("[{{ .page.tone }}]", TONE)
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "cascade:\n  tone: warm\n")
+    page(f, "a.md", "A")
+    page(f, "s/_index.md", "S")
+    page(f, "s/t/b.md", "B")
+    built(f)
+    assert_eq(f.out("index.html"), "[]")
+    assert_eq(f.out("a/index.html"), "warm")
+    assert_eq(f.out("s/index.html"), "[warm]")
+    assert_eq(f.out("s/t/b/index.html"), "warm")
+end cascade
+
+@test("a nearer section's value wins, the page's own wins over both, and others are not touched")
+cascade_nearest()
+    val f = site_of("[{{ .page.tone }}]", TONE + "{{ .page.other }}")
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "cascade: {tone: far, other: kept}\n")
+    page(f, "s/_index.md", "S", "cascade: {tone: near}\n")
+    page(f, "s/a.md", "A")
+    page(f, "s/b.md", "B", "tone: own\n")
+    page(f, "s/deep/d.md", "D")
+    page(f, "z/c.md", "C")
+    built(f)
+    assert_eq(f.out("s/index.html"), "[far]")
+    assert_eq(f.out("s/a/index.html"), "nearkept")
+    assert_eq(f.out("s/b/index.html"), "ownkept")
+    assert_eq(f.out("s/deep/d/index.html"), "nearkept")
+    assert_eq(f.out("z/c/index.html"), "farkept")
+end cascade_nearest
+
+@test("what is passed down is the page's front matter for the build as well")
+cascade_used()
+    val f = site_of("x", "file")
+
+    defer f.remove()
+
+    f.write("layouts/_default/post.html", "post {{ .page.dateShort }} {{ .content }}")
+    page(f, "s/_index.md", "S", "cascade: {layout: post, date: 2020-02-03, headingShift: 0}\n")
+    page(f, "s/a.md", "A", "", "# T")
+    page(f, "s/later.md", "Later", "date: 2027-01-01\n")
+    built(f)
+    assert_eq(f.out("s/a/index.html"), "post 2020-02-03 <h1 id=\"t\">T</h1>")
+    assert(!f.has("s/later/index.html"), "its own date is in the future")
+end cascade_used
+
+@test("a section may pass draft down, and one that is a draft still passes down what it has")
+cascade_drafts()
+    val f = site_of("x", TONE)
+
+    defer f.remove()
+
+    page(f, "hidden/_index.md", "H", "cascade: {draft: true}\n")
+    page(f, "hidden/a.md", "A")
+    page(f, "hidden/b.md", "B", "draft: false\n")
+    page(f, "s/_index.md", "S", "draft: true\ncascade: {tone: warm}\n")
+    page(f, "s/c.md", "C")
+    built(f)
+    assert(!f.has("hidden/a/index.html"), "it is a draft")
+    assert(f.has("hidden/b/index.html"), "it says it is not")
+    assert(!f.has("s/index.html"), "it is a draft")
+    assert_eq(f.out("s/c/index.html"), "warm")
+end cascade_drafts
+
+@test("a cascade that is not a map is a warning")
+wrong_cascade()
+    val f = site_of("x", "x")
+
+    defer f.remove()
+
+    page(f, "s/_index.md", "S", "cascade: warm\n")
+    page(f, "s/a.md", "A", "cascade: 5\n")
+
+    val warnings = f.site().warnings
+
+    assert_eq(warnings.len, 1)
+    has(warnings[0], "content/s/_index.md:3: 'cascade' must be a map of front matter, and this is")
+end wrong_cascade
+
+// ## Permalinks
+
+private val URL = "{{ .page.url }} {{ .page.slug }}"
+
+@test("a section's pages have the addresses of its pattern, and other pages their own")
+permalinks()
+    val f = site_of(URL, URL, "[permalinks]\nposts = \"/:year/:month/:slug/\"\n")
+
+    defer f.remove()
+
+    page(f, "posts/_index.md", "Posts")
+    page(f, "posts/01-hello.md", "Hi", "date: 2024-03-07\n")
+    page(f, "posts/deep/x.md", "X", "date: 2023-11-30\n")
+    page(f, "notes/n.md", "N", "date: 2024-03-07\n")
+    page(f, "posts.md", "Not in it", "date: 2024-03-07\n")
+    assert_eq(f.build(), "content/posts/_index.md: this page and 'content/posts.md' both come out at '/posts/'")
+    sysl.fs.remove_file(sysl.path.join(f.dir, "content/posts.md")).expect("the file goes")
+    built(f)
+    assert_eq(f.out("posts/index.html"), "/posts/ posts")
+    assert_eq(f.out("2024/03/hello/index.html"), "/2024/03/hello/ hello")
+    assert_eq(f.out("2023/11/x/index.html"), "/2023/11/x/ x")
+    assert_eq(f.out("notes/n/index.html"), "/notes/n/ n")
+    assert(!f.has("posts/hello/index.html"), "it is in one place")
+end permalinks
+
+@test("a pattern may use every part, and the date is the page's as it was written")
+permalink_parts()
+    val f = site_of(URL, URL, "[permalinks]\nposts = \":section/x-:year:month:day//:title/at:/:slug\"\n")
+
+    defer f.remove()
+
+    page(f, "posts/a.md", "\"Café: a tour!\"", "date: \"2024-01-05T23:30:00-05:00\"\n")
+    page(f, "posts/b.md", "\"?!\"", "date: 2024-01-05\n")
+    f.write("content/posts/c.md", "---\ndate: 2024-01-05\n---\n")
+    built(f)
+    assert_eq(f.out("posts/x-20240105/cafe-a-tour/at:/a/index.html"), "/posts/x-20240105/cafe-a-tour/at:/a/ a")
+    assert(f.has("posts/x-20240105/b/at:/b/index.html"), "a title with nothing for a slug gives way to the name")
+    assert(f.has("posts/x-20240105/c/at:/c/index.html"), "so does no title")
+end permalink_parts
+
+@test("htmlDir holds pages with a pattern, and two addresses cannot be the same though their files differ")
+permalinks_html_dir()
+    val f = site_of(URL, URL, "htmlDir = \"html\"\n[permalinks]\nposts = \"/:year/:slug/\"\n")
+
+    defer f.remove()
+
+    page(f, "posts/a.md", "A", "date: 2024-01-05\n")
+    built(f)
+    assert_eq(f.out("html/2024/a/index.html"), "/2024/a/ a")
+    page(f, "guide.md", "Guide")
+    page(f, "guide/_index.md", "Guide")
+    assert_eq(f.build(), "content/guide/_index.md: this page and 'content/guide.md' both come out at '/guide/'")
+end permalinks_html_dir
+
+@test("two pages that a pattern puts in one place are an error naming both")
+permalinks_clash()
+    val f = site_of("x", "x", "[permalinks]\nposts = \"/:year/\"\n")
+
+    defer f.remove()
+
+    page(f, "posts/a.md", "A", "date: 2024-01-05\n")
+    page(f, "posts/b.md", "B", "date: 2024-06-05\n")
+    assert_eq(f.build(), "content/posts/b.md: this page and 'content/posts/a.md' both come out at '/2024/'")
+end permalinks_clash
+
+private permalinks_mistake(settings: string) -> string
+    val f = site_of("x", "x", settings)
+
+    defer f.remove()
+
+    f.build()
+
+@test("a pattern that cannot be read is an error in the file that has it")
+wrong_permalinks()
+    assert_eq(permalinks_mistake("[permalinks]\nposts = \"/:yeer/:slug/\"\n"),
+              "zz.toml:2: the pattern for 'posts' in 'permalinks' has ':yeer', which is none of " +
+              ":year, :month, :day, :title, :section, :slug")
+    assert_eq(permalinks_mistake("[permalinks]\nposts = 3\n"),
+              "zz.toml:2: the pattern for 'posts' in 'permalinks' must be a string")
+    assert_eq(permalinks_mistake("[permalinks]\nposts = \"../:slug\"\n"),
+              "zz.toml:2: the pattern for 'posts' in 'permalinks' cannot hold '..'")
+    assert_eq(permalinks_mistake("permalinks = \"/:slug/\"\n"),
+              "zz.toml:1: 'permalinks' must be a table of patterns by section")
+end wrong_permalinks
+
+// ## Links
+
+// What a link to `dest` becomes, written in `content/guide/start.md` of a site that has these pages.
+private leads(dest: string, settings: string = "") -> string
+    val f = site_of("x", "{{ .content }}", settings)
+
+    defer f.remove()
+
+    page(f, "about.md", "About")
+    page(f, "guide/_index.md", "Guide")
+    page(f, "guide/02-next.md", "Next")
+    page(f, "guide/my file.md", "Mine")
+    page(f, "02-lib/http.md", "HTTP", "date: 2024-03-07\n")
+    page(f, "02-lib/deep/_index.md", "Deep")
+    page(f, "guide/start.md", "Start", "", s"[x]($dest)")
+
+    val said = f.build()
+
+    if said != "built" then return said
+
+    val html = f.out("guide/start/index.html")
+
+    html[html.index_of("\"").expect("a link") + 1..<html.last_index_of("\"").expect("a link")]
+end leads
+
+@test("a relative link to a content file is that page's address")
+relative_links()
+    assert_eq(leads("02-next.md"), "/guide/next/")
+    assert_eq(leads("./02-next.md"), "/guide/next/")
+    assert_eq(leads("../about.md"), "/about/")
+    assert_eq(leads("../02-lib/http.md"), "/lib/http/")
+    assert_eq(leads("_index.md"), "/guide/")
+    assert_eq(leads("../_index.md"), "/")
+    assert_eq(leads("../02-lib/deep/_index.md"), "/lib/deep/")
+    assert_eq(leads("my%20file.md"), "/guide/my-file/")
+    assert_eq(leads("<my file.md>"), "/guide/my-file/")
+end relative_links
+
+@test("a link's fragment and query stay")
+link_suffixes()
+    assert_eq(leads("02-next.md#some-part"), "/guide/next/#some-part")
+    assert_eq(leads("02-next.md?a=b#c"), "/guide/next/?a=b#c")
+    assert_eq(leads("../about.md#a/b?c"), "/about/#a/b?c")
+    assert_eq(leads("#here"), "#here")
+    assert_eq(leads("?q"), "?q")
+
+@test("a relative link to a directory is that section's address")
+directory_links()
+    assert_eq(leads("../02-lib/"), "/lib/")
+    assert_eq(leads("../02-lib/deep"), "/lib/deep/")
+    assert_eq(leads("."), "/guide/")
+    assert_eq(leads(".."), "/")
+
+@test("a relative link written as an address finds the page, with its last slash or without")
+address_links()
+    assert_eq(leads("next/"), "/guide/next/")
+    assert_eq(leads("next#a"), "/guide/next/#a")
+    assert_eq(leads("../lib/http/"), "/lib/http/")
+
+@test("a relative link to any other file is to the address of its directory")
+file_links()
+    assert_eq(leads("pic.png"), "/guide/pic.png")
+    assert_eq(leads("../02-lib/a%20b.pdf#page=2"), "/lib/a%20b.pdf#page=2")
+    assert_eq(leads("../top.pdf"), "/top.pdf")
+    assert_eq(leads("../../../out.txt"), "/out.txt")
+    assert_eq(leads("../none/such/"), "/none/such/")
+
+@test("links to other sites, and to other kinds of address, stay as they are")
+foreign_links()
+    for dest in ["https://e.com/a.md", "http://e.com", "//cdn.e.com/x", "mailto:a@e.com", "tel:123"]
+        assert_eq(leads(dest), dest)
+        assert_eq(leads(dest, "baseURL = \"http://x/docs\"\n"), dest)
+
+@test("under a base URL with a path every link in the site has it")
+subpath_links()
+    val base = "baseURL = \"https://e.com/docs/\"\n"
+
+    assert_eq(leads("02-next.md#a", base), "/docs/guide/next/#a")
+    assert_eq(leads("../02-lib/", base), "/docs/lib/")
+    assert_eq(leads("pic.png", base), "/docs/guide/pic.png")
+    assert_eq(leads("/about/", base), "/docs/about/")
+    assert_eq(leads("/", base), "/docs/")
+    assert_eq(leads("#here", base), "#here")
+end subpath_links
+
+@test("a link to a page with a permalink goes where the page is")
+permalink_links()
+    assert_eq(leads("../02-lib/http.md", "[permalinks]\nlib = \"/:year/:slug/\"\n"), "/2024/http/")
+
+@test("a link is resolved wherever in the page it is, and in its summary")
+links_everywhere()
+    val f = site_of("{{ for p <- .site.pages }}{{ p.summary }}{{ end }}", "{{ .content }}", "baseURL = \"http://x/d\"\n")
+
+    defer f.remove()
+
+    page(f, "a.md", "A")
+    page(f, "_index.md", "Home")
+    page(f, "b.md", "B", "", "See [t](a.md).\n\n<!--more-->\n\n- [t](a.md)\n  - [t](a.md)\n\n> [t](a.md)\n\n" +
+                             "| h |\n|---|\n| [t](a.md) |\n\n## [t](a.md)\n\n[t][r] ![i](/i.png)\n\n[r]: a.md")
+    built(f)
+
+    val html = f.out("b/index.html")
+
+    lacks(html, "a.md")
+    has(html, "src=\"/d/i.png\"")
+    has(f.out("index.html"), "See <a href=\"/d/a/\">t</a>.")
+end links_everywhere
+
+@test("a link in a template's Markdown is from the top of the site, under the base URL's path")
+markdownify_links()
+    val f = site_of("{{ markdownify .site.words }}", "x", "baseURL = \"http://x/d\"\n" +
+                    "words = \"[a](/a/) [b](b/) [c](#c) [d](https://e.com/) [e](mailto:x@e.com)\"\n")
+
+    defer f.remove()
+
+    built(f)
+
+    val html = f.out("index.html")
+
+    for part in ["\"/d/a/\"", "\"/d/b/\"", "\"#c\"", "\"https://e.com/\"", "\"mailto:x@e.com\""] do has(html, part)
+end markdownify_links
+
+// ---- Links that lead nowhere
+
+// What a build warns of, the file named from the site's directory, one to a line.
+private warned(f: Fixture) -> string
+    val warnings: Buf[string] = buf()
+    val out: Buf[string] = buf()
+
+    assert_eq(f.build(warnings = warnings), "built")
+
+    for w in warnings do out.push(w[w.index_of("content/").unwrap_or(0)..<w.len])
+
+    out.join("\n")
+
+@test("a link to a page that is not there is a warning naming the file and the line")
+broken_links()
+    val f = site_of("x", "x")
+
+    defer f.remove()
+
+    page(f, "guide/a.md", "A", "", "One [x](../nope.md#p).\n\nTwo\nlines [y](/gone/) ![z](z.png).\n\n| h |\n|---|\n| [w](w/) |")
+    assert_eq(warned(f), "content/guide/a.md:5: the link to '../nope.md#p' leads to '/nope.md', where the site has nothing\n" +
+                         "content/guide/a.md:8: the link to '/gone/' leads to '/gone/', where the site has nothing\n" +
+                         "content/guide/a.md:8: the image 'z.png' leads to '/guide/z.png', where the site has nothing\n" +
+                         "content/guide/a.md:12: the link to 'w/' leads to '/guide/w/', where the site has nothing")
+end broken_links
+
+@test("a link to a draft, to a page not yet published, or to a directory without an index is broken")
+links_to_unpublished()
+    val f = site_of("x", "x")
+
+    defer f.remove()
+
+    page(f, "wip.md", "W", "draft: true\n")
+    page(f, "later.md", "L", "date: 2027-01-01\n")
+    page(f, "dir/p.md", "P")
+    page(f, "a.md", "A", "", "[x](wip.md)\n[y](later.md)\n[z](dir/)")
+    assert_eq(warned(f), "content/a.md:5: the link to 'wip.md' leads to '/wip.md', where the site has nothing\n" +
+                         "content/a.md:6: the link to 'later.md' leads to '/later.md', where the site has nothing\n" +
+                         "content/a.md:7: the link to 'dir/' leads to '/dir/', where the site has nothing")
+end links_to_unpublished
+
+@test("a link to any file of the site is good, with htmlDir or without")
+good_links()
+    for settings in ["", "htmlDir = \"html\"\n", "baseURL = \"http://x/d\"\n"]
+        val f = site_of("x", "x", settings)
+
+        defer f.remove()
+
+        f.write("static/files/my doc.pdf", "pdf")
+        f.write("static/app/index.html", "app")
+        f.write("extra/list.html", "list")
+        page(f, "guide/b.md", "B")
+        page(f, "guide/a.md", "A", "", "[1](/files/my%20doc.pdf) [2](/app/) [3](/app/index.html) [4](/extra/list.html) [5](/guide/b) " +
+                                       "[6](/guide/b/index.html) [7](/) [8](b.md) [9](#none) [10](https://e.com/none) [11](/guide/b/?q#f)")
+        assert_eq(warned(f), "")
+
+@test("the line of a broken link is right after shortcodes, whose own links are at the call")
+broken_link_lines()
+    val f = site_of("x", "x")
+
+    defer f.remove()
+
+    f.write("shortcodes/tall.html", "one\n\ntwo\n\n[in](/in/)\n")
+    f.write("shortcodes/note.html", "{{ .content }}")
+    page(f, "a.md", "A", "", "\\[= [a](/a5/)\n\n[= tall\n   title=\"x\" /=]\n\n[b](/b10/)\n\n[= note =]\n\n[c](/c14/)\n\n[= /note =]\n\n" +
+                             "[~ note ~]\n\n[d](/d20/)\n\n[~ /note ~]\n\n[~ tall\n/~]\n\n[e](/e27/)")
+
+    val said = warned(f)
+
+    has(said, "a.md:5: the link to '/a5/'")
+    has(said, "a.md:7: the link to '/in/'")
+    has(said, "a.md:10: the link to '/b10/'")
+    has(said, "a.md:12: the link to '/c14/'")
+    has(said, "a.md:20: the link to '/d20/'")
+    has(said, "a.md:27: the link to '/e27/'")
+end broken_link_lines
+
+// ## Backlinks
+
+private val BACK = "{{ for b <- .page.backlinks }}{{ b.title }}={{ b.url }}({{ b.summary }});{{ end }}"
+
+@test("a page has the pages that link to it, by title, each once, and not itself")
+backlinks()
+    val f = site_of(BACK, BACK)
+
+    defer f.remove()
+
+    page(f, "_index.md", "Home", "", "[a](/a/)")
+    page(f, "a.md", "A", "", "[me](a.md)")
+    page(f, "z.md", "Bee", "", "[a](a.md#x) then [again](/a) ![p](/b/)")
+    page(f, "s/_index.md", "S", "", "- [a](../a.md?q)\n\n| h |\n|---|\n| [b](/b/index.html) |")
+    page(f, "b.md", "B", "", "[s](s/_index.md) [out](https://e.com/a/) [here](#a)")
+    built(f)
+    assert_eq(f.out("a/index.html"), "Bee=/z/(a then again p);Home=/(a);S=/s/();")
+    assert_eq(f.out("b/index.html"), "S=/s/();")
+    assert_eq(f.out("s/index.html"), "B=/b/(s out here);")
+    assert_eq(f.out("index.html"), "")
+    assert_eq(f.out("z/index.html"), "")
+end backlinks
+
+@test("backlinks are under the base URL's path, and on a page wherever it is met")
+backlinks_subpath()
+    val f = site_of("{{ for p <- .page.pages }}{{ for b <- p.backlinks }}{{ b.url }}{{ end }}{{ end }}", BACK, "baseURL = \"http://x/d\"\n")
+
+    defer f.remove()
+
+    f.write("shortcodes/say.html", "said")
+    page(f, "a.md", "A")
+    f.write("content/b.md", "[~ say /~] [a](a.md)\n")
+    built(f)
+    assert_eq(f.out("a/index.html"), "/d/b/=/d/b/(said a);")
+    assert_eq(f.out("index.html"), "/d/b/")
+end backlinks_subpath
+
+// ## Dates
+
+@test("a page's address, order and future are by the date passed down where it has none of its own")
+cascaded_date()
+    val f = site_of("x", "x", "[permalinks]\nposts = \"/:year/:slug/\"\n")
+
+    defer f.remove()
+
+    page(f, "posts/_index.md", "Posts", "cascade: {date: 2019-05-06}\n")
+    page(f, "posts/a.md", "A")
+    page(f, "news/_index.md", "News", "cascade: {date: 2027-05-06}\n")
+    page(f, "news/n.md", "N")
+    built(f)
+    assert(f.has("2019/a/index.html"), "the date is in its address")
+    assert(!f.has("news/n/index.html"), "it is in the future")
+    assert_eq(f.build(future = true), "built")
+    assert(f.has("news/n/index.html"), "it was asked for")
+end cascaded_date

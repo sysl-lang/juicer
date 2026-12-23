@@ -295,7 +295,7 @@ private[juicer] address(base_url: string) -> Address
 private rooted(url: string) -> string = if url.starts_with("/") then url else "/" + url
 
 // Whether a URL is complete without the site's address: `https://…`, `mailto:…`, `//host/…`.
-private names_its_place(url: string) -> bool
+private[juicer] names_its_place(url: string) -> bool
     if url.starts_with("//") then return true
 
     for i in 0..<url.len
