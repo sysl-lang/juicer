@@ -1305,8 +1305,9 @@ pre {
   margin: 0;
 }
 
-/* The grid: 7 equal columns. The day-of-week header reuses the same
-   grid-template-columns so headers align with cells underneath. */
+/* The grid: 7 equal columns, however long a word in one of them is. The
+   day-of-week header reuses the same grid-template-columns so headers align
+   with cells underneath. */
 .juicerchurch-month-grid {
   display: grid;
   grid-template-columns: 1fr;
@@ -1320,7 +1321,7 @@ pre {
 .juicerchurch-month-dow,
 .juicerchurch-month-week {
   display: grid;
-  grid-template-columns: repeat(7, 1fr);
+  grid-template-columns: repeat(7, minmax(0, 1fr));
 }
 
 .juicerchurch-month-dow {
@@ -1387,6 +1388,7 @@ pre {
   margin: 0;
   padding: 0;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 0.125rem;
 }
 
@@ -1400,9 +1402,8 @@ pre {
   color: var(--surface);
   background: var(--brand);
   border-radius: 0.25rem;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 .juicerchurch-month-cell-event a:hover {
   background: var(--brand-strong);
@@ -1415,25 +1416,35 @@ pre {
   background: var(--accent);
 }
 
-.juicerchurch-month-cell-time {
-  font-weight: 600;
-  margin-right: 0.25rem;
+/* At most two lines of the time and three of the title are shown. The link's
+   `title` has all of both. */
+.juicerchurch-month-cell-time,
+.juicerchurch-month-cell-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+  overflow: hidden;
 }
-
+.juicerchurch-month-cell-time {
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  font-weight: 600;
+}
 .juicerchurch-month-cell-title {
   font-weight: 400;
 }
 
 @media (max-width: 720px) {
   /* The 7-col grid never collapses (it'd lose all calendar meaning), but
-     cells get tighter and event chips abbreviate. */
+     cells get tighter and event chips leave out the time. */
   .juicerchurch-month-cell {
     min-height: 4rem;
-    padding: 0.25rem;
+    padding: 0.25rem 0.125rem;
   }
   .juicerchurch-month-cell-day { font-size: 0.75rem; }
   .juicerchurch-month-cell-event a {
-    padding: 0.0625rem 0.25rem;
+    padding: 0.0625rem 0.125rem;
     font-size: 0.6875rem;
   }
   .juicerchurch-month-cell-time { display: none; }

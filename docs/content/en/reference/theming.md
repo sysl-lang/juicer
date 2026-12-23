@@ -56,14 +56,28 @@ four:
 | `brandSoft`               | a thin tint of its hue, as it is a background |
 
 A strong colour loses some of its strength on the way. One that is light
-already stays as it is. juicerlanding and juicerpodcast also turn the words
-on their buttons dark, where these stand on such a shade.
+already stays as it is.
+
+In dark mode the words on the buttons of juicerlanding and juicerpodcast are
+dark on a light colour and white on a dark one, wherever you set it. The words
+on juicerlanding's closing band are always dark there, so a `brandDark` or
+`brandStrongDark` too dark for them is lighter on the band.
 
 A `Dark` key takes the place of the shade, and so does a
-`[data-theme="dark"]` rule in a stylesheet of yours. Browsers from before
+`:root[data-theme="dark"]` rule in a stylesheet of yours. Browsers from before
 CSS relative colours (Chrome 119, Safari 16.4, Firefox 128) show the
 theme's own dark colour. A token that you set in neither form keeps the
 theme's own in both modes.
+
+A page printed from dark mode has the light palette. Put the dark rules of a
+stylesheet of yours in `@media screen { … }`, as the themes do, or they are
+for paper too:
+
+```css
+@media screen {
+  :root[data-theme="dark"] { --bg: #101418; }
+}
+```
 
 ### Typography tokens
 

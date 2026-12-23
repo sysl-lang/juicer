@@ -93,7 +93,9 @@ All optional. Anything you don't set keeps the slate / indigo defaults. The full
 | `radiusLg`         | `--radius-lg`    | `1rem` | Large border-radius (cards, screenshots, code frames). |
 | `logo`             | (none)           | unset | Path to a small image; rendered next to the brand name in the topbar + footer. |
 
-Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue. The words on the buttons and on the closing band are then dark.
+Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue.
+
+In dark mode the words on a button are dark on a light colour and white on a dark one. The words on the closing band are always dark there, and a `brandDark` or `brandStrongDark` too dark for them is lighter on the band.
 
 Nothing in the theme has the colour of `accent`. It sets `--accent` (`#f59e0b`; dark `#fbbf24`) for your own `customCSS`.
 

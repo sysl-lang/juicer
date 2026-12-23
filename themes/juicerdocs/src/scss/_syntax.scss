@@ -24,14 +24,16 @@
 .juicerdocs-content .hl-operator    { color: #52525b; }
 .juicerdocs-content .hl-punctuation { color: #696972; }
 
-[data-theme="dark"] .juicerdocs-content .hl-keyword     { color: #f472b6; }
-[data-theme="dark"] .juicerdocs-content .hl-string      { color: #a3e635; }
-[data-theme="dark"] .juicerdocs-content .hl-comment     { color: #a1a1aa; }
-[data-theme="dark"] .juicerdocs-content .hl-number      { color: #fb7185; }
-[data-theme="dark"] .juicerdocs-content .hl-type        { color: #c084fc; }
-[data-theme="dark"] .juicerdocs-content .hl-function    { color: #93c5fd; }
-[data-theme="dark"] .juicerdocs-content .hl-operator    { color: #d4d4d8; }
-[data-theme="dark"] .juicerdocs-content .hl-punctuation { color: #a1a1aa; }
+@media screen {
+  [data-theme="dark"] .juicerdocs-content .hl-keyword     { color: #f472b6; }
+  [data-theme="dark"] .juicerdocs-content .hl-string      { color: #a3e635; }
+  [data-theme="dark"] .juicerdocs-content .hl-comment     { color: #a1a1aa; }
+  [data-theme="dark"] .juicerdocs-content .hl-number      { color: #fb7185; }
+  [data-theme="dark"] .juicerdocs-content .hl-type        { color: #c084fc; }
+  [data-theme="dark"] .juicerdocs-content .hl-function    { color: #93c5fd; }
+  [data-theme="dark"] .juicerdocs-content .hl-operator    { color: #d4d4d8; }
+  [data-theme="dark"] .juicerdocs-content .hl-punctuation { color: #a1a1aa; }
+}
 
 /* Tables */
 /* The script puts each table in a .juicerdocs-table-scroll box, which carries
