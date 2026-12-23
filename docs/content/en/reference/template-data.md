@@ -543,6 +543,7 @@ the per-theme `[juicerXxx]` palette / typography / sizing tables.
 |-------------|-----------|------|
 | `.content`  | `String`  | Rendered markdown body, HTML |
 | `.toc`      | `Map`     | `{ headings: [TocEntry] }` — full heading tree |
+| `.tocList`  | `List`    | The same as `.toc.headings` |
 | `.sub`      | `List`    | Children of the first heading, flattened |
 
 ## Page ordering

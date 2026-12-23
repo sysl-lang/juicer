@@ -611,13 +611,17 @@ end contents_data
 private[juicer] lay_out(host: Host, p: Described, f: Finished, section: squiggly.Value,
                         site: squiggly.Value) -> Result[string, BuildError]
     val data = squiggly.new_obj()
+    val toc = squiggly.new_obj()
+    val contents = contents_data(f.contents)
 
+    toc.put("headings", contents)
     put_whereabouts(data, host.site.config, p.parsed.page.path)
     data.put("site", site)
     data.put("page", p.full)
     data.put("section", section)
     data.put("content", squiggly.Str(f.html))
-    data.put("tocList", contents_data(f.contents))
+    data.put("tocList", contents)
+    data.put("toc", toc)
     data.put("sub", if f.contents.len > 0 then contents_data(f.contents[0].sub) else squiggly.new_list())
 
     host.render_page(host.page_layout(*p.parsed.page, p.parsed.front)?, data)
