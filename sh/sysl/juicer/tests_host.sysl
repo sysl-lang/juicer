@@ -462,18 +462,15 @@ og_tags_choices()
 og_tags_mistyped()
     assert_eq(tags(squiggly.Null, obj([])), "layouts/_default/probe.html:1: `ogTags`: expected a page, but got null")
 
-// ## The bundled themes
+// ## The official themes
 //
-// `testdata/themes` has every template of the Scala juicer's themes. A name in one is resolved only
-// when the tag that holds it runs, so parsing alone would not find a function that is missing: these
-// tests read the names out of the parsed templates.
+// A name in a template is resolved only when the tag that holds it runs, so parsing alone would not find
+// a function that is missing: these tests read the names out of the parsed templates.
 
 private theme_templates() -> Buf[string]
-    val here = __FILE__
-    val root = here[0..<here.last_index_of("/sh/sysl/juicer/").expect("this file sits under sh/sysl/juicer")]
     val out: Buf[string] = buf()
 
-    for item in walk(s"$root/testdata/themes")
+    for item in walk(repository("themes"))
         val e = item.unwrap()
 
         if !e.is_dir() && e.path.ends_with(".html") then out.push(e.path)

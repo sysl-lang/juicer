@@ -1,0 +1,387 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.fs.read_text
+import sysl.text.{Search, str_builder}
+
+// The markup that the `juicerdocs` theme writes, and what it takes from `juicercommon`, over small sites
+// under `/sub/`. What the style sheet and the script do in a browser is not covered here.
+
+private const BOTH = "languages = [\"en\", \"fr\"]\ndefaultLanguage = \"en\"\n"
+
+private page(f: Fixture, rel: string, title: string, more: string = "") =
+    f.write(s"content/$rel", s"---\ntitle: $title\n$more---\n\n## First heading\n\nBody\n")
+
+/** A site with these settings, `own` being those of the theme, and without any page. */
+private bare(settings: string = "", own: string = "") -> Fixture
+    val f = empty_fixture()
+
+    f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x.org/sub/\"\nheadingShift = 0\n" +
+                         s"themeDir = \"${repository("themes")}\"\ntheme = \"juicerdocs\"\n" +
+                         s"$settings\n[juicerdocs]\n$own\n")
+    f
+end bare
+
+private site_of(settings: string = "", own: string = "") -> Fixture
+    val f = bare(settings, own)
+
+    page(f, "_index.md", "Root")
+    page(f, "guide/_index.md", "Guide")
+    page(f, "guide/start.md", "Starting")
+    page(f, "ref/_index.md", "Reference")
+    page(f, "ref/cli.md", "The CLI")
+    f
+end site_of
+
+/** A site in two languages, each with a home page and `a.md`. */
+private two_languages(settings: string = "") -> Fixture
+    val f = bare(BOTH + settings)
+
+    for l in ["en", "fr"]
+        page(f, s"$l/_index.md", s"Home $l")
+        page(f, s"$l/a.md", s"Page $l")
+
+    f
+end two_languages
+
+private built(f: Fixture) = assert_eq(f.build(), "built")
+
+private has(text: string, part: string) = assert(text.contains(part), s"'$part' is not in: $text")
+
+private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' is in: $text")
+
+private count(text: string, part: string) -> int
+    var n = 0
+    var rest = text
+
+    loop
+        rest.index_of(part) match
+            Some(i) ->
+                n += 1
+                rest = rest[i + part.len..<rest.len]
+            None -> return n
+end count
+
+/** What is between these, or a failure. */
+private between(text: string, from: string, to: string) -> string
+    val rest = text[text.index_of(from).expect(s"'$from' in the page")..<text.len]
+
+    rest[0..<rest.index_of(to).expect(s"'$to' in the page")]
+
+private blank(b: u8) -> bool = b == u8(' ') || b == u8('\n')
+
+/** Markup without the whitespace that stands alone between two tags. */
+private tight(html: string) -> string
+    var out = str_builder()
+    var i = 0
+
+    while i < html.len
+        var next = i + 1
+
+        out.push(html[i..<next])
+
+        if html[i] == u8('>')
+            while next < html.len && blank(html[next]) do next += 1
+
+            if next == html.len || html[next] != u8('<') then next = i + 1
+
+        i = next
+    end while
+
+    out.to_string()
+end tight
+
+private sidebar(html: string) -> string = tight(between(html, "<nav id=\"juicerdocs-sidebar\"", "</nav>"))
+
+private nav_link(url: string, title: string) -> string =
+    s"<a href=\"$url\" data-juicerdocs-nav-link class=\"juicerdocs-nav-link\">$title</a>"
+
+// ## The sidebar
+
+@test("the juicerdocs sidebar follows the content tree when nav is not set")
+sidebar_of_tree()
+    val f = site_of()
+
+    defer f.remove()
+
+    built(f)
+
+    val nav = sidebar(f.out("ref/cli/index.html"))
+
+    has(nav, "<a href=\"/sub/guide/\" data-juicerdocs-nav-link class=\"juicerdocs-nav-heading\">Guide</a>")
+    has(nav, nav_link("/sub/ref/cli/", "The CLI"))
+end sidebar_of_tree
+
+@test("the juicerdocs sidebar arrives with nothing hidden, so it is complete without JavaScript")
+sidebar_unfolded()
+    val f = site_of()
+
+    defer f.remove()
+
+    built(f)
+
+    val nav = sidebar(f.out("ref/cli/index.html"))
+
+    for part in ["hidden", "<button", "aria-expanded"] do lacks(nav, part)
+
+@test("the juicerdocs sidebar has nav in its own order, with labels, titles and words of its own")
+sidebar_of_nav()
+    val f = site_of("nav = [\"ref/cli.md\", \"Learn & do\", \"guide/start.md\", { \"All & more\" = \"guide/_index.md\" }, \"Empty\"]")
+
+    defer f.remove()
+
+    built(f)
+
+    val nav = sidebar(f.out("ref/cli/index.html"))
+
+    has(nav, "<li class=\"juicerdocs-nav-section\"><ul class=\"juicerdocs-nav-children\"><li>" +
+             nav_link("/sub/ref/cli/", "The CLI") + "</li></ul></li>" +
+             "<li class=\"juicerdocs-nav-section\"><span class=\"juicerdocs-nav-heading\">Learn &amp; do</span>" +
+             "<ul class=\"juicerdocs-nav-children\"><li>" + nav_link("/sub/guide/start/", "Starting") + "</li><li>" +
+             nav_link("/sub/guide/", "All &amp; more") + "</li></ul></li>")
+    lacks(nav, ">Reference<")
+    assert_eq(count(nav, "<ul"), count(nav, "</ul>"))
+    assert_eq(count(nav, "<li"), count(nav, "</li>"))
+end sidebar_of_nav
+
+@test("a page of nav has its title in the juicerdocs sidebar, and not its first heading")
+sidebar_titles()
+    val f = site_of("nav = [\"ref/cli.md\"]")
+
+    defer f.remove()
+
+    built(f)
+    lacks(sidebar(f.out("ref/cli/index.html")), "First heading")
+
+@test("a nav page moved by a permalink is linked to where it is")
+sidebar_permalink()
+    val f = site_of("nav = [\"ref/cli.md\"]\n[permalinks]\nref = \"/elsewhere/:slug/\"")
+
+    defer f.remove()
+
+    built(f)
+
+    val nav = sidebar(f.out("guide/start/index.html"))
+
+    has(nav, nav_link("/sub/elsewhere/cli/", "The CLI"))
+    lacks(nav, "/sub/ref/cli/")
+end sidebar_permalink
+
+@test("nav may name a file with its language, also that of a default language at the top of the site")
+sidebar_named_language()
+    for (top, en) in [("", "/sub/en/a/"), ("defaultLanguageInRoot = true\n", "/sub/a/")]
+        val f = two_languages(top + "nav = [\"en/a.md\", \"fr/a.md\"]")
+
+        defer f.remove()
+
+        built(f)
+
+        for file in [en["/sub/".len..<en.len] + "index.html", "fr/a/index.html"]
+            val nav = sidebar(f.out(file))
+
+            has(nav, nav_link(en, "Page en"))
+            has(nav, nav_link("/sub/fr/a/", "Page fr"))
+end sidebar_named_language
+
+@test("a file that nav names without a language is in the sidebar in the reader's, or else in the default one")
+sidebar_by_language()
+    val f = two_languages("nav = [\"a.md\", \"only.md\"]")
+
+    defer f.remove()
+
+    page(f, "en/only.md", "Only")
+    built(f)
+
+    val english = sidebar(f.out("en/a/index.html"))
+    val french = sidebar(f.out("fr/a/index.html"))
+
+    has(english, nav_link("/sub/en/a/", "Page en"))
+    lacks(english, "Page fr")
+    has(french, nav_link("/sub/fr/a/", "Page fr"))
+    has(french, nav_link("/sub/en/only/", "Only"))
+    lacks(french, "Page en")
+end sidebar_by_language
+
+// ## The edit link
+
+private edit_links(html: string) -> string
+    val out: Buf[string] = buf()
+
+    for part in sysl.text.split(html, "<a href=\"")
+        val url = part[0..<part.index_of("\"").unwrap_or(0)]
+
+        if part[url.len..<part.len].starts_with("\" class=\"juicerdocs-edit-link\"") then out.push(url)
+
+    out.join(" ")
+end edit_links
+
+@test("there is no edit link unless editURL is set")
+no_edit_link()
+    val f = site_of()
+
+    defer f.remove()
+
+    built(f)
+    assert_eq(edit_links(f.out("ref/cli/index.html")), "")
+
+@test("the edit link names the source file of a page and of a section, whether or not editURL ends in a slash")
+edit_link()
+    for slash in ["", "/"]
+        val f = site_of(own = s"editURL = \"https://h.org/edit/main/docs/content$slash\"")
+
+        defer f.remove()
+
+        built(f)
+        assert_eq(edit_links(f.out("ref/cli/index.html")), "https://h.org/edit/main/docs/content/ref/cli.md")
+        assert_eq(edit_links(f.out("ref/index.html")), "https://h.org/edit/main/docs/content/ref/_index.md")
+end edit_link
+
+@test("a page's own editURL replaces the edit link or removes it")
+own_edit_link()
+    val f = site_of(own = "editURL = \"https://h.org/c/\"")
+
+    defer f.remove()
+
+    page(f, "ref/a.md", "A", "editURL: https://gen.org/a.txt\n")
+    page(f, "ref/b.md", "B", "editURL: false\n")
+    built(f)
+    assert_eq(edit_links(f.out("ref/a/index.html")), "https://gen.org/a.txt")
+    assert_eq(edit_links(f.out("ref/b/index.html")), "")
+end own_edit_link
+
+// ## Cards, words and addresses
+
+@test("a section's card has the icon it names, and the usual one for none or an unknown one")
+card_icons()
+    val f = site_of()
+
+    defer f.remove()
+
+    page(f, "guide/_index.md", "Guide", "icon: rocket\n")
+    page(f, "odd/_index.md", "Odd", "icon: no-such-icon\n")
+    built(f)
+
+    val html = f.out("index.html")
+
+    assert_eq(count(html, "juicerdocs-card-icon"), 3)
+    assert_eq(count(html, "<path d=\"M9 15l-3-3"), 1)
+    assert_eq(count(html, "<rect x=\"4\" y=\"4\" width=\"6.5\""), 2)
+end card_icons
+
+@test("the words around a juicerdocs page are in its language, the script's included")
+chrome_words()
+    val f = two_languages()
+
+    defer f.remove()
+
+    built(f)
+    has(f.out("en/a/index.html"), ">On this page</p>")
+    has(f.out("en/a/index.html"), "data-copy=\"Copy\"")
+    has(f.out("fr/a/index.html"), ">Sur cette page</p>")
+    has(f.out("fr/a/index.html"), "data-copy=\"Copier\"")
+end chrome_words
+
+@test("the juicerdocs search is told where the index is, and which language the page is in")
+search_index_address()
+    val f = two_languages()
+
+    defer f.remove()
+
+    built(f)
+    has(f.out("fr/a/index.html"), "data-search-index=\"/sub/search.json\"")
+    has(f.out("fr/a/index.html"), "<html lang=\"fr\">")
+    has(f.out("search.json"), "\"lang\":\"fr\"")
+
+    val script = read_text(repository("themes/juicerdocs/static/juicerdocs.js")).expect("the theme's script")
+
+    has(script, "fetch(words.searchIndex)")
+    has(script, "!r.lang || r.lang === here")
+end search_index_address
+
+private feed_link(html: string) -> string
+    val (from, to) = ("<link rel=\"alternate\" type=\"application/atom+xml\"", ">")
+
+    if !html.contains(from) then return "none"
+
+    val link = between(html, from, to)
+
+    link[link.index_of("href=\"").expect("an address") + 6..<link.len - 1]
+
+@test("a page names the feed of its language, and none where feeds are off")
+feed_links()
+    val one = site_of()
+    val none = site_of("feeds = false")
+    val two = two_languages("defaultLanguageInRoot = true")
+    // A language with only a home page has no feed of its own, and one without a home page may have.
+    val homeless = bare(BOTH)
+
+    defer one.remove()
+    defer none.remove()
+    defer two.remove()
+    defer homeless.remove()
+
+    page(homeless, "en/_index.md", "Home")
+    page(homeless, "fr/a.md", "Page fr")
+
+    for f in [one, none, two, homeless] do built(f)
+
+    assert_eq(feed_link(one.out("ref/cli/index.html")), "/sub/feed.xml")
+    assert_eq(feed_link(none.out("ref/cli/index.html")), "none")
+    assert_eq(feed_link(two.out("a/index.html")), "/sub/feed.xml")
+    assert_eq(feed_link(two.out("fr/a/index.html")), "/sub/fr/feed.xml")
+    assert_eq(feed_link(homeless.out("en/index.html")), "/sub/feed.xml")
+    assert_eq(feed_link(homeless.out("fr/a/index.html")), "/sub/fr/feed.xml")
+
+    for (f, file) in [(one, "feed.xml"), (two, "fr/feed.xml"), (homeless, "fr/feed.xml"), (homeless, "feed.xml")]
+        assert(f.has(file), file)
+end feed_links
+
+@test("a button leads to a page under the site's base path, and to any other address as it is written")
+button_addresses()
+    val f = site_of()
+
+    defer f.remove()
+
+    f.write("content/b.md", "---\ntitle: B\n---\n\n[= button \"A\" href=\"/guide/\" primary=true /=]\n" +
+                            "[= button \"B\" href=\"https://h.org/\" /=]\n[= button \"C\" href=\"#here\" /=]\n")
+    built(f)
+
+    val html = f.out("b/index.html")
+
+    has(html, "<a href=\"/sub/guide/\" class=\"juicer-btn juicer-btn-primary\">")
+    has(html, "<a href=\"https://h.org/\" class=\"juicer-btn juicer-btn-secondary\">")
+    has(html, "<a href=\"#here\" class=\"juicer-btn juicer-btn-secondary\">")
+end button_addresses
+
+@test("every link to a tag in a theme leads to the page of the tag in the reader's language")
+tag_links()
+    for theme in ["juicerblog", "juicerwiki", "juicercook", "juicerpodcast"]
+        val f = two_languages()
+
+        defer f.remove()
+
+        f.write("zz.toml", s"theme = \"$theme\"\n")
+        page(f, "fr/posts/_index.md", "Posts")
+        page(f, "fr/posts/b.md", "B", "date: 2026-01-01\ntags: [Vin Rouge]\n")
+        built(f)
+        assert(f.has("fr/tags/vin-rouge/index.html"), theme)
+
+        val html = f.out("fr/posts/b/index.html")
+
+        assert(html.contains("href=\"/sub/fr/tags/vin-rouge/\""), s"$theme: $html")
+        assert(!html.contains("\"/sub/tags/"), theme)
+end tag_links
+
+// ## Styles
+
+@test("the style sheet of juicerdocs has every kind of alert that Markdown makes, and none of the old names")
+alert_styles()
+    val css = read_text(repository("themes/juicerdocs/static/juicerdocs.css")).expect("the theme's style sheet")
+
+    for kind in ["note", "tip", "important", "warning", "caution"]
+        has(css, s".markdown-alert-$kind{--callout-accent")
+        has(css, s"[data-theme=dark] .juicerdocs-content .markdown-alert-$kind{")
+
+    lacks(css, ".callout-")
+end alert_styles

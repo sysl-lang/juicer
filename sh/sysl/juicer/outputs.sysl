@@ -33,7 +33,7 @@ private[juicer] add_generated(host: Host, out: Outputs, graph: Graph, pages: Buf
 
         out.warnings.push(warning(settings.wrong("baseURL", why)))
 
-    g.offer("sitemap.xml", "/sitemap.xml", sitemap(sitemap_urls(at, pages, lists, out.warnings)))?
+    g.offer("sitemap.xml", "/sitemap.xml", sitemap(sitemap_urls(at, pages, lists)))?
 
     if settings.truth("robots", true)? then
         g.offer("robots.txt", "/robots.txt", robots(whole_url(at, "/sitemap.xml"), disallowed(settings)?))?
@@ -204,18 +204,18 @@ private[juicer] struct SitemapUrl
 /** The addresses of the pages that are to be found by search engines, which is all but those whose
  * front matter says `noindex: true`, and then those of tags, authors, years and the like.
  */
-private sitemap_urls(at: Address, pages: Buf[&Described], lists: Buf[&ListPage], warnings: Buf[string]) -> Buf[SitemapUrl]
+private sitemap_urls(at: Address, pages: Buf[&Described], lists: Buf[&ListPage]) -> Buf[SitemapUrl]
     val hidden: Buf[bool] = buf()
     val out: Buf[SitemapUrl] = buf()
 
-    for p in pages do hidden.push(is_hidden(*p, warnings))
+    for p in pages do hidden.push(is_hidden(*p))
 
     for i in 0..<pages.len()
         if hidden[i] then continue
 
         val in_languages: Buf[(string, string)] = buf()
 
-        for (l, url) in versions(*pages[i], pages, t -> !is_hidden(t, buf())) do in_languages.push((l, whole_url(at, url)))
+        for (l, url) in versions(*pages[i], pages, t -> !is_hidden(t)) do in_languages.push((l, whole_url(at, url)))
 
         out.push(SitemapUrl(whole_url(at, pages[i].place.url), in_languages))
 
@@ -229,18 +229,8 @@ private sitemap_urls(at: Address, pages: Buf[&Described], lists: Buf[&ListPage],
     out
 end sitemap_urls
 
-/** Whether a page is kept from search engines. For a `noindex` that is neither true nor false it is, as a
- * theme's test of it has it, with a warning.
- */
-private is_hidden(p: Described, warnings: Buf[string]) -> bool =
-    p.parsed.front.get("noindex").unwrap_or(squiggly.Null) match
-        squiggly.Null -> false
-        squiggly.Bool(b) -> b
-        v ->
-            val why = s"'noindex' must be true or false, and this is ${v.kind()}; the page is left out of the sitemap"
-
-            warnings.push(warning(p.parsed.page.places.wrong("noindex", why)))
-            true
+/** Whether a page is kept from search engines. */
+private is_hidden(p: Described) -> bool = p.parsed.front.get("noindex") is Some(squiggly.Bool(true))
 
 /** `sitemap.xml` for these. */
 private[juicer] sitemap(urls: Buf[SitemapUrl]) -> string

@@ -143,6 +143,12 @@ private[juicer] in_language(config: Config, language: string, url: string) -> st
 
     s"/$language" + (if url.starts_with("/") then url else "/" + url)
 
+// Whether these, the pages of a language, have a feed: one is made of pages that are not a section's.
+private has_feed(pages: Buf[&Described]) -> bool
+    for p in pages do if !p.parsed.page.is_index then return true
+
+    false
+
 /** The languages to look in for what a page in `language` names, after its own directory: that
  * language, and then the default one.
  */
@@ -339,7 +345,7 @@ private[juicer] struct Sites
 
 /** The site for each language, from the whole of it. It has the settings that the language has of its
  * own over the site's, a table being merged with the site's a key at a time. `pages` and `toc` are of
- * that language, and `root` is its home page. `pagesByPath` has every page, since an address is of
+ * that language, `root` is its home page, and `feedURL` its feed or else the site's. `pagesByPath` has every page, since an address is of
  * one language already.
  */
 private[juicer] sites_by_language(config: Config, graph: Graph, pages: Buf[&Described],
@@ -364,6 +370,10 @@ private[juicer] sites_by_language(config: Config, graph: Graph, pages: Buf[&Desc
         site.put("pages", listed)
         site.put("root", home_of(graph, l, pages))
         site.put("toc", navigation(config, l, mine, pages)?)
+
+        if config.settings.truth("feeds", true)? then
+            site.put("feedURL", squiggly.Str(in_language(config, if has_feed(mine) then l else "", "/feed.xml")))
+
         out.put(l, site)
     end for
 

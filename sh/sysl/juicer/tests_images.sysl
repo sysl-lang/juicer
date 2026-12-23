@@ -113,13 +113,7 @@ private[juicer] place(f: Fixture, rel: string, b: []const u8)
     make_dir_all(parent(file).expect("a file in a directory")).expect("a directory")
     write_bytes(file, b).expect("a file")
 
-/** A file under `testdata`. */
-private testdata(rel: string) -> string
-    val here = __FILE__
-
-    here[0..<here.last_index_of("/sh/sysl/juicer/").expect("this file sits under sh/sysl/juicer")] + "/testdata/" + rel
-
-private[juicer] sample(name: string) -> []const u8 = read_bytes(testdata("images/" + name)).expect(s"the sample $name")
+private[juicer] sample(name: string) -> []const u8 = read_bytes(repository("testdata/images/" + name)).expect(s"the sample $name")
 
 private val ON = "[images]\nenabled = true\n"
 
@@ -796,7 +790,7 @@ template_figure()
     place(f, "static/p.png", png_of(16, 8))
     f.write("static/logo.svg", "<svg/>")
 
-    val figure = read_source(testdata("themes/juicercommon/shortcodes/figure.html")).unwrap()
+    val figure = read_source(repository("themes/juicercommon/shortcodes/figure.html")).unwrap()
     val out = rendered_here(f, figure, obj([("src", str("/p.png")), ("alt", str("A"))]))
 
     assert(out.contains("<source srcset=\"/.image-cache/p-8w.") && out.contains(".webp 16w\" type=\"image/webp\""), out)

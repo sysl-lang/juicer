@@ -17,7 +17,7 @@ import sysl.time.{at_offset, day_of, month_of, year_of}
 /** Give every page the front matter that the sections it is in pass down: the `cascade` of their index
  * pages. A nearer section's value wins over a farther one's, and the page's own over both, a key at a
  * time and whole. An index passes nothing to itself. A `cascade` that is not a map is a warning, and
- * one whose `draft` is neither true nor false is an error, whether or not a page takes it.
+ * one whose `draft` or `noindex` is neither true nor false is an error, whether or not a page takes it.
  */
 private[juicer] pass_down(pages: Buf[&Page], warnings: Buf[string]) -> Result[unit, BuildError]
     val passed: Map[string, Buf[squiggly.Entry]] = map()
@@ -29,10 +29,8 @@ private[juicer] pass_down(pages: Buf[&Page], warnings: Buf[string]) -> Result[un
             squiggly.Null -> ()
             squiggly.Obj(entries) ->
                 for e in entries
-                    if e.key != "draft" then continue
-
-                    bad_draft(e.value) match
-                        Some(why) -> return Err(p.places.wrong_within("cascade", "draft", why))
+                    bad_truth(e.key, e.value) match
+                        Some(why) -> return Err(p.places.wrong_within("cascade", e.key, why))
                         None -> ()
 
                 passed.put(section_key(p.section), entries)
@@ -64,19 +62,24 @@ private[juicer] pass_down(pages: Buf[&Page], warnings: Buf[string]) -> Result[un
     Ok(())
 end pass_down
 
-/** What is wrong with a `draft` of this value, or `None` for true and false. Anything else is refused,
- * since a page whose `draft` is the text `yes` or `"true"` would otherwise be published in silence.
+/** What is wrong with this value of a front matter key that decides who sees the page, `draft` or
+ * `noindex`: `None` for true and false, and for every other key. Anything else is refused, since a page
+ * whose `draft` is the text `yes` or `"true"` would otherwise be published in silence, and one whose
+ * `noindex` is `"false"` hidden.
  */
-private[juicer] bad_draft(v: squiggly.Value) -> Option[string]
+private[juicer] bad_truth(key: string, v: squiggly.Value) -> Option[string]
+    val (yes, no) = key match
+        "draft" -> ("leave the page out of the site", "publish it")
+        "noindex" -> ("keep search engines from listing the page", "let them")
+        _ -> return None
     val what = v match
         squiggly.Bool(_) -> return None
         squiggly.Str(s) -> s"the text '$s'"
         squiggly.Null -> "empty"
         _ -> v.kind()
 
-    Some(s"'draft' is $what; write 'draft: true' to leave the page out of the site, or 'draft: false' " +
-         "to publish it, without quotes")
-end bad_draft
+    Some(s"'$key' is $what; write '$key: true' to $yes, or '$key: false' to $no, without quotes")
+end bad_truth
 
 private section_key(parts: []const string) -> string = parts.join("/")
 

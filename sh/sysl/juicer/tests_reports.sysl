@@ -4,8 +4,8 @@ module sh.sysl.juicer
 import sysl.buf.{Buf, buf}
 import sysl.fs.{current_dir, set_current_dir}
 
-// What is said about a site that has something wrong with it: a `draft` that is neither true nor
-// false, and the file that a warning names.
+// What is said about a site that has something wrong with it: a `draft` or a `noindex` that is neither
+// true nor false, and the file that a warning names.
 
 // ## Drafts
 
@@ -69,6 +69,23 @@ own_draft_under_a_cascade()
 
     assert_eq(f.complaint(), s"content/s/a.md:3: 'draft' is the text 'true'$WRITE")
 
+@test("a noindex that is not true or false is an error at its line, in a page and in a cascade")
+noindex_must_be_a_truth()
+    val write = "; write 'noindex: true' to keep search engines from listing the page, or 'noindex: false' to let them, without quotes"
+
+    for (value, what) in [("yes", "the text 'yes'"), ("\"false\"", "the text 'false'"), ("0", "a number"), ("", "empty")]
+        assert_eq(draft_complaint(s"noindex: $value\nweight: 1\n"), s"content/a.md:3: 'noindex' is $what$write", value)
+
+    for value in ["true", "False"] do assert_eq(draft_complaint(s"noindex: $value\n"), "nothing", value)
+
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("content/s/_index.md", "---\ntitle: S\ncascade:\n  noindex: no\n---\n")
+    assert_eq(f.complaint(), s"content/s/_index.md:4: 'noindex' is the text 'no'$write")
+end noindex_must_be_a_truth
+
 // ## Warnings
 
 private go(dir: string) = set_current_dir(dir).expect("a directory to work in")
@@ -102,7 +119,7 @@ warnings_from_here()
     f.write("layouts/_default/file.html", "A")
     f.write("static/index.html", "S")
     f.write("static/s.css", "S")
-    f.write("content/b.md", "---\ntitle: B\nnoindex: 1\nenclosure: 2\naudio: /b.mp3\naudioLength: long\n" +
+    f.write("content/b.md", "---\ntitle: B\nenclosure: 2\naudio: /b.mp3\naudioLength: long\n" +
                             "aliases: [/s.css, /B/]\n---\n")
     f.write("grammars/broken.tmLanguage.json", "{\n")
     f.write("grammars/x.tmLanguage.json",
@@ -127,9 +144,9 @@ warnings_from_here()
                   "content/_index.md:3: 'cascade'", "content/_index.md:6: the link to '/gone/'",
                   "content/a.md:3: 'date'", "content/a.md:4: 'headingShift'", "content/a.md:5: 'slugStyle'",
                   "content/a.md:6: 'weight'", "content/_index.md: this page and 'static/index.html'",
-                  "content/b.md:3: 'noindex'", "content/b.md:4: 'enclosure'", "content/b.md:6: 'audioLength'",
-                  "content/b.md:7: the site has 'static/s.css' at the alias '/s.css'",
-                  "content/b.md:7: the alias '/B/' is left out: it differs only in case from the address of the page 'content/b.md'",
+                  "content/b.md:3: 'enclosure'", "content/b.md:5: 'audioLength'",
+                  "content/b.md:6: the site has 'static/s.css' at the alias '/s.css'",
+                  "content/b.md:6: the alias '/B/' is left out: it differs only in case from the address of the page 'content/b.md'",
                   "grammars/broken.tmLanguage.json:", "grammars/x.tmLanguage.json: "]
         assert(starts_one(all.view(), start), s"a warning should start '$start':\n$said")
 

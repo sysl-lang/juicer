@@ -148,10 +148,11 @@ read_site(config: Config, destination: string, drafts: bool = false) -> Result[S
     val pages: Buf[&Page] = buf()
 
     for p in written
-        p.front.get("draft").and_then(bad_draft) match
-            // What is inherited has been checked where it is written, so this is the page's own.
-            Some(why) -> return Err(p.places.wrong("draft", why))
-            None -> ()
+        for key in ["draft", "noindex"]
+            p.front.get(key).and_then(v -> bad_truth(key, v)) match
+                // What is inherited has been checked where it is written, so this is the page's own.
+                Some(why) -> return Err(p.places.wrong(key, why))
+                None -> ()
 
         if drafts || !p.is_draft() then pages.push(p)
 
