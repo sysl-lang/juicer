@@ -12,9 +12,9 @@ This page is the placeholder for the live juicerpodcast demo. When the docs site
 
 - **Audio player + cover artwork** on every episode page.
 - **Audio player on every home-page card** so listeners can sample without leaving the index.
-- **Atom feed enclosures** at `/feed.xml`. Open it in a podcast platform's "add by URL" flow to confirm.
+- **Atom feed enclosures** at `/feed.xml`. Open it to see the `<link rel="enclosure">` of each episode.
 - **PodcastEpisode JSON-LD** on every episode page.
-- **Subscribe strip** with four platforms.
+- **Subscribe strip** with four buttons: three platforms and the feed.
 
 ## Preview locally
 

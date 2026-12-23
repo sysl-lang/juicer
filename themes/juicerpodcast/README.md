@@ -1,12 +1,13 @@
 # juicerpodcast
 
-Audio-first blog / podcast theme for [juicer](https://github.com/sysl-lang/juicer). Each episode is a markdown file with an `audio:` path — the page embeds a native `<audio>` player, the Atom feed emits a `<link rel="enclosure">` so podcast platforms can ingest it, and a schema.org `PodcastEpisode` JSON-LD block ships in the head.
+Audio-first blog / podcast theme for [juicer](https://github.com/sysl-lang/juicer). Each episode is a markdown file with an `audio:` path — the page embeds a native `<audio>` player, the Atom feed emits a `<link rel="enclosure">` for it, and a schema.org `PodcastEpisode` JSON-LD block ships in the head.
 
 ## Shape
 
 - **Episodes are flat or sectioned by season.** `content/ep-01.md` or `content/season-1/ep-01.md`.
 - **Hero artwork + audio player + show notes** is the episode page shape.
-- **Atom feed enclosures** for podcast platforms (Apple, Overcast, Pocket Casts). Frontmatter `audio:`, `audioType:`, `audioLength:` drive the enclosure attributes.
+- **Home page** — a root `_index.md` with `layout: home` lists every episode with a `date:`, newest first.
+- **Atom feed enclosures** for feed readers. Apple Podcasts asks for RSS 2.0, which juicer does not write. Frontmatter `audio:`, `audioType:`, `audioLength:` drive the enclosure attributes.
 - **Subscribe strip** — `[[juicerpodcast.subscribe]]` in `site.toml` populates the home-page subscribe buttons.
 
 ## Frontmatter
@@ -28,8 +29,8 @@ links:
   - { label: "The book we discussed", url: "https://example.com/book" }
 ---
 
-Show notes go in the markdown body. Drop a `## Transcript` heading
-near the bottom and put the transcript text below it.
+Show notes go in the markdown body. A `transcript:` key, in markdown,
+is shown folded away below them.
 ```
 
 ## site.toml palette overrides
@@ -39,6 +40,8 @@ near the bottom and put the transcript text below it.
 brand        = "#2b1f4a"   # deep indigo
 brandStrong  = "#160d2d"
 accent       = "#e36e5b"   # coral
+brandDark    = "#d5cdec"   # the same two in dark mode
+accentDark   = "#ff8e7a"
 
 # Subscribe-strip buttons
 [[juicerpodcast.subscribe]]

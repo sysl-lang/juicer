@@ -77,8 +77,8 @@ Standard juicer keys plus a few gallery-specific ones.
 |--------------------|-------------|---------|-------|
 | `title`            | `String`    | `"Untitled"` | Brand text in topbar + footer; `<title>` element. |
 | `tagline`          | `String`    | unset   | Italic subtitle next to the brand in the topbar; appended to `<title>` when the page title equals the site title. |
-| `description`      | `String`    | unset   | Default `<meta name="description">` for pages that don't set their own `summary`. |
-| `author`           | `String`    | `"Unnamed"` | Footer name + copyright line. |
+| `description`      | `String`    | unset   | `<meta name="description">` of a page without a summary, and the site's description in the JSON-LD. |
+| `author`           | `String`    | `"Unnamed"` | Footer name + copyright line, and author of the Atom feed. |
 | `baseURL`          | `String`    | `"http://localhost:8080"` | Standard juicer key. |
 | `theme`            | `String`    | required | Set to `"juicergallery"`. |
 | `favicon`          | `String`    | unset   | Path to a favicon. |
@@ -87,6 +87,7 @@ Standard juicer keys plus a few gallery-specific ones.
 | `contact`          | `Table`     | unset   | `{email, location}` — shown in the footer brand block. |
 | `links`            | `[[links]]` | unset   | Array of `{label, url}` entries shown in the footer. |
 | `[images]`         | `Table`     | unset   | Enables the image-variants pipeline. See the [reference](/reference/config/#images--image-variant-generation) for the full surface — required for responsive `<picture>` markup. |
+| `customCSS`        | `[String]`  | unset   | Site stylesheets loaded *after* the theme CSS, except on the 404 page. |
 
 ## Per-page frontmatter (gallery sections)
 
@@ -96,34 +97,45 @@ Standard juicer keys plus a few gallery-specific ones.
 | `date`      | `String` | Used for sort order on the home cover-grid (newest first). A gallery without one comes last and shows no date. |
 | `cover`     | `String` | Path to the cover image. Required for the gallery to appear on the home grid. |
 | `coverAlt`  | `String` | Alt text for the cover image. Falls back to the title. |
-| `summary`   | `String` | Short description shown on the cover card and as `<meta name="description">`. |
-| `photos`    | `List`   | List of photos. Each entry is either a string (path) or a `{src, alt, caption}` map. |
+| `summary`   | `String` | Short description shown on the cover card and as `<meta name="description">`. Without it, it is taken from the start of the page's text. |
+| `photos`    | `List`   | List of photos. Each entry is either a string (path) or a `{src, alt, caption}` map. Without `alt`, the caption is the alt text. |
+
+On a prose page (`file.html`) the `summary` is the line under the title. Write one there: a summary taken from the page's text shows that text twice.
 
 ## `[juicergallery]` palette + typography overrides
 
 ```toml
 [juicergallery]
-brand        = "#1f2937"   # ink near-black
-brandStrong  = "#0b1220"
 accent       = "#b45309"   # amber hover accent
 fontSans     = "'Inter', system-ui, sans-serif"
 fontSerif    = "'Cormorant Garamond', Georgia, serif"
 gutter       = "0.6rem"    # tighter gutter → denser masonry
 
-# Dark-mode overrides (applied under [data-theme="dark"])
-brandDark        = "#f3f1ec"
-brandStrongDark  = "#ffffff"
-accentDark       = "#f59e0b"
+# Dark-mode override (applied under [data-theme="dark"])
+accentDark   = "#f59e0b"
 ```
 
 | Token             | Default                | What |
 |-------------------|------------------------|------|
-| `brand`           | `#1f2937`              | Primary ink color. |
-| `brandStrong`     | `#0b1220`              | Hover / emphasis ink. |
-| `brandSoft`       | `#e5e7eb`              | Soft surface tint. |
-| `accent`          | `#b45309`              | Hover / focus accent (amber). |
+| `accent`          | `#b45309`              | Links under the pointer, links in prose, the bar beside a quotation (amber). |
+| `accentDark`      | `#f59e0b`              | `accent` in dark mode. |
 | `fontSans`        | system stack           | Body + UI font. |
-| `fontSerif`       | system serif           | Headings + brand. |
-| `gutter`          | `1rem`                 | Masonry column gap. Drop to `0.5rem` for a denser feel. |
+| `fontSerif`       | `'Iowan Old Style', 'Cormorant Garamond', Georgia, …` | Headings, brand, quotations. |
+| `gutter`          | `1rem`                 | Space between photos, across and down, and at the sides of the page. Drop to `0.5rem` for a denser feel. |
+| `radiusLg`        | `0.375rem`             | Corners of covers and photos. |
+| `logo`            | unset                  | Path of a picture shown before the site's name in the topbar. |
+
+The table's colors are written after the theme's stylesheet, so an `accent` you set holds in dark mode too, unless you set `accentDark` as well.
+
+These keys set a CSS variable that no rule of the theme uses. They are there for a stylesheet of your own:
+
+| Token             | Variable         | Default                | Default in dark mode |
+|-------------------|------------------|------------------------|----------------------|
+| `brand`, `brandDark`             | `--brand`        | `#1f2937` | `#f3f1ec` |
+| `brandStrong`, `brandStrongDark` | `--brand-strong` | `#0b1220` | `#ffffff` |
+| `brandSoft`, `brandSoftDark`     | `--brand-soft`   | `#e5e7eb` | `rgba(243, 241, 236, 0.16)` |
+| `fontMono`                       | `--font-mono`    | system monospace stack | the same |
+
+The text itself is in `--ink`, which has no key: set the variable in a stylesheet listed under `customCSS`.
 
 See [Reference → Theming](/reference/theming/) for the shared theming model — the `[<theme>]` table contract, the `customCSS` chain, file-replacement override pattern.
