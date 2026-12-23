@@ -619,6 +619,5 @@ themes_parse()
 
     names.sort_stable()
 
-    // The asset pipeline and the image variants define these. `imageDims`, which no theme calls, is
-    // theirs too.
-    assert_eq(names.join(" "), "asset imageVariants srcset")
+    // The image variants define these. `imageDims`, which no theme calls, is theirs too.
+    assert_eq(names.join(" "), "imageVariants srcset")
