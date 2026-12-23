@@ -128,11 +128,14 @@ jobs:
             -o "$(brew --repository juicer/local)/Formula/juicer.rb"
           brew install --formula juicer/local/juicer
 
-      - name: Test the formula
-        run: brew test juicer/local/juicer
-
-      - name: Audit the formula
+      - name: Check the formula's style
+        if: ${{ !cancelled() }}
         run: brew style juicer/local/juicer
 
+      - name: Test the formula
+        if: ${{ !cancelled() }}
+        run: brew test --verbose juicer/local/juicer
+
       - name: Try it
+        if: ${{ !cancelled() }}
         run: packaging/smoke.sh "$(brew --prefix juicer/local/juicer)"

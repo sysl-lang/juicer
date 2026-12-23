@@ -4,20 +4,6 @@ class Juicer < Formula
   version "REPLACE_VERSION"
   license "ISC"
 
-  on_macos do
-    depends_on arch: :arm64
-
-    url "REPLACE_URL/juicer-#{version}-macos-arm64.tar.gz"
-    sha256 "REPLACE_MACOS_ARM64"
-  end
-
-  on_linux do
-    depends_on arch: :arm64
-
-    url "REPLACE_URL/juicer-#{version}-linux-arm64.tar.gz"
-    sha256 "REPLACE_LINUX_ARM64"
-  end
-
   # The libraries the program is linked with. The programs it runs, `git` for `theme add` and `sass` and
   # `esbuild` for a site with [assets], are the reader's own, and a site that has no use for them builds
   # without them.
@@ -28,9 +14,31 @@ class Juicer < Formula
   depends_on "oniguruma"
   depends_on "webp"
 
+  on_macos do
+    url "REPLACE_URL/juicer-#{version}-macos-arm64.tar.gz"
+    sha256 "REPLACE_MACOS_ARM64"
+
+    depends_on arch: :arm64
+  end
+
+  on_linux do
+    url "REPLACE_URL/juicer-#{version}-linux-arm64.tar.gz"
+    sha256 "REPLACE_LINUX_ARM64"
+
+    depends_on "patchelf" => :build
+    depends_on arch: :arm64
+  end
+
   def install
     # The package is laid out as a prefix: bin, share/juicer/themes and share/doc/juicer.
     prefix.install Dir["*"]
+
+    # The program names its libraries without saying where they are, for systems that have them in the
+    # usual places. Homebrew's are in its own.
+    return unless OS.linux?
+
+    system "patchelf", "--set-interpreter", HOMEBREW_PREFIX/"lib/ld.so",
+           "--set-rpath", HOMEBREW_PREFIX/"lib", bin/"juicer"
   end
 
   def caveats
@@ -73,8 +81,10 @@ class Juicer < Formula
       ```
     MARKDOWN
     (testpath/"layouts/_default/picture.html").write <<~HTML
+      {{ define main }}
       <img srcset="{{ srcset '/juicer-logo.png' 'webp' }}, {{ srcset '/juicer-logo.png' 'avif' }}">
       {{ .content }}
+      {{ end }}
     HTML
     (testpath/"themes").mkpath
     cp_r [pkgshare/"themes/juicercommon", pkgshare/"themes/juicerdocs"], testpath/"themes"

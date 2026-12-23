@@ -379,6 +379,18 @@ urls_language()
 urls_no_language()
     assert_eq(evaluate("defaultLanguageInRoot = true\n", "relLangURL null '/a/'"), "/a/")
 
+@test("html in one piece has no blank line in a pre, and is otherwise the same")
+one_piece()
+    for (html, piece) in [
+        ("<p>a</p>", "<p>a</p>"),
+        ("", ""),
+        ("<p>a</p>\n\n<p>b</p>", "<p>a</p>\n\n<p>b</p>"),
+        ("<pre><code>a\n\nb\n</code></pre>", "<pre><code>a\n&#10;b\n</code></pre>"),
+        ("<pre>a\n\n\n  \t\nb</pre>\n\n<pre class=\"x\">c\n\nd</pre>",
+         "<pre>a\n&#10;&#10;  \t&#10;b</pre>\n\n<pre class=\"x\">c\n&#10;d</pre>"),
+        ("<pre>é\n\nç", "<pre>é\n&#10;ç")]
+        assert_eq(in_one_piece(html), piece)
+
 @test("markdownify is the renderer it was given, trimmed")
 markdownify()
     assert_eq(evaluate("", "markdownify 'a *b*'"), "<p>a *b*</p>")

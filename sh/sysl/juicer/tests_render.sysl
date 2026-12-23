@@ -526,6 +526,32 @@ markdownify_in_layout()
     assert_eq(home("{{ markdownify 'a **bold** and *italic* word' }}", ""),
               "<p>a <strong>bold</strong> and <em>italic</em> word</p>")
 
+@test("code with blank lines in the body of a shortcode is one block of code, also in a shortcode within another")
+code_in_shortcode()
+    val f = site_with_code("[= box =]\n```\none -- 1\n\n    two\n\n\n- three\n```\n[= /box =]")
+
+    defer f.remove()
+
+    assert_eq(f.build(), "built")
+    has(f.out("index.html"), "<pre><code>one -- 1\n&#10;    two\n&#10;&#10;- three\n</code></pre></div>")
+
+    val nested = site_with_code("[= box =]\n[= box =]\n```\na\n\nb\n```\n[= /box =]\n[= /box =]")
+
+    defer nested.remove()
+
+    assert_eq(nested.build(), "built")
+    has(nested.out("index.html"), "<pre><code>a\n&#10;b\n</code></pre></div>")
+end code_in_shortcode
+
+private site_with_code(body: string) -> Fixture
+    val f = fixture()
+
+    f.write("layouts/_default/folder.html", "{{ .content }}")
+    f.write("shortcodes/box.html", "<div>\n{{ markdownify .content }}</div>")
+    f.write("content/_index.md", body)
+    f
+end site_with_code
+
 @test("emojify writes the emoji that are named between colons, and leaves other text as it is")
 emojify_in_layout()
     assert_eq(home("{{ emojify 'hi :smile: world' }}", ""), "hi 😄 world")

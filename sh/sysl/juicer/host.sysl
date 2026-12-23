@@ -296,7 +296,7 @@ private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.V
 
         Ok(squiggly.Str(at.url_of(in_language(config, language, url)))))
 
-    e.define("markdownify", 1, 1, (_, a) -> Ok(squiggly.Str(markdown(text_arg(a[0])?).trim())))
+    e.define("markdownify", 1, 1, (_, a) -> Ok(squiggly.Str(in_one_piece(markdown(text_arg(a[0])?).trim()))))
 
     e.define("emojify", 1, 1, (_, a) -> Ok(squiggly.Str(emojified(text_arg(a[0])?))))
 
@@ -309,6 +309,43 @@ private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.V
         squiggly.Obj(_) -> Ok(squiggly.Str(og_tags(at, a[0], c.root_value().get("site").unwrap_or(squiggly.Null))))
         v -> squiggly.fail(s"expected a page, but got ${v.kind()}"))
 end define_functions
+
+// The same HTML without a blank line in any `<pre>`: the end of such a line is written `&#10;`, which a
+// browser reads as the line's end. What a shortcode's template writes is read as Markdown with the page
+// around it, and there a blank line ends HTML, so the rest of the code would be taken for text.
+private[juicer] in_one_piece(html: string) -> string
+    var out = str_builder()
+    var rest = html
+
+    loop
+        val start = rest.index_of("<pre") match
+            Some(i) -> i
+            None ->
+                out.push(rest)
+                return out.finish()
+        val stop = start + rest[start..<rest.len].index_of("</pre>").unwrap_or(rest.len - start)
+
+        out.push(rest[0..<start])
+
+        val pre = rest[start..<stop]
+        var written = 0
+        var blank = false
+
+        for i in 0..<pre.len
+            val b = pre.bytes[i]
+
+            if b == u8('\n') && blank
+                out.push(pre[written..<i])
+                out.push("&#10;")
+                written = i + 1
+
+            blank = b == u8('\n') || blank && (b == u8(' ') || b == u8('\t') || b == u8('\r'))
+        end for
+
+        out.push(pre[written..<pre.len])
+        rest = rest[stop..<rest.len]
+    end loop
+end in_one_piece
 
 // `text` with each emoji that it names as GitHub does, such as `:smile:`, in place of the name. Any other
 // text between colons stays as it is.
