@@ -12,13 +12,13 @@
    //
    // Markup uses one <source> per format with a full multi-width
    // srcset so the browser actually picks the right variant. }}
-{{ src := if .src then .src else . }}
-{{ alt := if .alt then .alt else (if .caption then .caption else '') }}
-{{ v := imageVariants src }}
-{{ href := if .href then .href else v.original }}
-{{ sizes := if .sizes then .sizes else '(min-width: 96rem) 25vw, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw' }}
-{{ webp := srcset src 'webp' }}
-{{ orig := srcset src 'original' }}
+{{ p := if . = (toString .) then {src: .} else . }}
+{{ alt := if p.alt then p.alt else (if p.caption then p.caption else '') }}
+{{ v := imageVariants p.src }}
+{{ href := if p.href then p.href else v.original }}
+{{ sizes := if p.sizes then p.sizes else '(min-width: 96rem) 25vw, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw' }}
+{{ webp := srcset p.src 'webp' }}
+{{ orig := srcset p.src 'original' }}
 <figure class="juicergallery-photo">
   <a class="juicergallery-photo-link" href="{{ href }}" target="_blank" rel="noopener">
     {{ if v.variants }}
@@ -37,5 +37,5 @@
          loading="lazy" decoding="async" />
     {{ end }}
   </a>
-  {{ if .caption }}<figcaption class="juicergallery-photo-caption">{{ .caption }}</figcaption>{{ end }}
+  {{ if p.caption }}<figcaption class="juicergallery-photo-caption">{{ p.caption }}</figcaption>{{ end }}
 </figure>

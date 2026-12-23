@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="{{ if .page.lang }}{{ .page.lang }}{{ else }}en{{ end }}">
+<html lang="{{ if .page.lang then .page.lang else .site.defaultLanguage }}">
 <head>
   {{ partial 'head' . }}
 </head>

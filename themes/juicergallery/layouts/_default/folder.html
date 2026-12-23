@@ -4,8 +4,8 @@
      variant in a new tab (no lightbox JS by design).
 
      `photos:` accepts either a plain string (the image path) or a
-     map `{src, caption, alt}`. The ternary `if-then-else` form
-     normalises each entry without needing block-scope reassignment. -->
+     map `{src, caption, alt}`. The path equals its own text and a map
+     does not, which tells them apart. -->
 {{ define content }}
   <article class="juicergallery-detail">
     <header class="juicergallery-detail-head">
@@ -20,12 +20,12 @@
     {{ if .page.photos }}
     <section class="juicergallery-masonry" aria-label="Photos">
       {{ sizes := '(min-width: 96rem) 25vw, (min-width: 64rem) 33vw, (min-width: 40rem) 50vw, 100vw' }}
-      {{ for p <- .page.photos }}
-        {{ pSrc := if p.src then p.src else p }}
+      {{ for e <- .page.photos }}
+        {{ p := if e = (toString e) then {src: e} else e }}
         {{ pAlt := if p.alt then p.alt else (if p.caption then p.caption else '') }}
-        {{ v := imageVariants pSrc }}
-        {{ webp := srcset pSrc 'webp' }}
-        {{ orig := srcset pSrc 'original' }}
+        {{ v := imageVariants p.src }}
+        {{ webp := srcset p.src 'webp' }}
+        {{ orig := srcset p.src 'original' }}
         <figure class="juicergallery-photo">
           <a class="juicergallery-photo-link" href="{{ v.original }}" target="_blank" rel="noopener">
             {{ if v.variants }}
