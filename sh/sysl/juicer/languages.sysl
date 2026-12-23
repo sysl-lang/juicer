@@ -94,9 +94,9 @@ private[juicer] check_written(config: Config, pages: Buf[&Page], warnings: Buf[s
         if !written then
             val why = s"there are no pages in '$l': none are under '${config.content_dir}/$l'"
 
-            warnings.push((config.settings.node("languages") match
+            warnings.push(warning(config.settings.node("languages") match
                 Some(n) -> config.settings.wrong_at("languages", part_named(n, l), why)
-                None -> config.settings.wrong("languages", why)).to_string())
+                None -> config.settings.wrong("languages", why)))
 end check_written
 
 // ## Places

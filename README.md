@@ -47,6 +47,22 @@ A link from one page to another may name its Markdown file, `[Types](../referenc
 that it works in the repository as well as on the site. A link that leads to nothing in the site is
 a warning that names the file and the line.
 
+Images and other files beside a page are published at the address of its section, `content/trip/map.png`
+at `/trip/map.png`, if any page in their directory is. Templates list them from `.page.assets`.
+
+A site in several languages has the pages of each in a directory of the content:
+
+```
+languages             = ["en", "fr"]    pages in content/en and content/fr
+defaultLanguageInRoot = true            English at /guide/, French at /fr/guide/
+
+[languageSettings.fr]                   what French pages see in place of the site's own settings
+title = "Mon site"
+```
+
+A link is to the page in the language it is written in, and to the default language's where there is no
+such page. `i18n`, `relLangURL` and `absLangURL` go by the page's language unless they are given another.
+
 A mistake in the site is reported as `juicer: <file>:<line>: <message>`, and the site that was built
 before it is left as it was. Files that a page or a static file no longer accounts for are removed. What
 juicer did not write is never removed: it keeps the list of its own files in `.juicer-files`, in the

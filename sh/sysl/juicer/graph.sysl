@@ -16,9 +16,10 @@ import sysl.time.{at_offset, day_of, month_of, year_of}
 
 /** Give every page the front matter that the sections it is in pass down: the `cascade` of their index
  * pages. A nearer section's value wins over a farther one's, and the page's own over both, a key at a
- * time and whole. An index passes nothing to itself. A `cascade` that is not a map is a warning.
+ * time and whole. An index passes nothing to itself. A `cascade` that is not a map is a warning, and
+ * one whose `draft` is neither true nor false is an error, whether or not a page takes it.
  */
-private[juicer] pass_down(pages: Buf[&Page], warnings: Buf[string])
+private[juicer] pass_down(pages: Buf[&Page], warnings: Buf[string]) -> Result[unit, BuildError]
     val passed: Map[string, Buf[squiggly.Entry]] = map()
 
     for p in pages
@@ -26,13 +27,21 @@ private[juicer] pass_down(pages: Buf[&Page], warnings: Buf[string])
 
         p.front.get("cascade").unwrap_or(squiggly.Null) match
             squiggly.Null -> ()
-            squiggly.Obj(entries) -> passed.put(section_key(p.section), entries)
+            squiggly.Obj(entries) ->
+                for e in entries
+                    if e.key != "draft" then continue
+
+                    bad_draft(e.value) match
+                        Some(why) -> return Err(p.places.wrong_within("cascade", "draft", why))
+                        None -> ()
+
+                passed.put(section_key(p.section), entries)
             v ->
                 val why = s"'cascade' must be a map of front matter, and this is ${v.kind()}; it is ignored"
 
-                warnings.push(p.places.wrong("cascade", why).to_string())
+                warnings.push(warning(p.places.wrong("cascade", why)))
 
-    if passed.len() == 0 then return
+    if passed.len() == 0 then return Ok(())
 
     for p in pages
         val front = squiggly.new_obj()
@@ -51,7 +60,23 @@ private[juicer] pass_down(pages: Buf[&Page], warnings: Buf[string])
 
         p.front = front
     end for
+
+    Ok(())
 end pass_down
+
+/** What is wrong with a `draft` of this value, or `None` for true and false. Anything else is refused,
+ * since a page whose `draft` is the text `yes` or `"true"` would otherwise be published in silence.
+ */
+private[juicer] bad_draft(v: squiggly.Value) -> Option[string]
+    val what = v match
+        squiggly.Bool(_) -> return None
+        squiggly.Str(s) -> s"the text '$s'"
+        squiggly.Null -> "empty"
+        _ -> v.kind()
+
+    Some(s"'draft' is $what; write 'draft: true' to leave the page out of the site, or 'draft: false' " +
+         "to publish it, without quotes")
+end bad_draft
 
 private section_key(parts: []const string) -> string = parts.join("/")
 
@@ -128,12 +153,12 @@ end place_of
 private weight_of(p: ParsedPage, warnings: Buf[string]) -> Option[real] =
     p.front.get("weight").unwrap_or(squiggly.Null) match
         squiggly.Null -> None
-        squiggly.Int(n) -> Some(real(n))
-        squiggly.Real(x) -> Some(x)
+        squiggly.Int(n, _) -> Some(real(n))
+        squiggly.Real(x, _) -> Some(x)
         v ->
             val why = s"'weight' must be a number, and this is ${v.kind()}; it is ignored"
 
-            warnings.push(p.page.places.wrong("weight", why).to_string())
+            warnings.push(warning(p.page.places.wrong("weight", why)))
             None
 
 // ---- Permalinks
@@ -576,6 +601,6 @@ private[juicer] check_links(links: Buf[SiteLink], known: Set[string], warnings: 
 
         val what = if link.image then "the image" else "the link to"
 
-        warnings.push(mistake_at(link.from.parsed.page.path, link.line,
-                                 s"$what '${link.written}' leads to '${link.address}', where the site has nothing").to_string())
+        warnings.push(warning(mistake_at(link.from.parsed.page.path, link.line,
+                                         s"$what '${link.written}' leads to '${link.address}', where the site has nothing")))
 end check_links

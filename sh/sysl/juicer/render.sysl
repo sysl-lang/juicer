@@ -160,7 +160,7 @@ private page_date(page: Page, warnings: Buf[string]) -> PageDate
                 None ->
                     val why = "'date' must be a date such as 2026-01-31 or 2026-01-31T09:30:00+01:00; the file's is used"
 
-                    warnings.push(page.places.wrong("date", why).to_string())
+                    warnings.push(warning(page.places.wrong("date", why)))
 
     PageDate(metadata(page.path).map(_.modified).unwrap_or(Instant(0)), Offset(0), false)
 end page_date
@@ -614,7 +614,7 @@ private struct Outputs
                 if page && was_page then
                     return Err(mistake_in(origin, s"this page and '$rival' both come out at '$rel'"))
 
-                self.warnings.push(mistake_in(origin, s"this and '$rival' both come out at '$rel'; this is used").to_string())
+                self.warnings.push(warning(mistake_in(origin, s"this and '$rival' both come out at '$rel'; this is used")))
                 self.files[i] = Output(rel, made)
                 self.origins[i] = (origin, page)
 

@@ -1,6 +1,6 @@
 module sh.sysl.juicer
 
-import sh.sysl.highlighter.{Highlighter, from_json, grammar_for_language}
+import sh.sysl.highlighter.{Highlighter, Registry as GrammarSet, carried, grammar_from_json, scope_for_language}
 import sh.sysl.json
 import sh.sysl.markdown.*
 import sh.sysl.markdown.Kind
@@ -35,7 +35,7 @@ struct Markup
             Some(v) -> v
 
         val own = value match
-            squiggly.Int(n) if n >= -5 && n <= 5 -> Some(int(n))
+            squiggly.Int(n, _) if n >= -5 && n <= 5 -> Some(int(n))
             squiggly.Str(s) -> parse_int(s.trim()).ok().filter(n -> n >= -5 && n <= 5)
             _ -> None
 
@@ -44,7 +44,7 @@ struct Markup
             None ->
                 val why = "'headingShift' must be a whole number from -5 to 5; the site's is used"
 
-                warnings.push(places.wrong("headingShift", why).to_string())
+                warnings.push(warning(places.wrong("headingShift", why)))
                 self.shift
     end page_shift
 
@@ -112,7 +112,7 @@ end extensions
 check_slug_style(front: squiggly.Value, places: FrontPlaces, warnings: Buf[string]) = front.get("slugStyle") match
     None | Some(squiggly.Null) | Some(squiggly.Str("github")) -> ()
     Some(_) ->
-        warnings.push(places.wrong("slugStyle", "'slugStyle' is ignored: heading anchors follow GitHub").to_string())
+        warnings.push(warning(places.wrong("slugStyle", "'slugStyle' is ignored: heading anchors follow GitHub")))
 
 private shift_headings(doc: Doc, by: int)
     if by == 0 then return
@@ -493,39 +493,73 @@ end single_spaced
 private val GRAMMAR_DIR = "grammars"
 private val GRAMMAR_FILE = ".tmLanguage.json"
 
-// The languages juicer has a grammar for that the highlighter package has none for.
-private val SHIPPED = embed_dir("grammars", glob = "*.tmLanguage.json")
+// The one grammar juicer has of its own, which takes the place of the one the highlighter carries.
+private val SQUIGGLY = embed("grammars/squiggly.tmLanguage.json")
 
-/** The grammars code is highlighted by: one set, holding the site's own, its themes' and the ones
- * juicer has. Where two are for one language the first added is used, and any added comes before
- * juicer's own, which are read only when a page has code they are for.
+/** The grammars code is highlighted by: the highlighter's and juicer's own, and over them the ones
+ * added from a site and its themes. It is one set, so a grammar that includes another finds the one
+ * that the other's language would be highlighted by.
+ *
+ * Grammars are added in order of precedence, the site's first: of two files for one language, or two
+ * grammars with one scope name, the first added is used, and any added comes before a carried one.
  */
 struct Grammars
-    private added: Map[string, Highlighter]
-    private shipped: Map[string, Highlighter]
+    // Every grammar a code block or an include can reach by scope name.
+    private registry: GrammarSet
 
-    /** Add the text of a grammar file, for the language the file is named after. What is wrong with it
-     * is in the answer: a file that is not a grammar is not added, and one with a pattern that does
-     * not compile is, without the rule that holds it.
+    // The added grammars by the language each file is named after, and those names as they were added.
+    private files: Map[string, Added]
+    private order: Buf[string]
+
+    // The added grammar that holds each scope name.
+    private claimed: Map[string, Added]
+
+    // The highlighters made so far: by scope name, and by language for a file whose scope another holds.
+    private by_scope: Map[string, Highlighter]
+    private by_name: Map[string, Highlighter]
+
+    /** Add the text of a grammar file, for the language the file is named after. A file that is not a
+     * grammar is not added, and the answer says what is wrong with it.
      */
-    add(self, file: string, text: string) -> []BuildError
+    add(self, file: string, text: string) -> Option[BuildError]
         val base = file_name(file).unwrap_or(file)
         val name = to_lower(if base.ends_with(GRAMMAR_FILE) then base[0..<base.len - GRAMMAR_FILE.len] else base)
 
-        if self.added.has(name) then return []
+        if self.files.has(name) then return None
 
-        val h = from_json(text) match
-            Ok(h) -> h
-            Err(why) -> return [grammar_mistake(file, text, why)]
+        val g = grammar_from_json(text) match
+            Ok(g) -> g
+            Err(why) -> return Some(grammar_mistake(file, text, why))
 
-        self.added.put(name, h)
+        val added = Added(name, file, text, g.scope_name)
 
+        self.files.put(name, added)
+        self.order.push(name)
+
+        if !self.claimed.has(added.scope)
+            self.claimed.put(added.scope, added)
+            self.registry.add(g)
+
+        self.by_scope.clear()
+        self.by_name.clear()
+
+        None
+    end add
+
+    /** What is wrong inside the grammars added, naming each one's file: a pattern that does not
+     * compile, whose rule is left out, and an include of a grammar that there is none of. An include
+     * may name a grammar added later, so this is asked once all of them are.
+     */
+    warnings(self) -> []BuildError
         val out: Buf[BuildError] = buf()
 
-        for w in h.load_warnings() do out.push(mistake_in(file, w))
+        for name in self.order
+            val added = self.files.get(name).expect("a grammar that was added")
+
+            for w in self.of_file(added).load_warnings() do out.push(mistake_in(added.file, w))
 
         out.into_view()
-    end add
+    end warnings
 
     /** A code block as HTML, where there is a grammar for the language that the first word after its
      * fence names, in either case or by a common short name: `js`, `Dockerfile`. `None` otherwise, so
@@ -542,34 +576,80 @@ struct Grammars
         Some(s"<pre><code class=\"language-${escape_html(word)}\">${h.highlight(code)}</code></pre>")
     end code_block
 
+    // A file named for the word itself comes first, then one named for the language the word is short
+    // for, then whichever grammar holds that language's scope name.
     private for_language(self, name: string) -> Option[Highlighter]
-        self.added.get(name) match
-            Some(h) -> return Some(h)
-            None -> ()
-
         val full = full_name(name)
 
-        self.added.get(full) match
-            Some(h) -> return Some(h)
-            None -> ()
+        for key in [name, full]
+            self.files.get(key) match
+                Some(added) -> return Some(self.of_file(added))
+                None -> ()
 
-        self.shipped.get(full) match
-            Some(h) -> return Some(h)
-            None -> ()
+        val scope = scope_for_language(full)?
 
-        val h = from_json(shipped_grammar(full)?).expect("a grammar juicer carries")
-
-        self.shipped.put(full, h)
-        Some(h)
+        Some(self.of_scope(scope))
     end for_language
+
+    // The highlighter for an added file. Where the file is named for a carried language and has that
+    // language's scope name, or holds the scope name it has, this is the scope's highlighter.
+    private of_file(self, added: Added) -> Highlighter
+        val holds = self.claimed.get(added.scope).map((c) -> c.name == added.name).unwrap_or(false)
+        val standard = scope_for_language(added.name).map((s) -> s == added.scope).unwrap_or(false)
+
+        if holds || standard then return self.of_scope(added.scope)
+
+        self.by_name.get(added.name) match
+            Some(h) -> return h
+            None -> ()
+
+        // Another file holds this one's scope name, so it is given a set of its own to stand in.
+        val own = base_registry()
+
+        for name in self.order
+            val other = self.files.get(name).expect("a grammar that was added")
+
+            if self.claimed.get(other.scope).map((c) -> c.name == name).unwrap_or(false)
+                own.add_json(other.text).expect("a grammar that has loaded")
+
+        val h = own.from_json(added.text).expect("a grammar that has loaded")
+
+        self.by_name.put(added.name, h)
+        h
+    end of_file
+
+    private of_scope(self, scope: string) -> Highlighter
+        self.by_scope.get(scope) match
+            Some(h) -> return h
+            None -> ()
+
+        val h = self.registry.highlighter(scope).expect("a grammar that has loaded, or a carried one")
+
+        self.by_scope.put(scope, h)
+        h
+    end of_scope
 end Grammars
 
+// A grammar file that was added: the language it is named after, its path, its text and its scope name.
+private struct Added
+    name: string
+    file: string
+    text: string
+    scope: string
+
+// The grammars the highlighter carries, with juicer's own over them.
+private base_registry() -> GrammarSet
+    val out = carried()
+
+    out.add_json(from_utf8(SQUIGGLY).expect("a grammar that is UTF-8")).expect("juicer's own grammar")
+    out
+
 /** The grammars juicer has, and no others yet. */
-new_grammars() -> Grammars = Grammars(map(), map())
+new_grammars() -> Grammars = Grammars(base_registry(), map(), buf(), map(), map(), map())
 
 /** The grammars for a site: the `*.tmLanguage.json` files in the `grammars` directory of the site and
  * then of each of its themes, before juicer's own. One that does not load is a warning naming its
- * file, and the build goes on.
+ * file, as is anything wrong inside one that does, and the build goes on.
  */
 read_grammars(config: Config, themes: []const Theme, warnings: Buf[string]) -> Result[Grammars, BuildError]
     val out = new_grammars()
@@ -593,17 +673,17 @@ read_grammars(config: Config, themes: []const Theme, warnings: Buf[string]) -> R
             if !name.ends_with(GRAMMAR_FILE) || !is_file(file) then continue
 
             read_source(file) match
-                Ok(text) -> for e in out.add(file, text) do warnings.push(e.to_string())
-                Err(e) -> warnings.push(e.to_string())
+                Ok(text) ->
+                    out.add(file, text) match
+                        Some(e) -> warnings.push(warning(e))
+                        None -> ()
+                Err(e) -> warnings.push(warning(e))
     end for
+
+    for e in out.warnings() do warnings.push(warning(e))
 
     Ok(out)
 end read_grammars
-
-/** The text of the grammar juicer has for a language, by its full name. */
-private[juicer] shipped_grammar(name: string) -> Option[string] = SHIPPED.find(name + GRAMMAR_FILE) match
-    Some(bytes) -> Some(from_utf8(bytes).expect("a grammar that is UTF-8"))
-    None -> grammar_for_language(name)
 
 /** Why a file is not a grammar: where its JSON is malformed, or else `why`. */
 private grammar_mistake(file: string, text: string, why: string) -> BuildError
@@ -616,7 +696,11 @@ private grammar_mistake(file: string, text: string, why: string) -> BuildError
 
             BuildError(d.message, Some(file), Some(at.line), Some(at.col))
 
-/** The language a short name stands for, or the name itself. */
+/** The language a short name stands for, or the name itself. A grammar file is found by the name of
+ * its language whichever of these a fence writes, even where its scope name is not the usual one; the
+ * highlighter answers a short name only with the scope name of a grammar it carries, and does not know
+ * `console`, `tml` or a file's extension as a name at all.
+ */
 private full_name(name: string) -> string = name match
     "js" | "jsx" | "mjs" | "cjs" -> "javascript"
     "ts" -> "typescript"
