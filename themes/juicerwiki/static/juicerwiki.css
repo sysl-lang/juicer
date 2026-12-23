@@ -390,12 +390,43 @@ blockquote {
 /* Markdown writes a definition of one line without a paragraph in it, which is
    set apart from the next as one with a paragraph is. */
 .juicerwiki-note-body dd { margin-bottom: 1em; }
-/* The title of an alert, `> [!NOTE]`, stands directly over its text. */
-.juicerwiki-note-body .markdown-alert-title { margin-bottom: 0; }
 .juicerwiki-note-body h3 { margin-top: 1.8rem; }
 .juicerwiki-note-body ul, .juicerwiki-note-body ol { padding-left: 1.5rem; }
 .juicerwiki-note-body li + li { margin-top: 0.25rem; }
 .juicerwiki-note-body img { margin: 1.25rem 0; border-radius: var(--radius); }
+
+/* ============================================================
+   GitHub's alerts, `> [!NOTE]` and its four companions
+   ============================================================ */
+.markdown-alert {
+  --alert: #1d4ed8;
+  margin: 1.5rem 0;
+  padding: 0.75rem 1.1rem;
+  border-left: 3px solid var(--alert);
+  background: var(--bg-soft);
+  text-align: left;
+}
+.markdown-alert > * { margin: 0.6rem 0 0; }
+.markdown-alert > .markdown-alert-title {
+  margin: 0;
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-style: normal;
+  font-weight: 700;
+  color: var(--alert);
+}
+.markdown-alert-tip       { --alert: #166534; }
+.markdown-alert-important { --alert: #6f1f9e; }
+.markdown-alert-warning   { --alert: #854d0e; }
+.markdown-alert-caution   { --alert: #b91c1c; }
+[data-theme="dark"] .markdown-alert           { --alert: #60a5fa; }
+[data-theme="dark"] .markdown-alert-tip       { --alert: #4ade80; }
+[data-theme="dark"] .markdown-alert-important { --alert: #c084fc; }
+[data-theme="dark"] .markdown-alert-warning   { --alert: #facc15; }
+[data-theme="dark"] .markdown-alert-caution   { --alert: #f87171; }
+@media print {
+  .markdown-alert { background: none; break-inside: avoid; }
+}
 
 /* ============================================================
    Backlinks aside

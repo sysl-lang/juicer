@@ -81,12 +81,35 @@ wiki_brand()
     has(f, "a/index.html", "class=\"juicerwiki-brand\" href=\"/sub/\"")
 end wiki_brand
 
-@test("the style sheets of juicerstudy and juicerwiki have the rules that keep images and alerts in shape")
+@test("juicerstudy's hero image keeps its shape, and juicerwiki sets definitions apart")
 book_styles()
     for (theme, rule) in [("juicerstudy", ".juicerstudy-hero-figure img { height: auto; }"),
-                          ("juicerwiki", ".juicerwiki-note-body dd { margin-bottom: 1em; }"),
-                          ("juicerwiki", ".juicerwiki-note-body .markdown-alert-title { margin-bottom: 0; }")]
+                          ("juicerwiki", ".juicerwiki-note-body dd { margin-bottom: 1em; }")]
         val css = read_text(repository(s"themes/$theme/static/$theme.css")).expect("the theme's style sheet")
 
         assert(css.contains(rule), s"$theme: $rule")
 end book_styles
+
+@test("each of GitHub's alerts has a style in juicerwiki")
+wiki_alert_styles()
+    val css = read_text(repository("themes/juicerwiki/static/juicerwiki.css")).expect("the theme's style sheet")
+
+    // A note has the colour that the others replace.
+    for kind in ["", "-tip", "-important", "-warning", "-caution"]
+        assert(css.contains(s"\n.markdown-alert$kind "), kind)
+        assert(css.contains(s"\n[data-theme=\"dark\"] .markdown-alert$kind "), kind)
+end wiki_alert_styles
+
+@test("the addresses that juicerstudy and juicerwiki give to search engines are whole ones")
+book_addresses()
+    for theme in ["juicerstudy", "juicerwiki"]
+        val f = two_languages(theme)
+
+        defer f.remove()
+
+        f.write("content/en/b.md", "---\ntitle: B\nimage: /img/b.jpg\n---\n\nBody\n")
+        assert_eq(f.build(), "built")
+        has(f, "index.html", "\"url\": \"http://x.org/sub/\"")
+
+        if theme == "juicerstudy" then has(f, "b/index.html", "\"image\": \"http://x.org/sub/img/b.jpg\"")
+end book_addresses
