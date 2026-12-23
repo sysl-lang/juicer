@@ -23,12 +23,12 @@ this repository writes. Versions are the packages' latest tags.
 | Config: a baseline (`simple`, `standard`, `norme`) overlaid by every top-level `*.toml` in name order | `BaseConfigs.scala`, `App.scala`, `ConfigWrapper.scala` | toml 0.1.6, new typed config |
 | Source walk into a manifest: content, data, layouts, partials, shortcodes, static, bundle assets | `Process.scala` | `sysl.fs.walk`, `sysl.path`, new |
 | Theme chain through `inherits`, site files winning | `Process.scala` (`resolveThemeChain`) | new |
-| YAML front matter and data files; drafts | `Process.scala`, `package.scala` | yaml 0.2.0, toml 0.2.0 |
-| Markdown | `package.scala` (`buildMarkdownConfig`) | markdown 0.5.4, except attributes (gap 4) |
-| Emoji shortcodes | markdown's `EmojiConfig` | markdown 0.5.4 `emoji()` |
+| YAML front matter and data files; drafts | `Process.scala`, `package.scala` | yaml 0.2.0, toml 0.3.0 |
+| Markdown | `package.scala` (`buildMarkdownConfig`) | markdown 0.5.6, except attributes (gap 4) |
+| Emoji shortcodes | markdown's `EmojiConfig` | markdown 0.5.6 `emoji()` |
 | Heading shift, unique ids, table of contents, link rewriting | `BuildSupport.scala`, `package.scala` | markdown's `Doc` (`walk`, `set_kind`), `heading_ids()`, new |
-| Highlighting from site and theme grammars, with language aliases | `package.scala` (`loadHighlighters`) | highlighter 0.3.1, new alias table |
-| Templates, layouts, partials | squiggly | squiggly 0.2.0 |
+| Highlighting from site and theme grammars, with language aliases | `package.scala` (`loadHighlighters`) | highlighter 0.4.0, a few aliases of juicer's own |
+| Templates, layouts, partials | squiggly | squiggly 0.3.0 |
 | Host functions: `relURL`, `absURL`, `relLangURL`, `absLangURL`, `markdownify`, `imageDims`, `imageVariants`, `srcset`, `asset`, `ogTags`, `i18n` | `BuildSupport.scala` | new, through `Engine.define` |
 | Shortcodes: the immediate `[= =]` pass and the deferred `[~ ~]` pass | `Preprocessor.scala`, `ShortcodeParser.scala` | new |
 | Permalinks, section graph, cascade, ordering, previous/next, breadcrumbs | `SiteBuild.scala` | new |
@@ -75,20 +75,14 @@ Each is fixed in the repository named, not worked around here.
 | 4 | No attribute syntax in markdown | `## Hello {#own .big}` renders as `<h2 id="hello-own-big">Hello {#own .big}</h2>`, and `{width=30}` after an image stays as text | markdown | nothing (decision 1) |
 | 5 | squiggly 0.1.5 does not build with json 0.5.0 | `enum 'Json' has no variant 'Real'` at `convert.sysl:53`. It builds with json 0.2.6 | squiggly | nothing: fixed in squiggly 0.2.0, which juicer uses |
 | 6 | No Linux x86-64 build of sysl | The 0.23.0 release has `darwin-arm64` and `linux-arm64` archives only, and the docs workflows run on `ubuntu-latest`, which is x86-64 | sysl | cut-over in CI |
-| 7 | Code spans after an unmatched run of backticks are lost | ``` A `` b `c` d `e` f ``` leaves `` `e` `` as text; the spec makes it code. `closing_ticks` in `inlines.sysl` goes on recording runs once a search has reached the end, so an earlier run replaces the last one | markdown | nothing; section 3, row 7 |
-| 8 | A quotation mark after `(` or `[` can close instead of open | `("+0")` prints `(”+0”)`, and cmark 0.31.2 `--smart` prints `(“+0”)`. The `open` test in `smart_punctuation.sysl` lacks cmark's exception for a quote after `(` or `[` | markdown | nothing; section 3, row 8 |
+| 7 | Code spans after an unmatched run of backticks are lost | ``` A `` b `c` d `e` f ``` leaves `` `e` `` as text; the spec makes it code. `closing_ticks` in `inlines.sysl` goes on recording runs once a search has reached the end, so an earlier run replaces the last one | markdown | nothing: fixed in markdown 0.5.6, which juicer uses |
+| 8 | A quotation mark after `(` or `[` can close instead of open | `("+0")` prints `(”+0”)`, and cmark 0.31.2 `--smart` prints `(“+0”)`. The `open` test in `smart_punctuation.sysl` lacks cmark's exception for a quote after `(` or `[` | markdown | nothing: fixed in markdown 0.5.6, which juicer uses |
 | 9 | A parsed TOML or YAML value did not say where it was | `title = 3` parsed to `Entry(key: "title", value: Int(3))`, with no position, so a value of the wrong type was reported without a line | toml, yaml | nothing: fixed by `parse_located` in toml 0.2.0 and yaml 0.2.0, which juicer uses |
-| 10 | YAML numbers lost the text they were written as | `version: 1.10` read as `1.1` and the key `007` as `7`. The Scala juicer keeps `1.10` | yaml | nothing in yaml: fixed in 0.2.0. Keys keep their text in juicer; values wait for gap 13 |
+| 10 | YAML numbers lost the text they were written as | `version: 1.10` read as `1.1` and the key `007` as `7`. The Scala juicer keeps `1.10` | yaml | nothing in yaml: fixed in 0.2.0. Keys and values keep their text in juicer (gap 13) |
 | 11 | A key given twice in a YAML mapping was accepted | `a: 1`, `a: 2` parsed to a map with both entries; YAML 1.2 requires keys to be unique | yaml | nothing: yaml 0.2.0 refuses it, naming both lines |
-| 12 | One grammar cannot include another | `{"scopeName":"text.html","patterns":[{"include":"source.css"}]}` leaves its CSS uncoloured, with no warning. highlighter 0.3.1 lists it as not done | highlighter | colouring in templates and in HTML's `<style>` and `<script>`; one ignored test |
-| 13 | A template's number cannot keep the text it was written as | `Value` has `Int(n: long)` and `Real(x: real)` only, so `version: 1.10` prints as `1.1`, `code: 007` as `7`, and `9223372036854775808` without its last digits. Holding the text as a `Str` would print it, and stop it comparing and calculating as a number | squiggly | unquoted version numbers in front matter and data; one ignored test |
-| 14 | A TOML number loses the text it was written as | `version = 1.10` is `Float(x: 1.1)`; `Value` has no text beside it, as yaml 0.2.0's has | toml | the same in `site.toml` and TOML data, once gap 13 is closed |
-
-What squiggly owes: `Int(n: long, text: Option[string])` and `Real(x: real, text: Option[string])`. The text
-is what the document has, and `None` for a number a template computed. Printing uses it; equality, order,
-arithmetic, truth and `jsonify` use the value. A field on the two variants, rather than a third number
-variant, makes the compiler name every `match` that has to change, where a new variant would fall into
-each `_` arm.
+| 12 | One grammar cannot include another | With highlighter 0.3.1, `{"scopeName":"text.html","patterns":[{"include":"source.css"}]}` left its CSS uncoloured, with no warning | highlighter | nothing: fixed in highlighter 0.4.0, which juicer uses |
+| 13 | A template's number cannot keep the text it was written as | `Value` has `Int(n: long)` and `Real(x: real)` only, so `version: 1.10` prints as `1.1`, `code: 007` as `7`, and `9223372036854775808` without its last digits. Holding the text as a `Str` would print it, and stop it comparing and calculating as a number | squiggly | nothing: fixed in squiggly 0.3.0, which juicer uses |
+| 14 | A TOML number loses the text it was written as | `version = 1.10` is `Float(x: 1.1)`; `Value` has no text beside it, as yaml 0.2.0's has | toml | nothing: fixed by `Node.text` in toml 0.3.0, which juicer uses |
 
 What httpd owes: an importable module; a handler that receives the request (method, path, query) and
 answers a status, headers and body; a handler that may wait, for the long-poll; and an "address in
@@ -271,6 +265,7 @@ themes/                   the official themes, decision 5
 | `ParsedPage`, `Placed`, `Described` | a page with its date and `Doc`; then with its address, file and weight; then with its contents, summary and template records |
 | `Section` | a directory of the content: its index page if it has one, its pages, the directories in it, and `.section` |
 | `Graph` | the tree of sections and the reading order; later translations |
+| `Collections` | taxonomies, authors, posts, years, events, the calendar and photos: what they put in `.site`, and the pages they have |
 | `SiteLink` | a link from a page to somewhere in the site: its line, what was written, and the address it leads to |
 | `BuildError` | a message and, where known, a file, line and column |
 
@@ -368,8 +363,8 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 15 | Deferred shortcodes are read before Markdown and filled in after it. One written by another shortcode's template is not expanded | Markdown changes the quotes in their arguments, and their line would be lost. No bundled theme writes one | Finding them in the HTML, as the Scala juicer does |
 | 16 | A `layout:` that names a missing layout is an error | The Scala juicer renders `baseof` alone, which looks like an empty page | – |
 | 17 | `relURL` and its kin leave `mailto:`, `tel:` and `//host` addresses alone | The Scala juicer prefixes them, which breaks them | – |
-| 18 | Code is coloured without any `grammars/` in the site, by grammars juicer has. A site's own win, then its themes' | The Scala juicer colours nothing until a site supplies grammars | – |
-| 19 | Only permissively licensed grammars are carried, so Java, HCL and Terraform are not | Theirs are EPL 2.0 and MPL 2.0. A site can add them itself | Carrying every grammar VS Code has |
+| 18 | Code is coloured without any `grammars/` in the site, by the highlighter's grammars and juicer's own for squiggly. All are one set: a site's own win, then its themes', for the language and where another grammar includes it. A grammar holds its scope name whatever its file is called | The Scala juicer colours nothing until a site supplies grammars | A set per grammar, which cannot colour one language inside another |
+| 19 | Only permissively licensed grammars are carried, by the highlighter or by juicer, so Java, HCL and Terraform are not. juicer keeps no copy of a grammar the highlighter carries | Theirs are EPL 2.0 and MPL 2.0. A site can add them itself | Carrying every grammar VS Code has |
 | 20 | A grammar that does not load is a warning naming its file | The site still builds, with that language plain | An error |
 | 21 | A build is written whole into a directory inside the destination, then moved into place a file at a time. A record, `.juicer-files`, names what juicer wrote; of that, what the site no longer has is removed | A failed build leaves the last one alone, and a stale page or a withdrawn draft does not stay published | The Scala juicer writes in place and never removes anything. Replacing the whole directory would delete a `.git`, or what another program adds after the build |
 | 22 | A destination that is, or holds, a directory the site is read from is refused | Its files could be overwritten | – |
@@ -382,7 +377,7 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 29 | A setting a page inherits is reported with the page's name and no line | It is not written in that page | Line 1, which would be false |
 | 30 | Two keys of a YAML mapping with one name, such as `1` and `"1"`, are an error naming both lines | A template could reach only one of them | Keeping the last in silence |
 | 31 | A YAML key that is a list or a mapping is an error | It has no name for a template to use, and it is mostly an unquoted `{{ … }}` | The text it would print as |
-| 32 | A number in front matter or data stays a number, and prints as its value until gap 13 is closed | Text would print right and then compare and calculate wrong | Holding it as text; guessing which numbers are versions |
+| 32 | A number in front matter, a setting or data stays a number, and prints as it was written | Text would print right and then compare and calculate wrong | Holding it as text; guessing which numbers are versions |
 | 33 | What an index passes down is merged into a page's front matter before anything reads it, so `draft`, `date`, `layout` and `headingShift` can all be passed down. A `cascade` that is not a map is a warning | One front matter for the whole build | The Scala juicer's rule: drafts, future dates and `headingShift` go by the page's own front matter alone |
 | 34 | A draft index still passes down what it has | Its pages are published, and should not change when it is | – |
 | 35 | Pages of one weight, or of none, are in order of their names on disk | A leading number, which addresses leave out, then orders them as it orders the files | The Scala juicer's order, by the name in the address |
@@ -395,3 +390,20 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 42 | A missing anchor on a page that exists is not reported | An `id` may come from raw HTML, a shortcode or a layout | – |
 | 43 | A relative link may also be written as an address, `next/` beside `02-next.md`, and gets the page's address with its last slash | The Scala juicer finds only names on disk, and drops the slash | – |
 | 44 | The line of a link that a shortcode wrote, or that is in the body of a `[= =]` call, is the call's | The template decides what becomes of the body, so its lines cannot be followed | – |
+
+<!-- numbers -->
+| N1 | A `draft` that is not true or false, an empty one included, is an error at its line, in a page and in a `cascade`, whether or not drafts are asked for | `draft: yes` and `draft: "true"` are text in YAML 1.2, and such a page was published without a word | A warning, which still publishes the page; reading `yes` as true |
+
+<!-- collections -->
+| C1 | Terms that come to one address are one term, with the pages of them all, each once. It is named by the spelling most pages use, then by the first in byte order, capitals first. A warning says so where they differ in more than capitals, as `C++` and `C#` do | The name does not depend on the order of the files, and the themes make a term's link with `slugify`, so two addresses would not be reached | The Scala juicer's first spelling met, and a page twice that writes a tag twice; an error |
+| C2 | A site defines a taxonomy with `[taxonomies]` and `cuisine = "cuisines"`: the name of one term, for the layouts `cuisine-list` and `cuisine-page`, and of all, for front matter, `.site` and the address. Tags and categories are always there. One that would hide something in `.site` is an error | Layout names need the singular, which cannot be worked out | A list of plurals; replacing the two usual ones |
+| C3 | A page that says no date is listed after those that do, by its path, wherever pages are ordered by date | A file's time differs from one copy of a site to another, so the order would too | The Scala juicer's order by the file's time |
+| C4 | A term, an author, `.site.posts` and the archives lead to the record in which `series` is the name. `.page.series`, and `series` in `.site.pages`, is the map | It is the record that every other list has, and `juicerchurch` prints `series` from it | The Scala juicer has the map in some lists and the name in others |
+| C5 | Tags and authors' pages leave out section indexes, and the archives of years hold what `.site.posts` holds | An index is not a post, and `.site.pagesByYear` and the pages it links to agree | The Scala juicer lists indexes for authors and years, and static pages for years |
+| C6 | Only a section's list is divided into pages. Where the layout writes the same for the second as for the first, only the first is kept | A layout that shows nothing of the paginator would give copies that nothing links to | Dividing terms' and authors' pages, whose layouts have no paginator |
+| C7 | `paginate = 0` puts all pages on one | The Scala juicer says so in its comments, and puts one on each | – |
+| C8 | A page of a collection in the place of a page of the content is an error naming both | The Scala juicer writes over it | – |
+| C9 | A setting that is wrong (`sortBy`, `paginate`, `authorsPath`, `calendarMonths`, `[[authors]]`, `[taxonomies]`) is an error at its line. The same in a page is a warning, and the site's is used | As for `weight` | The Scala juicer's silence |
+| C10 | Two authors whose ids differ only in capitals are an error, as is an id with a `/`, `\`, `?`, `#` or `%`. A page's author who is not in `[[authors]]`, where there is one, is a warning | An id is a directory's name and is written in addresses as it is | – |
+| C11 | `recurring` is `weekly` or `true`; with anything else the calendar has the event's own day, with a warning | The Scala juicer shows a `monthly` event every week | – |
+| C12 | A term without a Latin letter or digit is left out, with a warning | `slugify` gives it no address, and the themes link with `slugify`. A site with tags in another script needs that changed in squiggly | An address of its own that no theme would link to |

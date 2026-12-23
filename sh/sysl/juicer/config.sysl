@@ -85,6 +85,20 @@ struct Settings
     /** Every key and its value, a key's position being where it was first set. */
     all(self) -> []const toml.Entry = self.table.view()
 
+    /** Every key and its value as a template sees it, in the order of `all`. A number that a file
+     * gave keeps the text the file has for it.
+     */
+    for_templates(self) -> Buf[squiggly.Entry]
+        val out: Buf[squiggly.Entry] = buf()
+
+        for e in self.table.view()
+            out.push(squiggly.Entry(e.key, self.node(e.key) match
+                Some(n) -> squiggly.from_toml(n)
+                None -> squiggly.from_toml(e.value)))
+
+        out
+    end for_templates
+
     /** Set a key, replacing its value whole: a table is not merged with the one it replaces. */
     private set(self, key: string, value: toml.Value, by: SetBy) = self.place(key) match
         Some(i) ->
@@ -195,7 +209,7 @@ private typed(root: string, s: Settings) -> Result[Config, BuildError]
     val warnings: Buf[string] = buf()
 
     if s.text("slugStyle", "github")? != "github" then
-        warnings.push(s.wrong("slugStyle", "'slugStyle' is ignored: heading anchors follow GitHub").to_string())
+        warnings.push(warning(s.wrong("slugStyle", "'slugStyle' is ignored: heading anchors follow GitHub")))
 
     val shift = s.number("headingShift")?
 
@@ -280,7 +294,9 @@ private[juicer] part_named(names: toml.Node, name: string) -> toml.Node
 
     names
 
-/** What `juicer config` prints: every setting in key order, its value written as TOML. */
+/** What `juicer config` prints: every setting in key order, its value written as TOML, a number as
+ * its file has it.
+ */
 describe_config(c: Config) -> string
     val rows: Buf[toml.Entry] = buf()
 
@@ -292,7 +308,12 @@ describe_config(c: Config) -> string
 
     b.push("Site config:\n")
 
-    for e in rows do b.push(s"  ${toml_key(e.key)} = ${toml_text(e.value)}\n")
+    for e in rows
+        val text = c.settings.node(e.key) match
+            Some(n) -> written_text(n)
+            None -> toml_text(e.value)
+
+        b.push(s"  ${toml_key(e.key)} = $text\n")
 
     b.finish()
 end describe_config
@@ -305,15 +326,38 @@ toml_text(v: toml.Value) -> string = v match
 
         for x in items do out.push(toml_text(x))
 
-        s"[${out.join(", ")}]"
+        array_text(out)
     toml.Table(fields) ->
         val out: Buf[string] = buf()
 
         for f in fields do out.push(s"${toml_key(f.key)} = ${toml_text(f.value)}")
 
-        if out.len() == 0 then "{}" else s"{ ${out.join(", ")} }"
+        table_text(out)
     _ -> squiggly.text_of(squiggly.from_toml(v))
 end toml_text
+
+/** A value read from a file, on one line: as `toml_text` has it, with each number as written. */
+private written_text(n: toml.Node) -> string = n.value match
+    toml.Int(_) | toml.Float(_) -> n.text.unwrap_or(toml_text(n.value))
+    toml.Arr(_) ->
+        val out: Buf[string] = buf()
+
+        for x in n.items do out.push(written_text(x))
+
+        array_text(out)
+    toml.Table(_) ->
+        val out: Buf[string] = buf()
+
+        for f in n.fields do out.push(s"${toml_key(f.key)} = ${written_text(f.node)}")
+
+        table_text(out)
+    v -> toml_text(v)
+end written_text
+
+private array_text(items: Buf[string]) -> string = s"[${items.join(", ")}]"
+
+private table_text(entries: Buf[string]) -> string =
+    if entries.len() == 0 then "{}" else s"{ ${entries.join(", ")} }"
 
 private toml_key(key: string) -> string
     for c in key.bytes

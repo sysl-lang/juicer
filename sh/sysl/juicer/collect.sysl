@@ -4,7 +4,6 @@ import sh.sysl.squiggly
 import sh.sysl.toml
 import sysl.buf.{Buf, buf}
 import sysl.container.{Map, map}
-import sysl.path.join
 import sysl.text.{Search, split, to_lower}
 import sysl.time.{Date, Instant, Offset, Weekday, at_offset, day_of, days_in_month, month_name, month_of, weekday, weekday_name, year_of}
 
@@ -208,21 +207,20 @@ private records(pages: Buf[&Described]) -> squiggly.Value
 
     out
 
-/** The strings under `key` in a page's front matter: one, or a list of them. A whole number is taken as
- * it is written. Anything else is a warning and is left out, since a number such as `3.10` has lost the
- * last figure that its author wrote.
+/** The strings under `key` in a page's front matter: one, or a list of them. A number is taken as it is
+ * written. Anything else is a warning and is left out.
  */
 private strings_under(p: Described, key: string, warnings: Buf[string]) -> Buf[string]
     val out: Buf[string] = buf()
     val take = (v: squiggly.Value) -> v match
         squiggly.Str(s) -> if s.trim() != "" then out.push(s.trim())
-        squiggly.Int(n) -> out.push(n.to_string())
+        squiggly.Int(_, _) | squiggly.Real(_, _) -> out.push(squiggly.text_of(v))
         squiggly.Null -> ()
         _ ->
             val why = s"'$key' must be a string or a list of strings, and this has ${v.kind()}, " +
                       s"${squiggly.text_of(v)}; it is left out"
 
-            warnings.push(p.parsed.page.places.wrong(key, why).to_string())
+            warn(p, key, why, warnings)
 
     p.parsed.front.get(key).unwrap_or(squiggly.Null) match
         squiggly.List(items) -> for v in items do take(v)
@@ -232,7 +230,7 @@ private strings_under(p: Described, key: string, warnings: Buf[string]) -> Buf[s
 end strings_under
 
 private warn(p: Described, key: string, why: string, warnings: Buf[string]) =
-    warnings.push(p.parsed.page.places.wrong(key, why).to_string())
+    warnings.push(warning(p.parsed.page.places.wrong(key, why)))
 
 // ## Taxonomies
 
@@ -536,7 +534,7 @@ private set_series(pages: Buf[&Described], warnings: Buf[string])
     for p in in_order(pages, false)
         val name = p.parsed.front.get("series").unwrap_or(squiggly.Null) match
             squiggly.Str(s) -> s
-            squiggly.Int(n) -> n.to_string()
+            squiggly.Int(_, _) | squiggly.Real(_, _) -> squiggly.text_of(p.parsed.front.get("series").unwrap())
             squiggly.Null -> ""
             v ->
                 warn(*p, "series", s"'series' must be a string, and this is ${v.kind()}; it is ignored", warnings)
@@ -585,8 +583,8 @@ end set_series
 private series_order(p: Described, warnings: Buf[string]) -> Option[real] =
     p.parsed.front.get("seriesOrder").unwrap_or(squiggly.Null) match
         squiggly.Null -> None
-        squiggly.Int(n) -> Some(real(n))
-        squiggly.Real(x) -> Some(x)
+        squiggly.Int(n, _) -> Some(real(n))
+        squiggly.Real(x, _) -> Some(x)
         v ->
             warn(p, "seriesOrder", s"'seriesOrder' must be a number, and this is ${v.kind()}; it is ignored", warnings)
             None
@@ -937,7 +935,7 @@ private page_size(config: Config, p: Described, warnings: Buf[string]) -> Result
 
     p.parsed.front.get("paginate").unwrap_or(squiggly.Null) match
         squiggly.Null -> Ok(usize(usual))
-        squiggly.Int(n) if n >= 0 -> Ok(usize(n))
+        squiggly.Int(n, _) if n >= 0 -> Ok(usize(n))
         _ ->
             warn(p, "paginate", "'paginate' must be a whole number that is not less than 0; the site's is used", warnings)
             Ok(usize(usual))

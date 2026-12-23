@@ -177,19 +177,19 @@ one_address_warning()
     assert_eq(f.out("index.html"), "C++=3;")
 end one_address_warning
 
-@test("a term that is not text, or has no address, is left out with a warning, and a whole number is one")
+@test("a term that is not text, or has no address, is left out with a warning, and a number is one as it is written")
 odd_terms()
     val f = site_of("{{ for t <- .site.tags }}{{ t.name }};{{ end }}")
 
     defer f.remove()
 
-    page(f, "a.md", "A", "tags: [2024, 3.10, \"!!\", \"\", ok, ~]\n")
+    page(f, "a.md", "A", "tags: [2024, 3.10, true, \"!!\", \"\", ok, ~]\n")
 
     val w = warned(f)
 
-    has(w, "content/a.md:3: 'tags' must be a string or a list of strings, and this has a number, 3.1; it is left out")
+    has(w, "content/a.md:3: 'tags' must be a string or a list of strings, and this has a boolean, true; it is left out")
     has(w, "content/a.md:3: the tag '!!' has no Latin letter or digit")
-    assert_eq(f.out("index.html"), "2024;ok;")
+    assert_eq(f.out("index.html"), "2024;3.10;ok;")
 
 @test("a section's index is not under its tags, and a term's address has the path of baseURL")
 terms_and_indexes()

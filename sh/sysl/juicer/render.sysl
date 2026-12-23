@@ -166,7 +166,7 @@ private page_date(page: Page, warnings: Buf[string]) -> PageDate
                 None ->
                     val why = "'date' must be a date such as 2026-01-31 or 2026-01-31T09:30:00+01:00; the file's is used"
 
-                    warnings.push(page.places.wrong("date", why).to_string())
+                    warnings.push(warning(page.places.wrong("date", why)))
 
     PageDate(metadata(page.path).map(_.modified).unwrap_or(Instant(0)), Offset(0), false)
 end page_date
@@ -565,23 +565,21 @@ private[juicer] struct Outputs
 
     /** Add a file made from `origin`. It replaces one that has its place, with a warning. */
     add(self, rel: string, made: Made, origin: string) -> Result[unit, BuildError] =
-        self.take(rel, made, Origin(origin, "this", self.quoted(origin), false, None))
+        self.take(rel, made, Origin(origin, "this", "", false, None))
 
     /** Add a page. Two pages in one place are an error, since a reader could reach only one. */
     add_page(self, rel: string, text: string, origin: string) -> Result[unit, BuildError] =
-        self.take(rel, Text(text), Origin(origin, "this page", self.quoted(origin), true, None))
+        self.take(rel, Text(text), Origin(origin, "this page", "", true, None))
 
     /** Add page `number` of the list of the section whose index is `origin`, at the address `url`. */
     add_slice(self, rel: string, url: string, text: string, origin: string, number: usize) -> Result[unit, BuildError]
         val what = s"page $number of "
 
-        self.take(rel, Text(text), Origin(origin, what + "this section", what + self.quoted(origin), true, Some(url)))
+        self.take(rel, Text(text), Origin(origin, what + "this section", what, true, Some(url)))
 
     /** Add a page that is made from no one file, at the address `url`. `what` is it as an error names it. */
     add_generated(self, url: string, text: string, what: string) -> Result[unit, BuildError] =
         self.take(url[1..] + "index.html", Text(text), Origin("", what, what, true, Some(url)))
-
-    private quoted(self, file: string) -> string = s"'${path_from(self.config.source, file)}'"
 
     /** Every address the site has something at, as `bare` has addresses. */
     addresses(self, pages: Buf[&Placed]) -> Set[string]
@@ -611,11 +609,15 @@ private[juicer] struct Outputs
                 self.origins.push(origin)
             Some(i) ->
                 val other = self.origins[i]
-                val both = s"${origin.here} and ${other.name} both come out at '$rel'"
 
-                if origin.page && other.page then return Err(origin.mistake(both))
+                if origin.page && other.page then
+                    val rival = other.named(path_from(self.config.source, other.file))
 
-                self.warnings.push(origin.mistake(s"$both; ${origin.here} is used").to_string())
+                    return Err(origin.mistake(s"${origin.here} and $rival both come out at '$rel'"))
+
+                val seen = other.named(path_here(other.file))
+
+                self.warnings.push(warning(origin.mistake(s"${origin.here} and $seen both come out at '$rel'; ${origin.here} is used")))
                 self.files[i] = Output(rel, made)
                 self.origins[i] = origin
 
@@ -628,9 +630,11 @@ private[juicer] struct Origin
     /** The file, or nothing where there is not one alone. */
     file: string
 
-    /** What to call it in an error about that file, and in one about another. */
+    /** What to call it in an error about that file. */
     here: string
-    name: string
+
+    /** What to call it in an error about another: the whole of that, or what goes before the file. */
+    what: string
 
     /** Whether it is a page, no two of which may have one place. */
     page: bool
@@ -638,6 +642,9 @@ private[juicer] struct Origin
     /** Its address, where that is known here. */
     url: Option[string]
 
-    private[juicer] mistake(self, message: string) -> BuildError =
+    /** It in an error about another, its file being shown as `file`. */
+    private named(self, file: string) -> string = if self.file == "" then self.what else s"${self.what}'$file'"
+
+    private mistake(self, message: string) -> BuildError =
         if self.file == "" then mistake(message) else mistake_in(self.file, message)
 end Origin

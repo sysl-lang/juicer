@@ -2,7 +2,7 @@ module sh.sysl.juicer
 @tests
 
 import sysl.buf.{Buf, buf}
-import sysl.fs.{entries, exists, is_dir, is_link, make_dir_all, read_text, remove_dir_all, remove_file, symlink, temp_dir, write_text}
+import sysl.fs.{current_dir, entries, exists, set_current_dir, is_dir, is_link, make_dir_all, read_text, remove_dir_all, remove_file, symlink, temp_dir, write_text}
 import sysl.path.{join, parent}
 import sysl.process.{Var, capture}
 import sysl.text.{Search, split}
@@ -545,6 +545,52 @@ upgrade_refusals()
     assert(upgrade(f, ThemeUpgradeOptions(".", Some("nowhere"), None)).contains("there is no 'url'"))
     assert(upgrade(f, ThemeUpgradeOptions(".", Some("number"), None)).contains("themes/number/.juicer-theme.toml:2: 'url' must be a string"))
     assert_eq(upgrade(f, everything()), "not upgraded: broken, nowhere, number")
+
+@test("a warning from a theme command names its file from the current directory")
+theme_warnings_from_here()
+    val made = empty_fixture()
+    val r = theme_repo()
+
+    defer made.remove()
+    defer r.remove()
+
+    val back = current_dir().expect("a current directory")
+
+    defer go(back)
+
+    go(made.dir)
+
+    val f = Fixture(current_dir().expect("a current directory"))
+
+    f.write("site.toml", "title = \"S\"\n")
+    f.write("themes/broken/.juicer-theme.toml", "url = \n")
+
+    val h = listening()
+
+    assert_eq(upgrade(f, everything(), h), "not upgraded: broken")
+    assert(h.warnings().starts_with("theme 'broken' was not upgraded: themes/broken/.juicer-theme.toml:1: "), h.warnings())
+
+    // What stops the chain of a theme that was added: its own `theme.toml`, and a parent's.
+    r.write("theme.toml", "inherits = 3\n")
+    _ = r.commit()
+
+    val own = listening()
+
+    assert_eq(outcome(add_theme_from(f.config().expect("a configuration"), asking(r.dir), own.console())), "done")
+    assert(own.warnings().starts_with("themes/minty/theme.toml:1: 'inherits' must be"), own.warnings())
+
+    r.write("theme.toml", "inherits = \"up\"\n")
+    _ = r.commit()
+    f.write("themes/up/theme.toml", "inherits = 3\n")
+
+    val above = listening()
+
+    assert_eq(outcome(add_theme_from(f.config().expect("a configuration"), asking(r.dir) with { force = true },
+                                     above.console())), "done")
+    assert(above.warnings().starts_with("themes/up/theme.toml:1: 'inherits' must be"), above.warnings())
+end theme_warnings_from_here
+
+private go(dir: string) = set_current_dir(dir).expect("a directory to work in")
 
 @test("an added theme that inherits themes that are not installed is installed, and names them")
 missing_parents_are_named()

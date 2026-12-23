@@ -483,7 +483,8 @@ static_and_pages()
     assert_eq(f.out("index.html"), "page")
     assert_eq(f.out("deep/x.txt"), "{{ not a template")
     assert_eq(warnings.len(), 1)
-    has(warnings[0], "content/_index.md: this page and 'static/index.html' both come out at 'index.html'; this page is used")
+    has(warnings[0], "content/_index.md: this page and '")
+    has(warnings[0], "static/index.html' both come out at 'index.html'; this page is used")
 end static_and_pages
 
 @test("markdownify writes Markdown as the pages have it")

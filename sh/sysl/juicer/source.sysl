@@ -136,11 +136,17 @@ read_site(config: Config, destination: string, drafts: bool = false) -> Result[S
     read_content(config, content, hidden, written, assets)?
 
     // Before the drafts are left out: a section may pass `draft` down, and may be one itself.
-    pass_down(written, warnings)
+    pass_down(written, warnings)?
 
     val pages: Buf[&Page] = buf()
 
-    for p in written do if drafts || !p.is_draft() then pages.push(p)
+    for p in written
+        p.front.get("draft").and_then(bad_draft) match
+            // What is inherited has been checked where it is written, so this is the page's own.
+            Some(why) -> return Err(p.places.wrong("draft", why))
+            None -> ()
+
+        if drafts || !p.is_draft() then pages.push(p)
 
     val found = Overlay(map(), map(), map(), buf(), map(), buf())
 
@@ -407,12 +413,12 @@ theme_chain(config: Config, warnings: Buf[string]) -> Result[[]Theme, BuildError
         if is_dir(root) then
             add_theme(config, name, [], out)?
         else
-            val why = s"the theme '$name' is not installed: there is no directory $root"
+            val why = s"the theme '$name' is not installed: there is no directory ${path_here(root)}"
             val settings = config.settings
 
-            warnings.push((settings.node("theme") match
+            warnings.push(warning(settings.node("theme") match
                 Some(n) -> settings.wrong_at("theme", part_named(n, name), why)
-                None -> mistake(why)).to_string())
+                None -> mistake(why)))
 
     Ok(out.into_view())
 end theme_chain
@@ -444,7 +450,7 @@ private add_theme(config: Config, name: string, path: []const string, out: Buf[T
             return Err(wrong(s"theme cycle: ${here.join(" → ")} → $parent"))
 
         if !is_dir(theme_root(config, parent)) then
-            return Err(wrong(s"theme '$name' inherits '$parent', which is not installed: there is no directory ${theme_root(config, parent)}"))
+            return Err(wrong(s"theme '$name' inherits '$parent', which is not installed: there is no directory ${path_here(theme_root(config, parent))}"))
 
         add_theme(config, parent, here.view(), out)?
 

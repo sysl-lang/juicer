@@ -126,7 +126,7 @@ private upgrade_all(c: Config, root: string, git_ref: Option[string], console: C
                 console.say(s"skipped theme '$name', which has no record of where it came from; ${reinstall(name)}")
             Err(e) ->
                 failed.push(name)
-                console.warn(s"theme '$name' was not upgraded: $e")
+                console.warn(s"theme '$name' was not upgraded: ${warning(e)}")
 
     console.say(s"themes: $upgraded upgraded, $skipped skipped, ${failed.len()} failed")
 
@@ -161,7 +161,7 @@ private report_parents(c: Config, name: string, console: Console)
     val missing = missing_parents(c, name) match
         Ok(names) -> names
         Err(e) ->
-            console.warn(e.to_string())
+            console.warn(warning(e))
             return
 
     for p in missing do
@@ -171,7 +171,7 @@ private report_parents(c: Config, name: string, console: Console)
         // The parents are there, so what is left to find is further up: a parent's own parent.
         theme_chain(c with { themes = [name] }, buf()) match
             Ok(_) -> ()
-            Err(e) -> console.warn(e.to_string())
+            Err(e) -> console.warn(warning(e))
 end report_parents
 
 private missing_parents(c: Config, name: string) -> Result[Buf[string], BuildError]
@@ -374,12 +374,12 @@ private[juicer] put_in_place(fresh: string, target: string, console: Console) ->
         Err(e) ->
             rename(aside, target) match
                 Ok(_) -> Err(refused(target, e))
-                Err(_) -> Err(mistake_in(target, s"${e.message()}; the theme that was here is now in $aside"))
+                Err(_) -> Err(mistake_in(target, s"${e.message()}; the theme that was here is now in ${path_here(aside)}"))
 end put_in_place
 
 private clear_away(dir: string, console: Console) = remove_dir_all(dir) match
     Ok(_) -> ()
-    Err(e) -> console.warn(s"$dir could not be removed: ${e.message()}")
+    Err(e) -> console.warn(s"${path_here(dir)} could not be removed: ${e.message()}")
 
 // ## Fetching
 
