@@ -2,7 +2,7 @@ name: Release
 
 # A tag `v1.2.3` builds and tries the packages as every push does, and then makes the GitHub release
 # with them. The notes are docs/releases/1.2.3.md. A release that is there already keeps its notes and
-# has its packages replaced.
+# has its packages replaced. juicer.build is deployed last.
 on:
   push:
     tags: ['v[0-9]*']
@@ -74,3 +74,12 @@ jobs:
         with:
           name: formula
           path: dist/juicer.rb
+
+  # juicer.build describes the last release, so it changes with one. The site is the one that the `site` job
+  # of the build made from this tag.
+  site:
+    needs: publish
+    uses: ./.github/workflows/deploy-site.yml
+    permissions:
+      pages: write
+      id-token: write

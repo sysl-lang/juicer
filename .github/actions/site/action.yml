@@ -1,0 +1,34 @@
+name: The site
+description: Builds and checks juicer.build with a packaged juicer, on Linux arm64, and uploads it for GitHub Pages.
+
+inputs:
+  package:
+    description: The package, juicer-<version>-linux-arm64.tar.gz. A pattern may name it.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Install juicer
+      shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+      run: |
+        sudo apt-get update -q
+        sudo apt-get install -y -q libavif16 liblcms2-2 libonig5 libuv1t64 libwebp7 libyaml-0-2
+        sudo tar -xzf $PACKAGE -C /usr/local --strip-components=1
+        juicer --version
+
+    # Without them juicer publishes the style sheets and scripts that lie in the themes ready made, and
+    # says so in a warning, which build-site.sh refuses.
+    - name: Install sass and esbuild
+      shell: bash
+      run: npm install --global sass esbuild
+
+    - name: Build and check the site
+      shell: bash
+      run: bin/build-site.sh _site https://juicer.build/
+
+    - uses: actions/upload-pages-artifact@v5
+      with:
+        path: _site

@@ -1,0 +1,43 @@
+name: Site
+
+# Publishes juicer.build between releases, by hand, from the Actions tab or with
+#
+#   gh workflow run site.yml --ref v1.2.3        the pages of a release, as they were: to go back to them
+#   gh workflow run site.yml --ref stable        the branch `stable`, cut from the last release's tag, with
+#                                                corrections to its pages
+#
+# It takes no other branch, since the site describes what is released, and builds the pages with the
+# released juicer of their version. A release publishes the site itself.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/stable'
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Fetch the released juicer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag=v$(packaging/version.sh)
+          gh release download "$tag" --dir dist --pattern '*-linux-arm64.tar.gz' --pattern SHA256SUMS
+          cd dist
+          sha256sum --check --ignore-missing SHA256SUMS
+
+      - uses: ./.github/actions/site
+        with:
+          package: dist/juicer-*-linux-arm64.tar.gz
+
+  deploy:
+    needs: build
+    uses: ./.github/workflows/deploy-site.yml
+    permissions:
+      pages: write
+      id-token: write

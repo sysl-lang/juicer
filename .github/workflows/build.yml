@@ -95,6 +95,24 @@ jobs:
       - name: Try it
         run: packaging/smoke.sh /usr/local
 
+  # All of juicer.build, by the package just built, as a release publishes it. It fails on a warning and on
+  # a link that leads to nothing. Release deploys the artifact; from a push it is there to be looked at.
+  site:
+    needs: build
+    runs-on: ubuntu-26.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: juicer-linux-arm64
+          path: dist
+
+      - uses: ./.github/actions/site
+        with:
+          package: dist/juicer-*-linux-arm64.tar.gz
+
   formula:
     name: formula on ${{ matrix.runner }}
     needs: build
