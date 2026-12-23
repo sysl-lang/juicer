@@ -1,8 +1,6 @@
 {{ // Tag cloud — every tag in the site, sized by usage count.
    //
-   // Sizing strategy: linear interpolation between 0.85rem (least-used)
-   // and 1.5rem (most-used). Tags with count >= maxCount land at the
-   // top of the range; tags with count == 1 land at the bottom.
+   // Each note that has the tag adds 0.04rem to a size of 0.85rem.
    //
    // Renders nothing when there are zero tags. }}
 {{ if .site.tags }}

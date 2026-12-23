@@ -10,7 +10,7 @@ This page is the placeholder for the live juicerwiki demo. When the docs site is
 
 "Field Notes" — a small wiki of computing notes that link to each other:
 
-- **Backlinks panel** at the bottom of every note. Open [Zettelkasten](https://example.com) and see who points there.
+- **Backlinks panel** at the bottom of every note. Open "Zettelkasten" and see who points there.
 - **Tag cloud** on the home page sized by usage count.
 - **Tag archives** at `/tags/<slug>/`.
 - **Search modal** — open with `Cmd/Ctrl-K`, type any substring.

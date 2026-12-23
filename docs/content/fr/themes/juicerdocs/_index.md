@@ -22,11 +22,11 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerd
 - Barre supérieure collante avec logo, recherche, lien GitHub et bascule de thème.
 - Mode clair + sombre piloté par les propriétés CSS personnalisées (basculable
   depuis la barre supérieure ; préférence système à la première visite).
-- Traitement de héros pour la page d'accueil (titre en dégradé, grille de cartes de
-  fonctionnalités, boutons d'appel à l'action).
+- Traitement de héros pour la page d'accueil (titre avec un dégradé, une carte par
+  section, boutons d'appel à l'action).
 - 16 shortcodes — voir [Shortcodes](/fr/concepts/shortcodes/) pour l'ensemble complet.
-- Recherche côté client propulsée par `/search.json` (toujours émis par juicer ;
-  voir [recherche](/fr/getting-started/quickstart/) pour l'intégration).
+- Recherche côté client propulsée par `/search.json`, que juicer écrit pour chaque
+  site.
 - Rail droit « Sur cette page » avec auto-surbrillance au défilement
   (piloté par IntersectionObserver).
 - Superposition de barre latérale mobile avec arrière-plan, s'ouvre sur le bouton

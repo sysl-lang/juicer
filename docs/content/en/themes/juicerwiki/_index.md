@@ -17,10 +17,10 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerw
 
 ## What's in the box
 
-The unit of content is a **note** — a single markdown file under `content/`, named after its slug. Notes are short and atomic; they link to each other freely; the link graph is what holds the wiki together. The home page is a tag cloud plus a list of recent notes. Tag-archive pages (`/tags/<slug>/`) ship as a free bonus.
+The unit of content is a **note** — a single markdown file under `content/`, named after its slug. Notes are short and atomic; they link to each other freely; the link graph is what holds the wiki together. The home page is a tag cloud plus a list of the thirty newest notes that have a date. Tag-archive pages (`/tags/<slug>/`) ship as a free bonus.
 
 - **Backlinks panel** on every note (and section-index page) — thin `{title, url, summary}` records sorted by referrer title. Renders nothing when no other page links here.
-- **Tag cloud** on the home page sized by usage count via CSS calc on a `data-count` attribute.
+- **Tag cloud** on the home page sized by usage count.
 - **Client-side search modal** (`Cmd/Ctrl-K`) over `search.json` — fetches lazily on first open, substring-matches title + summary + body.
 - **Light + dark mode** — cream paper / walnut ink vs deep walnut / cream ink. Pre-paint apply script in `<head>`.
 - **Flat URL scheme by default**, but the folder layout still works for the rare nested section.
@@ -40,7 +40,7 @@ Body in markdown. Link liberally — [other notes](/atomic-notes/) end up
 in your backlinks panel automatically.
 ```
 
-Only `title` is required. `date` controls home-page recency ordering. `tags:` (or single string) drives the tag cloud and tag-archive pages. `summary` is shown in the home list, in `<meta name="description">`, and in *other notes'* backlinks panels.
+Only `title` is required. `date` puts a note in the home page's list, which has the newest first; a note without one is not in it. `tags:` (a list or a single string) drives the tag cloud and tag-archive pages. `summary` is shown under the note's title, in the home list, in `<meta name="description">`, and in *other notes'* backlinks panels.
 
 ## When to pick juicerwiki vs juicerstudy
 

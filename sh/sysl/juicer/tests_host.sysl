@@ -619,7 +619,7 @@ private unknown_in(host: Host, t: squiggly.Template) -> Buf[string]
 
 @test("the themes' templates are all there")
 themes_complete()
-    assert_eq(theme_templates().len(), 201usize)
+    assert_eq(theme_templates().len(), 202usize)
 
 @test("a name that nothing defines is found wherever it is in a template")
 unknown_names()

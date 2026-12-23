@@ -12,7 +12,7 @@ doc comments.
 That inheritance is the whole design. An API section and a hand-written guide on
 one site have to read as one site, and the reliable way to fail at that is to
 build two independent themes and try to keep them matching. juicerapi ships no
-palette, no fonts and no spacing scale — every value in it is one of juicerdocs'
+palette and no fonts — every colour and every face in it is one of juicerdocs'
 tokens, so a `[juicerdocs] brand = …` line in `site.toml` restyles the guides and
 the API pages together, and neither can drift.
 
@@ -49,16 +49,17 @@ not ask it to change.
 
 ## The generated Markdown is the contract
 
-The theme styles four shapes and nothing else:
+The theme styles four shapes:
 
 | Markdown | Becomes |
 |---|---|
 | `## Functions` | a kind-group label — the signposts on a long page |
-| `### \`push\`` | one symbol entry, separated by a rule |
+| ``### `push` `` | one symbol entry, separated by a rule |
 | a fenced block directly under a symbol | that symbol's signature, given the brand rail |
 | a pipe table | the parameter, field or variant table |
 
-Plus `## Index` at the top, whose links become pills.
+Plus `## Index` at the top, whose links become pills, and a paragraph that opens
+in bold, such as `**Returns**`, whose bold words become a small label.
 
 **None of that needs a wrapper `<div>` or a CSS class, and that is deliberate.**
 The point of generating Markdown rather than a self-contained HTML site is that

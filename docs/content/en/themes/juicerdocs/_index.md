@@ -22,11 +22,11 @@ juicer theme add https://github.com/sysl-lang/juicer.git --subdir themes/juicerd
 - Sticky topbar with logo, search, GitHub link, and theme toggle.
 - Light + dark mode driven by CSS custom properties (toggleable from
   the topbar; system preference on first visit).
-- Hero treatment for the home page (gradient title, feature-card grid,
-  CTA buttons).
+- Hero treatment for the home page (title with a gradient, a card for
+  each section, CTA buttons).
 - 16 shortcodes — see [Shortcodes](/concepts/shortcodes/) for the full set.
-- Client-side search powered by `/search.json` (always emitted by
-  juicer; see [search](/getting-started/quickstart/) for the integration).
+- Client-side search powered by `/search.json`, which juicer writes for
+  every site.
 - "On this page" right rail with auto-highlight on scroll
   (IntersectionObserver-driven).
 - Mobile sidebar overlay with backdrop, opens on the topbar's hamburger.

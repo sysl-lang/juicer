@@ -1,0 +1,30 @@
+{{ // The theme's style sheet, the site's own after it, and the settings of
+   // `[juicerwiki]`. Every page has them through this partial, the tag pages and
+   // the 404 page included, which do not use the head of the others.
+   //
+   // A `brand` or `brandSoft` without its `Dark` is for the light palette alone: a
+   // heading in a dark ink would not be seen on the dark ground. }}
+<link rel="stylesheet" href="{{ relURL '/juicerwiki.css' }}">
+
+{{ if .site.customCSS }}{{ for css <- .site.customCSS }}<link rel="stylesheet" href="{{ relURL css }}">
+{{ end }}{{ end }}
+
+{{ if .site.juicerwiki }}
+<style>
+  :root {
+    {{ if .site.juicerwiki.brand }}--brand: {{ .site.juicerwiki.brand }};{{ end }}
+    {{ if .site.juicerwiki.brandStrong }}--brand-strong: {{ .site.juicerwiki.brandStrong }};{{ end }}
+    {{ if .site.juicerwiki.brandSoft }}--brand-soft: {{ .site.juicerwiki.brandSoft }};{{ end }}
+    {{ if .site.juicerwiki.accent }}--accent: {{ .site.juicerwiki.accent }};{{ end }}
+    {{ if .site.juicerwiki.fontSans }}--font-sans: {{ .site.juicerwiki.fontSans }};{{ end }}
+    {{ if .site.juicerwiki.fontSerif }}--font-serif: {{ .site.juicerwiki.fontSerif }};{{ end }}
+    {{ if .site.juicerwiki.fontMono }}--font-mono: {{ .site.juicerwiki.fontMono }};{{ end }}
+  }
+  [data-theme="dark"] {
+    {{ if .site.juicerwiki.brandDark }}--brand: {{ .site.juicerwiki.brandDark }};{{ else }}--brand: var(--ink);{{ end }}
+    {{ if .site.juicerwiki.brandStrongDark }}--brand-strong: {{ .site.juicerwiki.brandStrongDark }};{{ end }}
+    {{ if .site.juicerwiki.brandSoftDark }}--brand-soft: {{ .site.juicerwiki.brandSoftDark }};{{ else }}--brand-soft: var(--surface-soft);{{ end }}
+    {{ if .site.juicerwiki.accentDark }}--accent: {{ .site.juicerwiki.accentDark }};{{ end }}
+  }
+</style>
+{{ end }}

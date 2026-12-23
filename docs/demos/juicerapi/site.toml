@@ -26,7 +26,6 @@
 #   juicer serve -s docs/demos/juicerapi
 
 title       = "Bristle"
-tagline     = "API reference"
 description = "Generated API reference for Bristle, a small text and buffer library — a demo of the juicerapi theme."
 baseURL     = "http://localhost:8080"
 
@@ -34,10 +33,6 @@ themeDir = "../../../themes"
 theme    = "juicerapi"
 
 htmlDir = ""
-
-[[topnav]]
-label = "API"
-url   = "/"
 
 [juicerdocs]
 # juicerapi defines no palette of its own — it reads juicerdocs' tokens, so
