@@ -20,6 +20,7 @@ jobs:
         include:
           # A program runs on the macOS it was built on and later ones, so this is the oldest that Homebrew
           # supports fully.
+          - { platform: macos-arm64, runner: macos-15 }
           # The packages libavif 0.2.0 and libuv 0.1.25 use names that came with libavif 1.1 and libuv
           # 1.49, and Ubuntu 24.04 has libavif 1.0 and libuv 1.48. The `tarball` job shows on which
           # systems the program runs.
