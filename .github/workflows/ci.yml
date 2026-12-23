@@ -2,8 +2,7 @@ name: CI
 
 on:
   push:
-    # `ship` is here only while the workflows are being written.
-    branches: [dev, ship]
+    branches: [dev]
   pull_request:
 
 permissions:
