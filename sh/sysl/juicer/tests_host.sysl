@@ -10,7 +10,7 @@ import sysl.path.parent
 import sysl.text.Search
 
 /** The host of a fixture's site, whose Markdown is one paragraph whatever it is given. */
-host_of(f: Fixture) -> Host = host_for(f.site(), s -> s"<p>$s</p>\n") match
+host_of(f: Fixture) -> Host = host_for(f.site(), s -> s"<p>$s</p>\n", f.destination(), no_assets()) match
     Ok(h) -> h
     Err(e) -> panic(s"the host should be made: $e")
 
@@ -416,7 +416,7 @@ i18n_mistyped()
     defer f.remove()
 
     f.write("i18n/en.toml", "b = \"B\"\na = 3\n")
-    host_for(f.site(), s -> s) match
+    host_for(f.site(), s -> s, f.destination(), no_assets()) match
         Ok(_) -> panic("the words should be refused")
         Err(e) -> assert_eq(told(f, Err(e)), "i18n/en.toml:2: 'a' must be a string")
 
@@ -599,7 +599,7 @@ unknown_names()
     found.sort_stable()
     assert_eq(found.join(" "), "five four one seven six three two xs")
 
-@test("every template of the bundled themes parses, and calls only functions that are defined or still to come")
+@test("every template of the bundled themes parses, and calls only functions that are defined")
 themes_parse()
     val f = fixture()
 
@@ -619,5 +619,4 @@ themes_parse()
 
     names.sort_stable()
 
-    // The image variants define these. `imageDims`, which no theme calls, is theirs too.
-    assert_eq(names.join(" "), "imageVariants srcset")
+    assert_eq(names.join(" "), "")

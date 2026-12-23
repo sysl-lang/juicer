@@ -22,8 +22,8 @@ import sysl.time.{Instant, Offset, at_offset, date_text, day_of, from_offset, mo
 //     lay_out         a page in its layouts
 //
 // Every page is through one step before any page begins the next, so that a template can ask of any
-// page whatever is known of its own. Nothing here writes a file: `publish` does that, once all of the
-// site has been made.
+// page whatever is known of its own. `publish` writes the files, once all of the site has been made; what
+// is written before that is copies of images alone.
 
 /** A file of the finished site: where it goes in the destination, and what is in it. */
 struct Output
@@ -35,16 +35,31 @@ enum Made
     Text(text: string)
     /** What is in this file. */
     Copy(path: string)
+    /** These bytes. */
+    Bytes(bytes: []const u8)
+    /** What is at its place in the destination already, as a copy of an image is from the moment it is made. */
+    Kept
 
-/** Make every file of `site`: the static files, the pages, the templates that are neither, and the files
- * generated from the whole, which have `now` where their format asks for a time and there is no other. A page
- * dated after `now` is left out unless `future` asks for it. Warnings are added to `warnings`, those
- * that reading the site gave not being repeated.
+/** Make every file of `site`: the static files, the assets, the pages, the templates that are neither, the
+ * files generated from the whole, which have `now` where their format asks for a time and there is no other,
+ * and the copies of images. A page dated after `now` is left out unless `future` asks for it. Warnings are
+ * added to `warnings`, those that reading the site gave not being repeated.
+ *
+ * `destination` is where the site will be. Only copies of images are written there by this, beside the site
+ * that is there, so that those an earlier build made, even one that failed, need not be made again.
  */
-render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Result[[]Output, BuildError]
+render_site(site: Site, destination: string, future: bool, now: Instant,
+            warnings: Buf[string]) -> Result[[]Output, BuildError]
     val config = site.config
     val markup = site_markup(config, read_grammars(config, site.themes, warnings)?)
-    val host = host_for(site, site_markdown(config, markup))?
+    val assets = build_assets(site)?
+
+    warnings.extend(assets.warnings)
+
+    val host = host_for(site, site_markdown(config, markup), destination, assets)?
+
+    defer warnings.extend(host.images.warnings.view())
+
     val placed = place_pages(config, parse_pages(host, markup, future, now, warnings)?, warnings)?
     val links = resolve_links(config, placed)
     val pages = describe_pages(config, markup, placed)?
@@ -64,9 +79,11 @@ render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Re
     // Again, for the summaries in them.
     set_backlinks(linked, pages)
 
-    val out = Outputs(config, buf(), buf(), map(), warnings)
+    val out = Outputs(config, buf(), buf(), map(), set(), warnings)
 
     for f in site.static_files do out.add(f.rel, Copy(f.path), f.path)?
+
+    for f in assets.files do out.add_asset(f, site.themes)?
 
     for i in 0..<pages.len()
         out.add_page(pages[i].place.file, lay_out(host, *pages[i], finished[i], graph.section_of(*placed[i]).data, whole)?, pages[i].parsed.page.path)?
@@ -78,6 +95,10 @@ render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Re
         out.add(f.rel, Text(host.render(host.template(f.path)?, data)?), f.path)?
 
     val generated = add_generated(host, out, graph, pages, finished, whole, now)?
+
+    // Last, since any template may have asked for one.
+    for (rel, image) in host.images.copies do out.add(rel, Kept, image)?
+
     val known = out.addresses(placed)
 
     for url in generated do _ = known.add(bare(url))
@@ -552,12 +573,31 @@ private[juicer] struct Outputs
     /** The file each of them was made from, and whether that is a page. */
     origins: Buf[(string, bool)]
     places: Map[string, usize]
+
+    /** The places of the assets. */
+    assets: Set[string]
     warnings: Buf[string]
 
     /** Add a file made from `origin`. It replaces one that has its place, with a warning. */
     add(self, rel: string, made: Made, origin: string) -> Result[unit, BuildError] = self.take(rel, made, origin, false)
 
-    /** Add a page. Two pages in one place are an error, since a reader could reach only one. */
+    /** Add an asset. It replaces a static file of a theme's without a word, since a theme has its style
+     * sheet and script ready-made for the sites that do not build them.
+     */
+    add_asset(self, f: BuiltFile, themes: []const Theme) -> Result[unit, BuildError]
+        _ = self.assets.add(f.rel)
+
+        self.places.get(f.rel) match
+            Some(i) if themes.iter().any(t -> path_from(t.root, self.origins[i].0) != self.origins[i].0) ->
+                self.files[i] = Output(f.rel, Bytes(f.bytes))
+                self.origins[i] = (f.from, false)
+                Ok(())
+            _ -> self.add(f.rel, Bytes(f.bytes), f.from)
+    end add_asset
+
+    /** Add a page. Two pages in one place, or a page and an asset, are an error, since a reader could
+     * reach only one.
+     */
     add_page(self, rel: string, text: string, origin: string) -> Result[unit, BuildError] =
         self.take(rel, Text(text), origin, true)
 
@@ -587,9 +627,9 @@ private[juicer] struct Outputs
                 self.origins.push((origin, page))
             Some(i) ->
                 val (other, was_page) = self.origins[i]
-                val rival = path_from(self.config.source, other)
+                val rival = path_here(other)
 
-                if page && was_page then
+                if page && (was_page || self.assets.has(rel)) then
                     return Err(mistake_in(origin, s"this page and '$rival' both come out at '$rel'"))
 
                 self.warnings.push(warning(mistake_in(origin, s"this and '$rival' both come out at '$rel'; this is used")))

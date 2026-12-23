@@ -1,0 +1,813 @@
+module sh.sysl.juicer
+@tests
+
+import sh.sysl.libavif
+import sh.sysl.libwebp
+import sh.sysl.png.deflate
+import sh.sysl.squiggly
+import sh.sysl.stb
+import sysl.buf.{Buf, buf}
+import sysl.fs.{entries, exists, make_dir_all, read_bytes, write_bytes}
+import sysl.path.{join, parent}
+import sysl.text.{Search, split, str_builder}
+
+// ## Fixtures
+
+/** Bytes built up a piece at a time. */
+private struct Bytes
+    b: Buf[u8]
+
+    text(self, s: string) -> Bytes
+        self.b.extend(s.bytes)
+        self
+
+    raw(self, xs: []const u8) -> Bytes
+        self.b.extend(xs)
+        self
+
+    /** `v` in `n` bytes, the most significant first. */
+    be(self, v: usize, n: usize) -> Bytes
+        for i in 0..<n do self.b.push(u8((v >> ((n - 1 - i) * 8)) & 0xFF))
+
+        self
+
+    le(self, v: usize, n: usize) -> Bytes
+        for i in 0..<n do self.b.push(u8((v >> (i * 8)) & 0xFF))
+
+        self
+
+    done(self) -> []const u8 = self.b.into_view()
+end Bytes
+
+private bytes() -> Bytes = Bytes(buf())
+
+/** Four quarters, red and green over blue and white, `channels` to a pixel. With four, `alpha` is that
+ * of the top left quarter and the rest is opaque.
+ */
+private quarters(width: int, height: int, channels: usize = 3, alpha: u8 = 255) -> []const u8
+    val out: Buf[u8] = buf()
+
+    for y in 0..<height
+        for x in 0..<width
+            val left = x < width / 2
+            val top = y < height / 2
+
+            out.push(if left == top then 255 else 0)
+            out.push(if left then 0 else 255)
+            out.push(if top then 0 else 255)
+
+            if channels == 4 then out.push(if left && top then alpha else 255)
+
+    out.into_view()
+end quarters
+
+private png_of(width: int, height: int, channels: int = 3, alpha: u8 = 255) -> []const u8 =
+    kept(stb.encode_png(quarters(width, height, usize(channels), alpha), width, height, channels).unwrap().bytes())
+
+private jpeg_of(width: int, height: int) -> []const u8 =
+    kept(stb.encode_jpg(quarters(width, height), width, height, 3, 95).unwrap().bytes())
+
+private kept(b: []const u8) -> []const u8 = bytes().raw(b).done()
+
+/** The header of a PNG and nothing after it. */
+private png_start(width: usize, height: usize) -> []const u8 =
+    bytes().be(0x89504E470D0A1A0A, 8).be(13, 4).text("IHDR").be(width, 4).be(height, 4).be(0x0802000000, 5).done()
+
+/** `png` with a chunk of its own after the header. */
+private with_chunk(png: []const u8, kind: string, data: []const u8) -> []const u8 =
+    bytes().raw(png[0..<33]).be(data.len, 4).text(kind).raw(data).be(0, 4).raw(png[33..]).done()
+
+/** `jpeg` with a segment of its own at the front. */
+private with_segment(jpeg: []const u8, marker: u8, data: []const u8) -> []const u8 =
+    bytes().raw(jpeg[0..<2]).be(0xFF, 1).be(usize(marker), 1).be(data.len + 2, 2).raw(data).raw(jpeg[2..]).done()
+
+/** EXIF data that holds an orientation, after another entry. */
+private exif(orientation: usize, big: bool) -> []const u8
+    val b = bytes().text("Exif\0\0")
+
+    if big then
+        b.text("MM").be(42, 2).be(8, 4).be(2, 2)
+            .be(0x0100, 2).be(3, 2).be(1, 4).be(9, 2).be(0, 2)
+            .be(0x0112, 2).be(3, 2).be(1, 4).be(orientation, 2).be(0, 2).be(0, 4).done()
+    else
+        b.text("II").le(42, 2).le(8, 4).le(2, 2)
+            .le(0x0100, 2).le(3, 2).le(1, 4).le(9, 2).le(0, 2)
+            .le(0x0112, 2).le(3, 2).le(1, 4).le(orientation, 2).le(0, 2).le(0, 4).done()
+end exif
+
+private val SRGB_PRIMARIES: [9]usize = [0x6FA2, 0x38F5, 0x0390, 0x6299, 0xB785, 0x18DA, 0x24A0, 0x0F84, 0xB6CF]
+private val P3_PRIMARIES: [9]usize = [0x83DF, 0x3DBF, 0xFFFFFFBB, 0x4ABF, 0xB137, 0x0AB9, 0x2838, 0x110B, 0xC8B9]
+
+private gamma_curve(times_256: usize) -> []const u8 = bytes().text("curv").be(0, 4).be(1, 4).be(times_256, 2).be(0, 2).done()
+
+/** sRGB's own curve, as the formula that profiles write it in. */
+private srgb_curve() -> []const u8 =
+    bytes().text("para").be(0, 4).be(3, 2).be(0, 2).be(0x26666, 4).be(0xF2A7, 4).be(0x0D59, 4).be(0x13D0, 4).be(0x0A5B, 4).done()
+
+/** A colour profile with these primaries, one curve for all three, and a name. */
+private profile(name: string, primaries: []const usize, curve: []const u8) -> []const u8
+    val desc = bytes().text("desc").be(0, 4).be(name.len + 1, 4).text(name).be(0, 1).done()
+    val head = bytes().be(0, 16).text("RGB ").be(0, 108).be(7, 4)
+    val body = bytes()
+    val first: usize = 132 + 7 * 12
+
+    for (tag, data) in [("desc", desc), ("rXYZ", xyz(primaries[0..<3])), ("gXYZ", xyz(primaries[3..<6])),
+                        ("bXYZ", xyz(primaries[6..<9])), ("rTRC", curve), ("gTRC", curve), ("bTRC", curve)]
+        head.text(tag).be(first + body.b.len(), 4).be(data.len, 4)
+        body.raw(data)
+
+    head.raw(body.done()).done()
+end profile
+
+private xyz(v: []const usize) -> []const u8 = bytes().text("XYZ ").be(0, 4).be(v[0], 4).be(v[1], 4).be(v[2], 4).done()
+
+private p3_profile() -> []const u8 = profile("Display P3", P3_PRIMARIES, srgb_curve())
+private srgb_profile() -> []const u8 = profile("mine", SRGB_PRIMARIES, srgb_curve())
+
+private icc_chunk(p: []const u8) -> []const u8 = bytes().text("icc\0\0").raw(deflate.zlib(p).into_view()).done()
+
+private place(f: Fixture, rel: string, b: []const u8)
+    val file = join(f.dir, rel)
+
+    make_dir_all(parent(file).expect("a file in a directory")).expect("a directory")
+    write_bytes(file, b).expect("a file")
+
+/** A file under `testdata`. */
+private testdata(rel: string) -> string
+    val here = __FILE__
+
+    here[0..<here.last_index_of("/sh/sysl/juicer/").expect("this file sits under sh/sysl/juicer")] + "/testdata/" + rel
+
+private sample(name: string) -> []const u8 = read_bytes(testdata("images/" + name)).expect(s"the sample $name")
+
+private val ON = "[images]\nenabled = true\n"
+
+/** The images of a site that has the one image `name`, in its static directory. */
+private images_with(f: Fixture, name: string, b: []const u8) -> Images
+    place(f, "static/" + name, b)
+    host_of(f).images
+
+private made(f: Fixture, images: Images, name: string) -> ImageSet = images.variants(name, "") match
+    Ok(s) -> s
+    Err(e) -> panic(s"the copies should be made: $e")
+
+/** What is wrong with an image when copies of it are wanted, its file named from the site. */
+private refusal(f: Fixture, images: Images, name: string) -> string = images.variants(name, "") match
+    Ok(_) -> "nothing"
+    Err(e) -> e.seen_from(f.config().unwrap().source).to_string()
+
+private file_of(f: Fixture, v: Variant) -> string = join(f.config().unwrap().at("public"), v.url.trim_start_matches("/"))
+
+private bytes_of(f: Fixture, v: Variant) -> []const u8 = read_bytes(file_of(f, v)).expect("the copy's file")
+
+/** `format width`, for every copy in order. */
+private listed(set: ImageSet) -> string
+    val out: Buf[string] = buf()
+
+    for v in set.variants do out.push(s"${v.format} ${v.width}")
+
+    out.join(", ")
+
+private the(set: ImageSet, format: string, width: int) -> Variant
+    for v in set.variants do if v.format == format && v.width == width then return v
+
+    panic(s"there is no $format copy $width wide")
+
+/** An image's width and height, and the colours of its four quarters: `48x32 RGBW`. */
+private look(b: []const u8) -> string
+    val kind = image_kind(b).expect("an image")
+    val (w, h, px) = kind match
+        ImageKind.Webp ->
+            val i = libwebp.decode_rgb(b).unwrap()
+
+            (i.width, i.height, kept(i.pixels()))
+        ImageKind.Avif ->
+            val i = libavif.decode_rgb(b).unwrap()
+
+            (i.width, i.height, kept(i.pixels()))
+        _ ->
+            val i = stb.decode(b, stb.Channels.Rgb).unwrap()
+
+            (i.width, i.height, kept(i.pixels()))
+    var out = str_builder()
+
+    for (x, y) in [(w / 4, h / 4), (w * 3 / 4, h / 4), (w / 4, h * 3 / 4), (w * 3 / 4, h * 3 / 4)]
+        val at = usize(y * w + x) * 3
+
+        out.push((px[at] > 128, px[at + 1] > 128, px[at + 2] > 128) match
+            (true, false, false) -> "R"
+            (false, true, false) -> "G"
+            (false, false, true) -> "B"
+            (true, true, true) -> "W"
+            _ -> "?")
+
+    s"${w}x$h ${out.finish()}"
+end look
+
+private shape(h: Result[ImageHeader, string]) -> string = h match
+    Ok(h) -> s"${h.width()}x${h.height()}"
+    Err(why) -> why
+
+private seen(b: []const u8) -> string = image_kind(b) match
+    Some(k) -> shape(image_header(k, b))
+    None -> "no image"
+
+private colours(b: []const u8) -> string = image_header(image_kind(b).unwrap(), b).unwrap().colours.unwrap_or("sRGB")
+
+// ## Headers
+
+@test("an image's size is in its header, whatever follows")
+header_sizes()
+    assert_eq(seen(png_start(800, 600)), "800x600")
+    assert_eq(seen(bytes().text("GIF89a").le(800, 2).le(600, 2).be(0, 3).done()), "800x600")
+    assert_eq(seen(bytes().be(0xFFD8, 2).be(0xFFE0, 2).be(16, 2).be(0, 14).be(0xFFC0, 2).be(17, 2).be(8, 1)
+        .be(600, 2).be(800, 2).be(3, 1).be(0, 9).done()), "800x600")
+    assert_eq(seen(bytes().text("RIFF").le(100, 4).text("WEBPVP8X").le(10, 4).le(0, 4).le(799, 3).le(599, 3).done()), "800x600")
+    assert_eq(seen(jpeg_of(31, 17)), "31x17")
+    assert_eq(seen(sample("still.avif")), "48x32")
+    assert_eq(seen(sample("still.gif")), "48x32")
+
+@test("bytes that begin like no image are not one")
+header_none()
+    assert_eq(seen("this is not an image".bytes), "no image")
+    assert_eq(seen([]), "no image")
+    assert_eq(seen(png_start(8, 8)[0..<4]), "no image")
+
+@test("a header cut anywhere, or that gives no size, is an error and never a crash")
+header_cut()
+    assert(seen(png_start(0, 600)).contains("no size"))
+    assert(seen(png_start(1 << 31, 600)).contains("damaged"))
+
+    for whole in [png_of(20, 10), with_segment(with_segment(jpeg_of(20, 10), 0xE1, exif(6, true)), 0xE2, icc_segment(1, 1, p3_profile())),
+                  sample("animated.gif"), sample("animated.webp"), sample("turn-1-0.avif")]
+        for n in 0..<whole.len
+            val b = kept(whole[0..<n])
+
+            image_kind(b) match
+                Some(k) ->
+                    _ = image_header(k, b)
+                    assert(!is_whole_image(k, b), s"${k.title()} cut to $n of ${whole.len}")
+                None -> ()
+
+        assert(is_whole_image(image_kind(whole).unwrap(), whole))
+end header_cut
+
+@test("an AVIF's pixels may be in either of two boxes, and one of them has to be there")
+avif_boxes()
+    val box = (kind: string, data: []const u8) -> bytes().be(data.len + 8, 4).text(kind).raw(data).done()
+    val start = box("ftyp", "avif".bytes)
+
+    assert(is_whole_image(ImageKind.Avif, bytes().raw(start).raw(box("meta", box("idat", [1, 2]))).done()))
+    assert(is_whole_image(ImageKind.Avif, bytes().raw(start).raw(box("meta", [])).raw(box("mdat", [1, 2])).done()))
+    assert(!is_whole_image(ImageKind.Avif, bytes().raw(start).raw(box("meta", [])).done()))
+
+@test("a JPEG's EXIF orientation turns its size, in either byte order")
+exif_sizes()
+    for big in [true, false]
+        for o in 0..<10usize
+            assert_eq(seen(with_segment(jpeg_of(48, 32), 0xE1, exif(o, big))), if o >= 5 && o <= 8 then "32x48" else "48x32")
+
+@test("an AVIF's quarter turns and mirror are the turns that the EXIF orientations are")
+avif_turns()
+    val as_exif: [3][4]usize = [[1, 8, 3, 6], [4, 5, 2, 7], [2, 7, 4, 5]]
+
+    for q in 0..<4
+        for (i, m) in [(0, libavif.Mirror.Unmirrored), (1, libavif.Mirror.TopBottom), (2, libavif.Mirror.LeftRight)]
+            assert_eq(turn_text(avif_turn(q, m)), turn_text(turn_of(as_exif[i][q]).unwrap()))
+
+private turn_text(t: Turn) -> string = s"${t.swap} ${t.flip_column} ${t.flip_row}"
+
+@test("an animation in any format is known for one")
+animations()
+    for name in ["animated.gif", "animated.webp", "animated.png", "animated.avif"]
+        val b = sample(name)
+
+        assert(image_header(image_kind(b).unwrap(), b).unwrap().animated, name)
+
+    for b in [sample("still.gif"), sample("still.avif"), png_of(8, 8), jpeg_of(8, 8)]
+        assert(!image_header(image_kind(b).unwrap(), b).unwrap().animated)
+
+// ## Colours
+
+private icc_segment(n: usize, of: usize, piece: []const u8) -> []const u8 =
+    bytes().text("ICC_PROFILE\0").be(n, 1).be(of, 1).raw(piece).done()
+
+@test("a profile is judged by its colours and not by its name")
+profiles()
+    val png = png_of(8, 8)
+    val with = (p: []const u8) -> colours(with_chunk(png, "iCCP", icc_chunk(p)))
+
+    assert_eq(colours(png), "sRGB")
+    assert_eq(with(srgb_profile()), "sRGB")
+    assert_eq(with(profile("sRGB", SRGB_PRIMARIES, gamma_curve(563))), "sRGB")
+    assert_eq(with(p3_profile()), "'Display P3'")
+    assert_eq(with(profile("sRGB", P3_PRIMARIES, srgb_curve())), "'sRGB'")
+    assert_eq(with(profile("dark", SRGB_PRIMARIES, gamma_curve(461))), "'dark'")
+    assert_eq(with(profile("light", SRGB_PRIMARIES, gamma_curve(256))), "'light'")
+    assert_eq(with("nonsense".bytes), "an unnamed colour profile")
+    assert_eq(colours(with_chunk(png, "iCCP", "icc\0\0not packed".bytes)), "sRGB")
+
+@test("a JPEG's profile may be in pieces, in any order")
+profile_pieces()
+    val p = p3_profile()
+    val jpeg = jpeg_of(8, 8)
+    val one = icc_segment(1, 2, p[0..<100])
+    val two = icc_segment(2, 2, p[100..])
+
+    assert_eq(colours(with_segment(jpeg, 0xE2, icc_segment(1, 1, p))), "'Display P3'")
+    assert_eq(colours(with_segment(with_segment(jpeg, 0xE2, two), 0xE2, one)), "'Display P3'")
+    assert_eq(colours(with_segment(with_segment(jpeg, 0xE2, one), 0xE2, two)), "'Display P3'")
+    assert_eq(colours(with_segment(jpeg, 0xE2, icc_segment(1, 1, srgb_profile()))), "sRGB")
+
+@test("a PNG's other colour chunks count, the stronger over the weaker")
+png_colours()
+    val png = png_of(8, 8)
+    val gamma = bytes().be(100000, 4).done()
+    val p3_code: []const u8 = [12, 13, 0, 1]
+    val srgb_code: []const u8 = [1, 13, 0, 1]
+
+    assert_eq(colours(with_chunk(png, "gAMA", bytes().be(45455, 4).done())), "sRGB")
+    assert_eq(colours(with_chunk(png, "gAMA", gamma)), "a gamma other than sRGB's")
+    assert_eq(colours(with_chunk(with_chunk(png, "gAMA", gamma), "sRGB", [0])), "sRGB")
+    assert_eq(colours(with_chunk(png, "cICP", p3_code)), "coded colours other than sRGB")
+    assert_eq(colours(with_chunk(with_chunk(png, "cICP", srgb_code), "iCCP", icc_chunk(p3_profile()))), "sRGB")
+    assert_eq(colours(with_chunk(png, "cHRM", bytes().be(31270, 4).be(32900, 4).be(68000, 4).be(32000, 4)
+        .be(26500, 4).be(69000, 4).be(15000, 4).be(6000, 4).done())), "primaries other than sRGB's")
+
+@test("a WebP's profile and an AVIF's coded colours are seen")
+other_colours()
+    val still = kept(libwebp.encode_rgb(quarters(8, 8), 8, 8).unwrap().bytes())
+    val p = p3_profile()
+    val body = bytes().text("WEBPVP8X").le(10, 4).le(0x20, 4).le(7, 3).le(7, 3).text("ICCP").le(p.len, 4).raw(p)
+
+    if p.len % 2 == 1 then _ = body.be(0, 1)
+
+    val webp = bytes().text("RIFF").le(body.b.len() + still.len - 12, 4).raw(body.done()).raw(still[12..]).done()
+
+    assert_eq(colours(still), "sRGB")
+    assert_eq(colours(webp), "'Display P3'")
+    assert_eq(colours(sample("p3.avif")), "coded colours other than sRGB")
+    assert_eq(colours(sample("still.avif")), "sRGB")
+end other_colours
+
+// ## Settings
+
+private settings_of(text: string) -> Result[ImageSettings, BuildError]
+    val f = fixture(text)
+
+    defer f.remove()
+
+    image_settings(f.config()?.settings).map_err(e -> e.seen_from(f.config().unwrap().source))
+
+private described(text: string) -> string = settings_of(text) match
+    Ok(s) ->
+        val formats: Buf[string] = buf()
+
+        for f in s.formats do formats.push(f.name)
+
+        s"${s.enabled} ${s.widths} ${formats.join(" ")} ${s.quality} ${s.cache_dir}"
+    Err(e) -> e.to_string()
+
+@test("copies are made only where [images] says enabled")
+settings_enabled()
+    assert(!settings_of("").unwrap().enabled)
+    assert(!settings_of("[images]\nenabled = false\nwidths = \"x\"\n").unwrap().enabled)
+    assert(!settings_of("[images]\nwidths = [1]\n").unwrap().enabled)
+    assert_eq(described(ON), "true [320, 640, 960, 1280] webp original 80 .image-cache")
+
+@test("[images] sets the widths, formats, quality and directory")
+settings_set()
+    assert_eq(described(ON + "widths = [800, 400, 800]\nformats = [\"WebP\", \"avif\", \"webp\"]\nquality = 75\ncacheDir = \"img/made/\"\n"),
+              "true [400, 800] webp avif 75 img/made")
+    assert_eq(described(ON + "widths = []\nformats = []\n"), "true [320, 640, 960, 1280] webp original 80 .image-cache")
+
+@test("a setting that makes no sense is an error in the file that has it")
+settings_wrong()
+    assert_eq(described("images = 3"), "site.toml: 'images' must be a table")
+    assert_eq(described("[images]\nenabled = \"yes\""), "site.toml: 'enabled' in [images] must be true or false")
+
+    for (line, key) in [("widths = [320, -5]", "widths"), ("widths = [0]", "widths"), ("widths = [\"320\"]", "widths"),
+                        ("formats = [1]", "formats"), ("formats = [\"bogus\"]", "bogus"), ("quality = 0", "quality"),
+                        ("quality = 101", "quality"), ("quality = \"80\"", "quality"), ("cacheDir = \"../x\"", "cacheDir"),
+                        ("cacheDir = \"/x\"", "cacheDir"), ("cacheDir = \"\"", "cacheDir"), ("cacheDir = \"a/..\"", "cacheDir")]
+        val said = described(ON + line)
+
+        assert(said.starts_with("site.toml: ") && said.contains(key), s"$line: $said")
+end settings_wrong
+
+// ## Copies
+
+@test("without [images] an image has its size and no copies")
+copies_disabled()
+    val f = fixture()
+
+    defer f.remove()
+
+    val set = made(f, images_with(f, "img/p.png", png_start(800, 600)), "/img/p.png")
+
+    assert_eq(s"${set.original} ${set.width}x${set.height} ${set.variants.len}", "/img/p.png 800x600 0")
+    assert(!exists(join(f.dir, "public")))
+
+@test("copies are made in the order of the formats and then of width, none wider than the image")
+copies_listed()
+    val f = fixture(ON + "widths = [20, 64, 100, 200]\nformats = [\"webp\", \"avif\", \"jpeg\", \"png\", \"original\"]\n")
+
+    defer f.remove()
+
+    val source = png_of(100, 50)
+    val set = made(f, images_with(f, "img/p.png", source), "/img/p.png")
+
+    assert_eq(listed(set), "webp 20, webp 64, webp 100, avif 20, avif 64, avif 100, jpeg 20, jpeg 64, jpeg 100, " +
+        "png 20, png 64, png 100, original 20, original 64, original 100")
+
+    for v in set.variants
+        val h = v.width / 2
+
+        assert_eq(look(bytes_of(f, v)), s"${v.width}x$h RGBW")
+        assert_eq(image_kind(bytes_of(f, v)).unwrap().mime(), v.mime)
+        assert(v.url.starts_with(s"/.image-cache/p-${v.width}w."), v.url)
+
+    assert(bytes_of(f, the(set, "original", 100)) == source, "an image at its own size and format is itself")
+    assert_eq(the(set, "jpeg", 20).url.ends_with(".jpg"), true)
+end copies_listed
+
+@test("srcset lists the copies of one format")
+copies_srcset()
+    val f = fixture(ON + "widths = [8, 12]\nformats = [\"webp\"]\n")
+
+    defer f.remove()
+
+    val images = images_with(f, "p.png", png_of(16, 12))
+    val entries = split(images.srcset("/p.png", " WEBP ", "").unwrap(), ", ")
+
+    assert_eq(entries.len, 3)
+    assert(entries[0].starts_with("/.image-cache/p-8w.") && entries[0].ends_with(".webp 8w"))
+    assert(entries[2].ends_with(".webp 16w"))
+    assert_eq(images.srcset("/p.png", "avif", "").unwrap(), "")
+    assert_eq(images.srcset("/none.png", "webp", "").unwrap(), "")
+
+@test("a copy's URL is safe in a srcset, and is under the path the site is served from")
+copies_url()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"https://x.org/docs\"\n" + ON + "widths = [4]\ncacheDir = \"my images\"\n")
+    f.write("content/_index.md", "---\ntitle: h\n---\n")
+
+    val set = made(f, images_with(f, "a b, ü.png", png_of(8, 8)), "/a b, ü.png")
+
+    assert_eq(set.original, "/docs/a b, ü.png")
+
+    for v in set.variants
+        assert(v.url.starts_with("/docs/my%20images/a%20b%2C%20%C3%BC-") && !v.url.contains(" "), v.url)
+
+@test("a copy made before is used again, until the image or a setting changes")
+copies_cached()
+    val f = fixture(ON + "widths = [8]\nformats = [\"webp\", \"avif\", \"jpeg\", \"png\"]\n")
+
+    defer f.remove()
+
+    val first = made(f, images_with(f, "p.png", png_of(16, 16)), "/p.png")
+    val blank: []const u8 = [0; 8 * 8 * 3]
+    val other = kept(libwebp.encode_rgb(blank, 8, 8).unwrap().bytes())
+    val webp = the(first, "webp", 8)
+
+    // A whole image of the right shape in its place, to see that it is left there.
+    write_bytes(file_of(f, webp), other).unwrap()
+
+    val again = made(f, host_of(f).images, "/p.png")
+
+    assert_eq(the(again, "webp", 8).url, webp.url)
+    assert(bytes_of(f, webp) == other, "the copy was made again")
+
+    val changed = made(f, images_with(f, "p.png", png_of(16, 16, 4, 9)), "/p.png")
+
+    for v in changed.variants do assert(v.url != the(first, v.format, v.width).url, v.url)
+
+    f.write("zz.toml", ON + "widths = [8]\nformats = [\"webp\"]\nquality = 30\n")
+    assert(the(made(f, host_of(f).images, "/p.png"), "webp", 8).url != the(changed, "webp", 8).url)
+end copies_cached
+
+@test("a copy whose file was cut short, or is not an image, is made again")
+copies_cut()
+    val f = fixture(ON + "widths = [8]\nformats = [\"webp\", \"avif\", \"jpeg\", \"png\", \"original\"]\n")
+
+    defer f.remove()
+
+    val set = made(f, images_with(f, "p.jpg", jpeg_of(16, 16)), "/p.jpg")
+
+    for v in set.variants
+        val whole = bytes_of(f, v)
+
+        for n in [0, 1, 11, whole.len / 4, whole.len / 2, whole.len * 3 / 4, whole.len - 13, whole.len - 1]
+            write_bytes(file_of(f, v), whole[0..<n]).unwrap()
+            _ = made(f, host_of(f).images, "/p.jpg")
+            assert(bytes_of(f, v) == whole, s"${v.format} ${v.width} cut to $n of ${whole.len}")
+
+        write_bytes(file_of(f, v), "<html>not found</html>".bytes).unwrap()
+        _ = made(f, host_of(f).images, "/p.jpg")
+        assert(bytes_of(f, v) == whole)
+
+    for name in entries(join(f.dir, "public/.image-cache")).unwrap() do assert(!name.contains("pending"), name)
+end copies_cut
+
+@test("copies of a photograph stand upright")
+copies_upright()
+    val f = fixture(ON + "widths = [16]\nformats = [\"webp\", \"avif\", \"jpeg\", \"png\", \"original\"]\n")
+
+    defer f.remove()
+
+    val looks = ["RGBW", "GRWB", "WBGR", "BWRG", "RBGW", "BRWG", "WGBR", "GWRB"]
+
+    for o in 1..8usize
+        val name = s"o$o.jpg"
+        val source = with_segment(jpeg_of(48, 32), 0xE1, exif(o, o % 2 == 0))
+        val set = made(f, images_with(f, name, source), "/" + name)
+        val (w, h) = if o >= 5 then (32, 48) else (48, 32)
+
+        assert_eq(s"${set.width}x${set.height}", s"${w}x$h")
+
+        for v in set.variants
+            if v.format == "original" && v.width == w || v.format == "jpeg" && v.width == w then
+                assert(bytes_of(f, v) == source, "the image itself, whose orientation the browser reads")
+            else
+                assert_eq(look(bytes_of(f, v)), s"${v.width}x${(v.width * h + w / 2) / w} ${looks[o - 1]}")
+end copies_upright
+
+@test("copies of an AVIF that asks to be turned or mirrored stand upright")
+copies_upright_avif()
+    val f = fixture(ON + "widths = [16]\nformats = [\"png\"]\n")
+
+    defer f.remove()
+
+    // What libheif, which shares no code with libavif, shows for each file.
+    for (name, look_of) in [("0-0", "BWRG"), ("0-1", "GRWB"), ("1-n", "GWRB"), ("1-0", "RBGW"), ("1-1", "WGBR"), ("2-n", "WBGR"),
+                            ("2-0", "GRWB"), ("2-1", "BWRG"), ("3-n", "BRWG"), ("3-0", "WGBR"), ("3-1", "RBGW")]
+        val turned = name.starts_with("1") || name.starts_with("3")
+        val set = made(f, images_with(f, name + ".avif", sample(s"turn-$name.avif")), s"/$name.avif")
+
+        assert_eq(listed(set), if turned then "png 16, png 32" else "png 16, png 48")
+        assert_eq(look(bytes_of(f, set.variants[1])), (if turned then "32x48 " else "48x32 ") + look_of)
+        assert_eq(look(bytes_of(f, set.variants[0])), (if turned then "16x24 " else "16x11 ") + look_of)
+end copies_upright_avif
+
+@test("an AVIF that is cropped has no size and no copies, and a warning")
+copies_cropped()
+    val f = fixture(ON)
+
+    defer f.remove()
+
+    val images = images_with(f, "c.avif", sample("cropped.avif"))
+    val set = made(f, images, "/c.avif")
+
+    assert_eq(s"${set.original} ${set.width} ${set.variants.len}", "/c.avif 0 0")
+    assert(images.size("/c.avif", "").unwrap().is_none())
+    assert(images.warnings.join("").contains("c.avif: the image is cropped"))
+
+@test("transparency lasts where the format has it, and is white where it does not")
+copies_alpha()
+    val f = fixture(ON + "widths = [8]\nformats = [\"webp\", \"avif\", \"png\", \"jpeg\"]\n")
+
+    defer f.remove()
+
+    val set = made(f, images_with(f, "a.png", png_of(32, 32, 4, 0)), "/a.png")
+
+    for v in set.variants
+        val b = bytes_of(f, v)
+        val (at, last) = (usize(v.width) * usize(v.width / 4) * 4 + usize(v.width / 4) * 4, usize(v.width * v.width) * 4 - 1)
+
+        val px = v.format match
+            "webp" -> kept(libwebp.decode_rgba(b).unwrap().pixels())
+            "avif" -> kept(libavif.decode_rgba(b).unwrap().pixels())
+            _ -> kept(stb.decode(b, stb.Channels.Rgba).unwrap().pixels())
+
+        assert_eq(px[last], 255)
+
+        // The colours of a small JPEG's quarters run into one another.
+        if v.format == "jpeg" then
+            assert(v.width == 8 || px[at] > 245 && px[at + 1] > 245 && px[at + 2] > 245, s"${px[at]} ${px[at + 1]} ${px[at + 2]}")
+        else
+            assert_eq(px[at + 3], 0)
+end copies_alpha
+
+@test("half transparent pixels are mixed with white, and keep their colour in a smaller copy")
+copies_half_alpha()
+    val f = fixture(ON + "widths = [8]\nformats = [\"png\", \"jpeg\"]\n")
+
+    defer f.remove()
+
+    val set = made(f, images_with(f, "a.png", png_of(32, 32, 4, 128)), "/a.png")
+    val png = stb.decode(bytes_of(f, the(set, "png", 8)), stb.Channels.Rgba).unwrap()
+    val jpeg = stb.decode(bytes_of(f, the(set, "jpeg", 32)), stb.Channels.Rgb).unwrap()
+
+    assert(png.pixels()[0] > 250 && png.pixels()[1] < 5 && png.pixels()[3] == 128)
+    assert(jpeg.pixels()[0] > 245 && jpeg.pixels()[1] > 117 && jpeg.pixels()[1] < 137, s"${jpeg.pixels()[1]}")
+
+@test("an animation is used as it is")
+copies_animated()
+    for ext in ["gif", "webp", "png", "avif"]
+        val f = fixture(ON + "widths = [16]\nformats = [\"jpeg\", \"original\"]\n")
+
+        defer f.remove()
+
+        val source = sample("animated." + ext)
+        val images = images_with(f, "m." + ext, source)
+        val set = made(f, images, "/m." + ext)
+
+        assert_eq(s"${set.width}x${set.height} ${listed(set)}", "48x32 original 48")
+        assert(bytes_of(f, set.variants[0]) == source)
+        assert(images.warnings.is_empty())
+
+@test("a still GIF has copies in the other formats and is its own in GIF")
+copies_gif()
+    val f = fixture(ON + "widths = [16]\n")
+
+    defer f.remove()
+
+    val set = made(f, images_with(f, "g.gif", sample("still.gif")), "/g.gif")
+
+    assert_eq(listed(set), "webp 16, webp 48, original 48")
+    assert(libwebp.probe(bytes_of(f, set.variants[1])).unwrap().has_alpha)
+
+@test("an image in colours that copies would lose is used as it is, and says so")
+copies_wide_gamut()
+    val f = fixture(ON + "widths = [16]\n")
+
+    defer f.remove()
+
+    val source = with_segment(jpeg_of(48, 32), 0xE2, icc_segment(1, 1, p3_profile()))
+    val images = images_with(f, "phone.jpg", source)
+    val set = made(f, images, "/phone.jpg")
+
+    assert_eq(s"${set.width}x${set.height} ${listed(set)}", "48x32 original 48")
+    assert(bytes_of(f, set.variants[0]) == source)
+    assert_eq(images.warnings.len(), 1)
+    assert(images.warnings[0].contains("phone.jpg: the image's colours are 'Display P3'"))
+
+    // It is said once, however often the image is used.
+    _ = made(f, images, "phone.jpg")
+    assert_eq(images.warnings.len(), 1)
+
+    place(f, "static/plain.jpg", with_segment(jpeg_of(48, 32), 0xE2, icc_segment(1, 1, srgb_profile())))
+    assert_eq(listed(made(f, host_of(f).images, "/plain.jpg")), "webp 16, webp 48, original 16, original 48")
+end copies_wide_gamut
+
+@test("an image that is damaged or cut short is an error that names it")
+copies_damaged()
+    val f = fixture(ON)
+
+    defer f.remove()
+
+    val jpeg = jpeg_of(200, 200)
+    val png = png_of(200, 200)
+    val still = sample("still.gif")
+    val webp = kept(libwebp.encode_rgb(quarters(64, 64), 64, 64).unwrap().bytes())
+    val avif = sample("still.avif")
+
+    for (name, b) in [("a.jpg", jpeg[0..<jpeg.len - 40]), ("b.png", png[0..<png.len - 20]), ("c.gif", still[0..<still.len - 9]),
+                      ("d.webp", webp[0..<webp.len - 9]), ("e.avif", avif[0..<avif.len - 9]), ("f.png", "a page".bytes),
+                      ("g.jpg", "".bytes), ("h.png", png_start(20, 20))]
+        val said = refusal(f, images_with(f, name, b), "/" + name)
+
+        assert(said.starts_with(s"static/$name: "), s"$name: $said")
+
+    // Whole to the end, with nonsense where the pixels are.
+    val bad = kept(png)
+    val scrambled = bytes().raw(bad[0..<45]).be(0xFFFFFFFFFFFF, 6).raw(bad[51..]).done()
+
+    assert(refusal(f, images_with(f, "i.png", scrambled), "/i.png").starts_with("static/i.png: the PNG image cannot be read: "))
+end copies_damaged
+
+@test("an image that claims an enormous size is refused before anything is decoded")
+copies_enormous()
+    val f = fixture(ON)
+
+    defer f.remove()
+
+    val end = bytes().raw(png_start(60000, 60000)).be(0, 4).be(0, 4).text("IEND").be(0, 4).done()
+
+    assert_eq(refusal(f, images_with(f, "big.png", end), "/big.png"),
+              "static/big.png: the image is too large to work on: 60000 by 60000 pixels, and the most is 268435456 altogether")
+
+    // Its size is in the header all the same.
+    assert(host_of(f).images.size("/big.png", "").unwrap() == Some((60000, 60000)))
+
+@test("a copy that its format has no room for is left out, with a warning")
+copies_too_tall()
+    val f = fixture(ON + "widths = [2]\n")
+
+    defer f.remove()
+
+    val images = images_with(f, "tall.png", png_of(4, 17000))
+
+    assert_eq(listed(made(f, images, "/tall.png")), "webp 2, original 2, original 4")
+    assert(images.warnings.join("").contains("a 4 by 17000 WebP image cannot be made"))
+
+@test("a very thin image is never scaled to nothing")
+copies_thin()
+    val f = fixture(ON + "widths = [2]\nformats = [\"png\"]\n")
+
+    defer f.remove()
+
+    val set = made(f, images_with(f, "line.png", png_of(400, 2)), "/line.png")
+
+    assert(look(bytes_of(f, set.variants[0])).starts_with("2x1 "))
+
+@test("a file that juicer does not know the format of is used as it is")
+copies_other_formats()
+    val f = fixture(ON)
+
+    defer f.remove()
+
+    val images = images_with(f, "logo.svg", "<svg/>".bytes)
+    val set = made(f, images, "/logo.svg")
+
+    assert_eq(s"${set.original} ${set.width} ${set.variants.len}", "/logo.svg 0 0")
+    assert(images.size("/logo.svg", "").unwrap().is_none())
+
+@test("the name of the hash and its values are the usual ones")
+hashes()
+    assert_eq(hash_text(content_hash([])), "cbf29ce484222325")
+    assert_eq(hash_text(content_hash("a".bytes)), "af63dc4c8601ec8c")
+    assert_eq(hash_text(content_hash("foobar".bytes)), "85944171f73967e8")
+
+// ## In templates
+
+private rendered_here(f: Fixture, template: string, data: squiggly.Value) -> string
+    val host = host_of(f)
+
+    told(f, host.render(squiggly.parse("probe", template).unwrap(), data))
+
+@test("imageDims answers a map, which is empty where there is no size")
+template_dims()
+    val f = fixture()
+
+    defer f.remove()
+
+    place(f, "static/img/photo.png", png_start(800, 600))
+    place(f, "static/up.jpg", with_segment(jpeg_of(48, 32), 0xE1, exif(6, true)))
+    place(f, "static/bad.png", "x".bytes)
+
+    val dims = "{{ if d.width }}{{ d.width }}x{{ d.height }}{{ else }}none{{ end }}"
+
+    assert_eq(rendered_here(f, "{{ d := imageDims '/img/photo.png' }}" + dims, obj([])), "800x600")
+    assert_eq(rendered_here(f, "{{ d := imageDims 'img/photo.png' }}" + dims, obj([])), "800x600")
+    assert_eq(rendered_here(f, "{{ d := imageDims '/up.jpg' }}" + dims, obj([])), "32x48")
+
+    for name in ["/img/nope.png", "", "https://x.org/a.png", "//x.org/a.png", "data:image/png;base64,AA"]
+        assert_eq(rendered_here(f, s"{{ d := imageDims '$name' }}" + dims, obj([])), "none")
+
+    assert_eq(rendered_here(f, "{{ imageDims '/bad.png' }}", obj([])),
+              "static/bad.png: the file is not an image, or its beginning is damaged")
+    assert(rendered_here(f, "{{ imageDims 3 }}", obj([])).contains("expected a string, but got a number"))
+end template_dims
+
+@test("an image is looked for beside the page, then where the site and its themes publish it")
+template_places()
+    val f = fixture("theme = \"t\"\n")
+
+    defer f.remove()
+
+    place(f, "content/trip/photo.png", png_start(10, 1))
+    f.write("content/trip/_index.md", "---\ntitle: Trip\n---\n")
+    place(f, "static/photo.png", png_start(20, 1))
+    place(f, "themes/t/static/photo.png", png_start(30, 1))
+    place(f, "themes/t/static/logo.png", png_start(40, 1))
+    place(f, "public/made.png", png_start(50, 1))
+    place(f, "extra/raw.png", png_start(60, 1))
+
+    val page = obj([("__bundleSrc", str(join(f.dir, "content/trip")))])
+    val ask = (name: string, data: squiggly.Value) ->
+        rendered_here(f, s"{{ v := imageVariants '$name' }}{{ v.original }} {{ v.originalWidth }}", data)
+
+    assert_eq(ask("photo.png", page), "/trip/photo.png 10")
+    assert_eq(ask("/photo.png", page), "/photo.png 20")
+    assert_eq(ask("photo.png", obj([])), "/photo.png 20")
+    assert_eq(ask("/trip/photo.png", obj([])), "/trip/photo.png 10")
+    assert_eq(ask("logo.png", page), "/logo.png 40")
+    assert_eq(ask("/made.png", obj([])), "/made.png 50")
+    assert_eq(ask("/extra/raw.png", obj([])), "/extra/raw.png 60")
+    assert_eq(ask("https://x.org/a.png", page), "https://x.org/a.png 0")
+end template_places
+
+@test("the figure shortcode of the bundled themes gets the markup it is written for")
+template_figure()
+    val f = fixture(ON + "widths = [8]\n")
+
+    defer f.remove()
+
+    place(f, "static/p.png", png_of(16, 8))
+    f.write("static/logo.svg", "<svg/>")
+
+    val figure = read_source(testdata("themes/juicercommon/shortcodes/figure.html")).unwrap()
+    val out = rendered_here(f, figure, obj([("src", str("/p.png")), ("alt", str("A"))]))
+
+    assert(out.contains("<source srcset=\"/.image-cache/p-8w.") && out.contains(".webp 16w\" type=\"image/webp\""), out)
+    assert(out.contains("<img src=\"/p.png\"") && out.contains(".png 16w\" sizes="), out)
+    assert(out.contains("width=\"16\" height=\"8\""), out)
+
+    val plain = rendered_here(f, figure, obj([("src", str("/logo.svg"))]))
+
+    assert(!plain.contains("<picture>") && plain.contains("<img src=\"/logo.svg\""), plain)
+end template_figure

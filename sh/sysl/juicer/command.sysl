@@ -267,7 +267,7 @@ private terminal() -> Console =
 private build_site(i: Invocation, o: BuildOptions) -> Result[unit, BuildError]
     val (site, destination) = open_site(i, o)?
     val warnings: Buf[string] = buf()
-    val made = render_site(site, o.future, now(), warnings)
+    val made = render_site(site, destination, o.future, now(), warnings)
 
     // Before a mistake is reported, which one of them may explain.
     warn(warnings.view())

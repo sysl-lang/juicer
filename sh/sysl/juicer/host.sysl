@@ -25,11 +25,14 @@ struct Host
     /** The words of the site and its themes by language, then by key: what `i18n` looks in. */
     strings: squiggly.Value
 
+    /** The images that templates have asked for, and what a person should hear about them. */
+    images: Images
+
     private[juicer] engine: squiggly.Engine
     private parsed: Map[string, squiggly.Template]
 
-    // Why a partial's file could not be read, which the engine has no form for. It is put here when
-    // the engine asks for the partial, and taken in place of the engine's own error.
+    // Why a partial's file or an image could not be read, which the engine has no form for. It is put
+    // here when the engine asks for the file, and taken in place of the engine's own error.
     private unread: Buf[BuildError]
 
     /** `t` rendered against `data`. */
@@ -137,11 +140,13 @@ struct PageLayout
     own: Option[squiggly.Template]
     base: Option[squiggly.Template]
 
-/** What renders the templates of `site`. `markdown` is what `markdownify` calls, and `asset` answers
- * from `asset_urls`, which is `BuiltAssets.urls`.
+/** What renders the templates of `site`. `markdown` is what `markdownify` calls. `destination` is where
+ * the site is being built, which is where the copies made of images are kept, and `asset` answers from
+ * `assets`.
  */
-host_for(site: Site, markdown: Markdown, asset_urls: Map[string, string] = map()) -> Result[Host, BuildError]
+host_for(site: Site, markdown: Markdown, destination: string, assets: BuiltAssets) -> Result[Host, BuildError]
     val strings = string_tables(site)?
+    val images = images_for(site, destination, assets)?
     val parsed: Map[string, squiggly.Template] = map()
     val unread: Buf[BuildError] = buf()
     val partials = site.partials
@@ -156,8 +161,9 @@ host_for(site: Site, markdown: Markdown, asset_urls: Map[string, string] = map()
                 Some(Err(unreadable(t.path))))
 
     define_functions(e, site.config, strings, markdown)
-    define_asset(e, asset_urls)
-    Ok(Host(site, strings, e, parsed, unread))
+    define_asset(e, assets.urls)
+    define_images(e, images, unread)
+    Ok(Host(site, strings, images, e, parsed, unread))
 end host_for
 
 /** The error for a template that does not parse or will not render, where the mistake is. */
@@ -267,7 +273,7 @@ private define_asset(e: squiggly.Engine, urls: Map[string, string]) =
 
         Ok(squiggly.Str(urls.get(name).unwrap_or(name))))
 
-private text_arg(v: squiggly.Value) -> Result[string, squiggly.Fail] = v match
+private[juicer] text_arg(v: squiggly.Value) -> Result[string, squiggly.Fail] = v match
     squiggly.Str(s) -> Ok(s)
     _ -> Err(squiggly.Message(s"expected a string, but got ${v.kind()}"))
 

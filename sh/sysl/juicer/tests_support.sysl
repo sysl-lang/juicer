@@ -36,11 +36,14 @@ struct Fixture
         Ok(_) -> "nothing"
         Err(e) -> e.seen_from(self.config().map(_.source).unwrap_or(self.dir)).to_string()
 
+    /** Where `build` puts the site. */
+    destination(self) -> string = join(self.dir, "public")
+
     /** Build the site into `public`, as of June 15, 2026: "built", or what is complained of. */
     build(self, drafts: bool = false, future: bool = false, warnings: Buf[string] = buf()) -> string
-        val out = join(self.dir, "public")
+        val out = self.destination()
         val result = self.read(drafts = drafts).and_then(s ->
-            val made = render_site(s, future, NOON, warnings)?
+            val made = render_site(s, out, future, NOON, warnings)?
 
             publish(out, made))
 
@@ -69,6 +72,9 @@ fixture(settings: string = "") -> Fixture
     f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x\"\n$settings")
     f.write("content/_index.md", "---\ntitle: home\n---\n\n# H\n")
     f
+
+/** What a site without `[assets]` builds of them. */
+no_assets() -> BuiltAssets = BuiltAssets(sysl.container.map(), [], [])
 
 /** The text a template file holds, for telling which of several was chosen. */
 text_in(t: Option[Template]) -> string = t match

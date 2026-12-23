@@ -3,7 +3,7 @@ module sh.sysl.juicer
 import sh.sysl.toml
 import sysl.buf.{Buf, buf}
 import sysl.container.{Map, map}
-import sysl.fs.{IoError, canonicalize, entries, is_dir, is_file, make_dir, make_dir_all, read_bytes, remove_dir_all, remove_file, symlink, temp_dir, write_bytes_atomic}
+import sysl.fs.{IoError, canonicalize, entries, is_dir, is_file, make_dir, read_bytes, remove_dir_all, remove_file, symlink, temp_dir}
 import sysl.path.{extension, file_name, join, normalize, parent, relative_to, stem}
 import sysl.process.{Output, capture}
 import sysl.text.{Search, lines, split}
@@ -28,27 +28,13 @@ struct BuiltAssets
 
     /** What was not built, and what the tools warned of. */
     warnings: []string
-
-    /** Write the files under `destination`, each whole or not at all.
-     *
-     * A style sheet or script that a theme also ships ready-made in its static directory can have the
-     * same path, and the one made here is the newer: write these after the static files.
-     */
-    write(self, destination: string) -> Result[unit, BuildError]
-        for f in self.files
-            val file = join(destination, f.rel)
-
-            make_dir_all(parent(file).unwrap_or(destination)).map_err(e -> refused(file, e))?
-            write_bytes_atomic(file, f.bytes).map_err(e -> refused(file, e))?
-
-        Ok(())
-    end write
 end BuiltAssets
 
-/** A file to write, and where it goes relative to the destination. */
+/** A file to write, where it goes relative to the destination, and the file it was made from. */
 struct BuiltFile
     rel: string
     bytes: []const u8
+    from: string
 
 private enum Maker
     Sass
@@ -62,6 +48,10 @@ private struct Wanted
     input: string
     output: string
     minify: bool
+
+    // Where the configuration asks for it.
+    node: toml.Node
+end Wanted
 
 /** The `[assets]` table. */
 private struct AssetSettings
@@ -107,7 +97,7 @@ build_assets(site: Site, tools: AssetTools = AssetTools()) -> Result[BuiltAssets
             Some(bytes) ->
                 val rel = if settings.fingerprint then fingerprinted(w.output, bytes) else w.output
 
-                files.push(BuiltFile(rel, bytes))
+                files.push(BuiltFile(rel, bytes, from.file))
                 urls.put(w.logical, "/" + rel)
             None -> urls.put(w.logical, "/" + w.output)
 
@@ -122,92 +112,101 @@ private contents(file: string) -> Result[[]const u8, BuildError] = read_bytes(fi
 
 private asset_settings(settings: Settings) -> Result[AssetSettings, BuildError]
     val nothing = AssetSettings(false, [], [])
-    val table = settings.find("assets") match
+    val table = settings.node("assets") match
         None -> return Ok(nothing)
-        Some(toml.Table(t)) -> t
-        Some(_) -> return Err(settings.wrong("assets", "'assets' must be a table"))
+        Some(n) -> n
+
+    if !(table.value is toml.Table(_)) then return Err(settings.wrong("assets", "'assets' must be a table"))
 
     var enabled: Option[bool] = None
     var fingerprint = false
     val wanted: Buf[Wanted] = buf()
     val warnings: Buf[string] = buf()
 
-    for e in table
-        e.key match
-            "enabled" -> enabled = Some(truth_in(settings, "assets.enabled", e.value)?)
-            "fingerprint" -> fingerprint = truth_in(settings, "assets.fingerprint", e.value)?
-            "sass" -> add_wanted(settings, Maker.Sass, e, wanted)?
-            "esbuild" -> add_wanted(settings, Maker.Esbuild, e, wanted)?
-            "copy" -> add_wanted(settings, Maker.Copy, e, wanted)?
-            _ -> warnings.push(s"'assets.${e.key}' is not a setting, and is ignored")
+    for f in table.fields
+        f.key match
+            "enabled" -> enabled = Some(truth_in(settings, "assets.enabled", f.node)?)
+            "fingerprint" -> fingerprint = truth_in(settings, "assets.fingerprint", f.node)?
+            "sass" -> add_wanted(settings, Maker.Sass, f, wanted)?
+            "esbuild" -> add_wanted(settings, Maker.Esbuild, f, wanted)?
+            "copy" -> add_wanted(settings, Maker.Copy, f, wanted)?
+            _ -> warnings.push(warning(wrong_asset(settings, f.node, s"'assets.${f.key}' is not a setting, and is ignored")))
 
     if !enabled.unwrap_or(false) then
         if enabled.is_none() && !wanted.is_empty() then
-            warnings.push("no assets were built: [assets] does not say 'enabled = true'")
+            warnings.push(warning(settings.wrong("assets", "no assets were built: [assets] does not say 'enabled = true'")))
 
         return Ok(AssetSettings(false, [], warnings.into_view()))
 
     for i in 0..<wanted.len()
         for j in 0..<i
             if wanted[i].logical == wanted[j].logical then
-                return Err(settings.wrong("assets",
+                return Err(wrong_asset(settings, wanted[i].node,
                     s"two assets are called '${wanted[i].logical}'; give one of them another name with 'logical'"))
 
             if wanted[i].output == wanted[j].output then
-                return Err(settings.wrong("assets", s"two assets have the output '/${wanted[i].output}'"))
+                return Err(wrong_asset(settings, wanted[i].node, s"two assets have the output '/${wanted[i].output}'"))
 
     Ok(AssetSettings(fingerprint, wanted.into_view(), warnings.into_view()))
 end asset_settings
 
-private truth_in(settings: Settings, key: string, v: toml.Value) -> Result[bool, BuildError] = v match
+// A mistake in a part of the `[assets]` table, at that part's line.
+private wrong_asset(settings: Settings, part: toml.Node, message: string) -> BuildError =
+    settings.wrong_at("assets", part, message)
+
+private truth_in(settings: Settings, key: string, n: toml.Node) -> Result[bool, BuildError] = n.value match
     toml.Bool(b) -> Ok(b)
-    _ -> Err(settings.wrong("assets", s"'$key' must be true or false"))
+    _ -> Err(wrong_asset(settings, n, s"'$key' must be true or false"))
 
 // A kind of asset is written as one table, or as an array of them.
-private add_wanted(settings: Settings, maker: Maker, e: toml.Entry, out: Buf[Wanted]) -> Result[unit, BuildError]
-    val key = s"assets.${e.key}"
+private add_wanted(settings: Settings, maker: Maker, f: toml.Field, out: Buf[Wanted]) -> Result[unit, BuildError]
+    val key = s"assets.${f.key}"
+    val tables: Buf[toml.Node] = buf()
 
-    e.value match
-        toml.Table(t) -> out.push(wanted_from(settings, maker, key, t)?)
-        toml.Arr(items) ->
-            for x in items
-                x match
-                    toml.Table(t) -> out.push(wanted_from(settings, maker, key, t)?)
-                    _ -> return Err(settings.wrong("assets", s"'$key' must be a table or an array of tables"))
-        _ -> return Err(settings.wrong("assets", s"'$key' must be a table or an array of tables"))
+    f.node.value match
+        toml.Arr(_) -> for x in f.node.items do tables.push(x)
+        _ -> tables.push(f.node)
+
+    for t in tables
+        t.value match
+            toml.Table(_) -> out.push(wanted_from(settings, maker, key, t)?)
+            _ -> return Err(wrong_asset(settings, t, s"'$key' must be a table or an array of tables"))
 
     Ok(())
 end add_wanted
 
-private wanted_from(settings: Settings, maker: Maker, key: string, table: Buf[toml.Entry]) -> Result[Wanted, BuildError]
+private wanted_from(settings: Settings, maker: Maker, key: string, table: toml.Node) -> Result[Wanted, BuildError]
     var input = ""
     var output = ""
     var logical = ""
     var minify = false
+    var output_at = table
 
-    for e in table
-        e.key match
-            "input" -> input = text_of_key(settings, key, e)?
-            "output" -> output = text_of_key(settings, key, e)?
-            "logical" -> logical = text_of_key(settings, key, e)?
-            "minify" -> minify = truth_in(settings, s"$key.minify", e.value)?
-            _ -> return Err(settings.wrong("assets", s"'$key' has no setting '${e.key}'"))
+    for f in table.fields
+        f.key match
+            "input" -> input = text_of_key(settings, key, f)?
+            "output" ->
+                output = text_of_key(settings, key, f)?
+                output_at = f.node
+            "logical" -> logical = text_of_key(settings, key, f)?
+            "minify" -> minify = truth_in(settings, s"$key.minify", f.node)?
+            _ -> return Err(wrong_asset(settings, f.node, s"'$key' has no setting '${f.key}'"))
 
-    if input == "" then return Err(settings.wrong("assets", s"'$key' needs an 'input', the file it is made from"))
-    if output == "" then return Err(settings.wrong("assets", s"'$key' needs an 'output', the path it is published at"))
+    if input == "" then return Err(wrong_asset(settings, table, s"'$key' needs an 'input', the file it is made from"))
+    if output == "" then return Err(wrong_asset(settings, table, s"'$key' needs an 'output', the path it is published at"))
 
     val rel = normalize(output.trim_start_matches("/"))
 
     if output.ends_with("/") || rel == "." || rel == ".." || rel.starts_with("../") then
-        return Err(settings.wrong("assets", s"'$key' has the output '$output', which is not a file in the site"))
+        return Err(wrong_asset(settings, output_at, s"'$key' has the output '$output', which is not a file in the site"))
 
     Ok(Wanted(maker, if logical == "" then file_name(rel).unwrap_or(rel) else logical,
-              normalize(input.trim_start_matches("/")), rel, minify))
+              normalize(input.trim_start_matches("/")), rel, minify, table))
 end wanted_from
 
-private text_of_key(settings: Settings, key: string, e: toml.Entry) -> Result[string, BuildError] = e.value match
+private text_of_key(settings: Settings, key: string, f: toml.Field) -> Result[string, BuildError] = f.node.value match
     toml.Str(s) -> Ok(s.trim())
-    _ -> Err(settings.wrong("assets", s"'$key.${e.key}' must be a string"))
+    _ -> Err(wrong_asset(settings, f.node, s"'$key.${f.key}' must be a string"))
 
 // ## Sources
 
@@ -225,7 +224,7 @@ private asset_source(site: Site, w: Wanted) -> Result[AssetSource, BuildError]
 
     val where = if site.themes.len == 0 then "the site" else "the site or its themes"
 
-    Err(site.config.settings.wrong("assets", s"there is no file '${w.input}' in $where, which '/${w.output}' is made from"))
+    Err(wrong_asset(site.config.settings, w.node, s"there is no file '${w.input}' in $where, which '/${w.output}' is made from"))
 end asset_source
 
 // A site may name a theme's file by its path through the theme directory. It is still that theme's,
@@ -258,7 +257,7 @@ private compiled(site: Site, sass: string, w: Wanted, from: AssetSource, warning
     val style = if w.minify then "--style=compressed" else "--style=expanded"
     val args = ["--no-source-map", "--no-color", "--no-error-css", style, s"--load-path=${tree.dir}",
                 join(tree.dir, from.rel)]
-    val shown = path_from(site.config.source, from.file)
+    val shown = path_here(from.file)
 
     val o = capture(sass, args, tree.dir, stderr = true) match
         Ok(o) -> o
@@ -280,7 +279,7 @@ private compiled(site: Site, sass: string, w: Wanted, from: AssetSource, warning
 
         for line in lines(said)
             out.push(frame_in(line) match
-                Some(f) -> line.replace_all(f.file, path_from(site.config.source, tree.original(f.file)))
+                Some(f) -> line.replace_all(f.file, path_here(tree.original(f.file)))
                 None -> line)
 
         warnings.push(s"sass, compiling $shown: ${out.join("\n")}")
@@ -506,7 +505,7 @@ private val SCRIPTS = ["js", "mjs", "css"]
 
 private bundled(site: Site, esbuild: string, w: Wanted, from: AssetSource, warnings: Buf[string]) -> Result[Option[[]const u8], BuildError]
     val args: Buf[string] = buf()
-    val shown = path_from(site.config.source, from.file)
+    val shown = path_here(from.file)
 
     args.extend([from.file, "--bundle", "--color=false", "--log-level=warning"])
 

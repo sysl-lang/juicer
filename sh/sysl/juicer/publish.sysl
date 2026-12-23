@@ -1,10 +1,11 @@
 module sh.sysl.juicer
 
 import sysl.buf.{Buf, buf}
-import sysl.container.{Set, set, set_of}
-import sysl.fs.{IoError, canonicalize, copy_file, exists, is_dir, link_metadata, make_dir, make_dir_all, metadata, pending_name, remove_dir, remove_dir_all, remove_file, rename, walk, write_text, write_text_atomic}
+import sysl.container.{Map, Set, map, set, set_of}
+import sysl.fs.{IoError, append_text, canonicalize, copy_file, exists, is_dir, link_metadata, make_dir, make_dir_all, metadata, pending_name, remove_dir, remove_dir_all, remove_file, rename, walk, write_bytes, write_bytes_atomic, write_text, write_text_atomic}
 import sysl.path.{is_absolute, join, normalize, parent, relative_to}
 import sysl.text.{Search, str_builder}
+import sysl.unicode.fold
 
 // Writing a finished site into its destination.
 //
@@ -16,6 +17,11 @@ import sysl.text.{Search, str_builder}
 // A record in the destination names the files juicer put there. A file that the last build wrote and
 // this one did not is removed; one that juicer did not write is never touched, so a `.git`, or
 // something another program adds to the site after it is built, stays.
+//
+// Copies of images are the one kind of file that is put in the destination while the site is being made,
+// because making them takes long and a build that fails should not lose them. Each is recorded before it is
+// written. The next build that succeeds then removes those it did not use, like any other file of juicer's
+// that the site no longer has.
 
 /** Where the record is, under the destination: a line about itself, then a file's path on each. */
 private[juicer] const WRITTEN = ".juicer-files"
@@ -53,6 +59,25 @@ check_destination(config: Config, destination: string) -> Result[unit, BuildErro
     Ok(())
 end check_destination
 
+/** Write `file`, a copy of an image, at its place in `destination`, whole or not at all, ahead of the site
+ * that it is for. That site has it as `Kept`.
+ */
+private[juicer] write_ahead(destination: string, rel: string, bytes: []const u8) -> Result[unit, BuildError]
+    val file = join(destination, rel)
+
+    done(file, make_dir_all(directory_of(file)))?
+
+    // A name that the record cannot hold is left out of it, as `record` does.
+    if !rel.contains("\n") then
+        val written = join(destination, WRITTEN)
+
+        if !exists(written) then record(destination, [])?
+
+        done(written, append_text(written, s"$rel\n"))?
+
+    done(file, write_bytes_atomic(file, bytes))
+end write_ahead
+
 /** Write `files` as the site in `destination`, which is made if it is not there. On an error found
  * before the site is in place, the destination is as it was.
  */
@@ -81,6 +106,8 @@ private directory_of(file: string) -> string = parent(file).expect("a file in a 
 
 private fill(work: string, files: []const Output) -> Result[unit, BuildError]
     for f in files
+        if f.made is Kept then continue
+
         val file = join(work, f.rel)
 
         done(file, make_dir_all(directory_of(file)))?
@@ -88,6 +115,8 @@ private fill(work: string, files: []const Output) -> Result[unit, BuildError]
         f.made match
             Text(text) -> done(file, write_text(file, text))?
             Copy(from) -> done(from, copy_file(from, file))?
+            Bytes(bytes) -> done(file, write_bytes(file, bytes))?
+            Kept -> ()
 
     Ok(())
 end fill
@@ -117,18 +146,35 @@ private replace(destination: string, work: string, files: []const Output) -> Res
     record(destination, both.view())?
 
     // The old files go first: one may be where a directory is to be, or be a new one's name in
-    // another case, which on some filesystems is the same file.
+    // another case, which on some filesystems is the same file. A kept file under such a name is moved to
+    // the others, to come back under its new one.
+    val kept: Map[string, string] = map()
+
+    for f in files do if f.made is Kept then kept.put(fold(f.rel), f.rel)
+
     for rel in old
         if !stale.has(rel) then continue
 
         val file = join(destination, rel)
+        val again = kept.get(fold(rel)).filter(to -> is_one_file(file, join(destination, to)))
 
-        remove_file(file) match
+        val gone = again match
+            Some(to) ->
+                val aside = join(work, to)
+
+                done(aside, make_dir_all(directory_of(aside)))?
+                rename(file, aside)
+            None -> remove_file(file)
+
+        gone match
             Ok(_) -> prune(destination, rel)
             Err(IoError.NotFound) -> ()
             Err(e) -> return Err(refused(file, e))
+    end for
 
     for f in files
+        if f.made is Kept && !exists(join(work, f.rel)) then continue
+
         val file = join(destination, f.rel)
 
         done(file, make_dir_all(directory_of(file)))?
@@ -136,6 +182,10 @@ private replace(destination: string, work: string, files: []const Output) -> Res
 
     record(destination, now.view())
 end replace
+
+private is_one_file(a: string, b: string) -> bool = (metadata(a), metadata(b)) match
+    (Ok(x), Ok(y)) -> x.same_file(y)
+    _ -> false
 
 /** Remove the directories that `rel` was in, from the innermost out, as far as they are empty. */
 private prune(destination: string, rel: string)

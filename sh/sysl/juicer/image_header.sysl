@@ -1,0 +1,607 @@
+module sh.sysl.juicer
+
+import sh.sysl.libavif
+import sh.sysl.libwebp
+import sh.sysl.png.inflate.zlib_any
+import sysl.buf.{Buf, buf}
+import sysl.math
+import sysl.text.{StrBuilder, from_utf8, str_builder}
+
+// What an image file says about itself before any pixel is decoded: its format, its size, which way up
+// it is, whether it moves, and which colours its numbers stand for. Nothing here allocates more than
+// the file's own metadata takes, however large an image the file claims to hold.
+
+/** An image format that juicer reads. It writes every one of them but GIF. */
+private[juicer] enum ImageKind
+    Png
+    Jpeg
+    Gif
+    Webp
+    Avif
+
+    /** The extension of a file in this format, without the dot. */
+    extension(self) -> string = self match
+        Png -> "png"
+        Jpeg -> "jpg"
+        Gif -> "gif"
+        Webp -> "webp"
+        Avif -> "avif"
+
+    mime(self) -> string = self match
+        Jpeg -> "image/jpeg"
+        _ -> "image/" + self.extension()
+
+    /** The format's name in a sentence. */
+    title(self) -> string = self match
+        Png -> "PNG"
+        Jpeg -> "JPEG"
+        Gif -> "GIF"
+        Webp -> "WebP"
+        Avif -> "AVIF"
+
+    /** The longest side an image in this format can have, as far as its encoder goes. */
+    longest_side(self) -> int = self match
+        Webp -> libwebp.max_dimension()
+        Avif -> libavif.max_dimension()
+        Jpeg | Gif -> 65535
+        Png -> LONGEST_SIDE
+end ImageKind
+
+// What a signed 32-bit number holds, which is also the most that PNG allows.
+private[juicer] const LONGEST_SIDE: int = 2147483647
+
+/** How stored pixels become the upright image. The upright pixel at `x`, `y` is stored at column `x`
+ * and row `y`, or at column `y` and row `x` where `swap`; that column is then counted from the right
+ * where `flip_column`, and that row from the bottom where `flip_row`.
+ */
+private[juicer] struct Turn
+    swap: bool
+    flip_column: bool
+    flip_row: bool
+
+    is_none(self) -> bool = !self.swap && !self.flip_column && !self.flip_row
+end Turn
+
+private val AS_STORED = Turn(false, false, false)
+
+/** What an image file's header says. */
+private[juicer] struct ImageHeader
+    kind: ImageKind
+
+    /** The size of the stored pixels, which for an image to be turned a quarter is not the shape it
+     * is seen in.
+     */
+    stored_width: int
+    stored_height: int
+    turn: Turn
+
+    alpha: bool
+
+    /** Whether it has more than one frame. */
+    animated: bool
+
+    /** Whether only a part of the stored pixels is the image. Which part is not known. */
+    cropped: bool
+
+    /** The name of the colours its numbers stand for, where that is anything but sRGB. */
+    colours: Option[string]
+
+    /** The size of the upright image. */
+    width(self) -> int = if self.turn.swap then self.stored_height else self.stored_width
+    height(self) -> int = if self.turn.swap then self.stored_width else self.stored_height
+end ImageHeader
+
+private val CUT = "the file stops before the image does"
+private val DAMAGED = "the image's header is damaged"
+
+/** The format these bytes begin as. */
+private[juicer] image_kind(b: []const u8) -> Option[ImageKind]
+    if has_text(b, 1, "PNG\r\n") && b[0] == 0x89 && number(b, 6, 2) == Some(0x1A0A) then return Some(ImageKind.Png)
+    if number(b, 0, 3) == Some(0xFFD8FF) then return Some(ImageKind.Jpeg)
+    if has_text(b, 0, "GIF87a") || has_text(b, 0, "GIF89a") then return Some(ImageKind.Gif)
+    if has_text(b, 0, "RIFF") && has_text(b, 8, "WEBP") then return Some(ImageKind.Webp)
+    if libavif.is_avif(b) then return Some(ImageKind.Avif)
+
+    None
+
+/** The header of an image in the format `kind`, or what is wrong with it. */
+private[juicer] image_header(kind: ImageKind, b: []const u8) -> Result[ImageHeader, string]
+    val h = kind match
+        ImageKind.Png -> png_header(b)?
+        ImageKind.Jpeg -> jpeg_header(b)?
+        ImageKind.Gif -> gif_header(b)?
+        ImageKind.Webp -> webp_header(b)?
+        ImageKind.Avif -> avif_header(b)?
+
+    if h.stored_width < 1 || h.stored_height < 1 then return Err("the image's header gives it no size")
+
+    Ok(h)
+
+/** Whether the file goes on to the end of its image. It says nothing of what lies between. */
+private[juicer] is_whole_image(kind: ImageKind, b: []const u8) -> bool = kind match
+    ImageKind.Png -> png_is_whole(b)
+    ImageKind.Jpeg -> jpeg_is_whole(b)
+    ImageKind.Gif -> gif_is_whole(b)
+    ImageKind.Webp -> number_le(b, 4, 4) match
+        Some(n) -> n <= b.len - 8
+        None -> false
+    ImageKind.Avif -> avif_is_whole(b)
+
+// ## PNG
+
+// The chunk at `at`: its type, its data, and where the next one begins.
+private struct Chunk
+    kind: []const u8
+    data: []const u8
+    next: usize
+
+    is(self, name: string) -> bool = has_text(self.kind, 0, name)
+
+private png_chunk(b: []const u8, at: usize) -> Option[Chunk]
+    val n = number(b, at, 4)?
+
+    Some(Chunk(part(b, at + 4, 4)?, part(b, at + 8, n)?, at + n + 12))
+
+private png_header(b: []const u8) -> Result[ImageHeader, string]
+    val first = png_chunk(b, 8) match
+        Some(c) -> c
+        None -> return Err(CUT)
+
+    if !first.is("IHDR") || first.data.len != 13 then return Err(DAMAGED)
+
+    val width = side(number(first.data, 0, 4))?
+    val height = side(number(first.data, 4, 4))?
+    var alpha = (first.data[9] & 4) != 0
+    var animated = false
+    var coded: Option[string] = None
+    var profile: Option[string] = None
+    var described: Option[string] = None
+    var has_code = false
+    var has_profile = false
+    var is_srgb = false
+    var at = first.next
+
+    // What comes before the pixels. The chunks that say which colours these are rank in this order:
+    // a code, a profile, the word that they are sRGB, and last a bare gamma or set of primaries.
+    loop
+        val c = png_chunk(b, at) match
+            Some(c) -> c
+            None -> break
+
+        if c.is("IDAT") || c.is("IEND") then break
+
+        if c.is("tRNS") then
+            alpha = true
+        elif c.is("acTL") then
+            animated = number(c.data, 0, 4).unwrap_or(1) > 1
+        elif c.is("cICP") then
+            has_code = true
+            coded = if number(c.data, 0, 2) == Some(0x010D) then None else Some("coded colours other than sRGB")
+        elif c.is("iCCP") then
+            png_profile(c.data) match
+                Some(p) ->
+                    has_profile = true
+                    profile = foreign_profile(p)
+                None -> ()
+        elif c.is("sRGB") then
+            is_srgb = true
+        elif c.is("gAMA") then
+            if !near(number(c.data, 0, 4), 45455, 1000) then described = Some("a gamma other than sRGB's")
+        elif c.is("cHRM") then
+            for i in 0..<SRGB_CHROMATICITIES.len
+                if !near(number(c.data, i * 4, 4), SRGB_CHROMATICITIES[i], 1000) then
+                    described = Some("primaries other than sRGB's")
+
+        at = c.next
+
+    val colours = if has_code then coded elif has_profile then profile elif is_srgb then None else described
+
+    Ok(ImageHeader(ImageKind.Png, width, height, AS_STORED, alpha, animated, false, colours))
+end png_header
+
+// White, red, green and blue as `cHRM` holds them: x then y, in hundred-thousandths.
+private val SRGB_CHROMATICITIES: [8]usize = [31270, 32900, 64000, 33000, 30000, 60000, 15000, 6000]
+
+// The profile in an `iCCP` chunk: a name, a zero, a zero for the method, and the profile packed. One
+// that will not unpack is as if it were not there, which is how browsers take it.
+private png_profile(data: []const u8) -> Option[[]const u8]
+    val end_of_name = sysl.slices.index_of(data, u8(0))?
+    val packed = part(data, end_of_name + 2, data.len -| (end_of_name + 2))?
+
+    zlib_any(packed, MOST_PROFILE) match
+        Ok(p) -> Some(p)
+        Err(_) -> None
+
+// No profile that describes a camera or a screen is near this long.
+private const MOST_PROFILE: usize = 1 << 24
+
+private png_is_whole(b: []const u8) -> bool
+    var at: usize = 8
+
+    loop
+        png_chunk(b, at) match
+            Some(c) ->
+                // The last thing in it is the chunk's checksum.
+                if c.is("IEND") then return c.next <= b.len
+
+                at = c.next
+            None -> return false
+
+// ## JPEG
+
+// The next marker at or after `at`, and the place after it, passing over padding, compressed data and
+// the markers inside compressed data.
+private jpeg_marker(b: []const u8, at: usize) -> Option[(u8, usize)]
+    var i = at
+
+    while i + 1 < b.len
+        if b[i] != 0xFF then
+            i += 1
+        elif b[i + 1] == 0xFF then
+            i += 1
+        elif b[i + 1] <= 1 || (b[i + 1] >= 0xD0 && b[i + 1] <= 0xD7) then
+            i += 2
+        else
+            return Some((b[i + 1], i + 2))
+
+    None
+end jpeg_marker
+
+// What the segment whose length is at `at` holds.
+private jpeg_segment(b: []const u8, at: usize) -> Option[[]const u8]
+    val n = number(b, at, 2)?
+
+    part(b, at + 2, n -| 2)
+
+private is_frame_marker(m: u8) -> bool = m >= 0xC0 && m <= 0xCF && m != 0xC4 && m != 0xC8 && m != 0xCC
+
+private jpeg_header(b: []const u8) -> Result[ImageHeader, string]
+    val pieces: Buf[(usize, []const u8)] = buf()
+    var size: Option[(int, int)] = None
+    var turn: Option[Turn] = None
+    var at: usize = 2
+
+    loop
+        val (marker, start) = jpeg_marker(b, at) match
+            Some(m) -> m
+            None -> break
+
+        if marker == 0xDA || marker == 0xD9 then break
+
+        val body = jpeg_segment(b, start) match
+            Some(s) -> s
+            None -> break
+
+        if is_frame_marker(marker) then
+            size = Some((side(number(body, 3, 2))?, side(number(body, 1, 2))?))
+        elif marker == 0xE1 && turn.is_none() && has_text(body, 0, "Exif\0\0") then
+            turn = exif_turn(body[6..])
+        elif marker == 0xE2 && has_text(body, 0, "ICC_PROFILE\0") && body.len > 14 then
+            pieces.push((usize(body[12]), body[14..]))
+
+        at = start + 2 + body.len
+
+    val (width, height) = size match
+        Some(s) -> s
+        None -> return Err(if at >= b.len then CUT else DAMAGED)
+
+    // A profile longer than a segment is in numbered pieces.
+    pieces.sort_stable_by((a, b) -> a.0 < b.0)
+
+    val profile: Buf[u8] = buf()
+
+    for (_, p) in pieces do profile.extend(p)
+
+    val colours = if profile.is_empty() then None else foreign_profile(profile.view())
+
+    Ok(ImageHeader(ImageKind.Jpeg, width, height, turn.unwrap_or(AS_STORED), false, false, false, colours))
+end jpeg_header
+
+private jpeg_is_whole(b: []const u8) -> bool
+    var at: usize = 2
+
+    loop
+        jpeg_marker(b, at) match
+            Some((0xD9, _)) -> return true
+            Some((_, start)) -> jpeg_segment(b, start) match
+                Some(s) -> at = start + 2 + s.len
+                None -> return false
+            None -> return false
+
+// The orientation in EXIF data, which is a TIFF file whose first directory holds it under 0x0112.
+// Data that makes no sense has none.
+private exif_turn(t: []const u8) -> Option[Turn]
+    val big = has_text(t, 0, "MM")
+
+    if !big && !has_text(t, 0, "II") || read(t, 2, 2, big)? != 42 then return None
+
+    val directory = read(t, 4, 4, big)?
+    val count = read(t, directory, 2, big)?
+
+    for i in 0..<count
+        val entry = directory + 2 + i * 12
+
+        if read(t, entry, 2, big)? == 0x0112 then return turn_of(read(t, entry + 8, 2, big)?)
+
+    None
+end exif_turn
+
+/** The turn that an EXIF orientation from 1 to 8 asks for. */
+private[juicer] turn_of(orientation: usize) -> Option[Turn] = orientation match
+    1 -> Some(AS_STORED)
+    2 -> Some(Turn(false, true, false))
+    3 -> Some(Turn(false, true, true))
+    4 -> Some(Turn(false, false, true))
+    5 -> Some(Turn(true, false, false))
+    6 -> Some(Turn(true, false, true))
+    7 -> Some(Turn(true, true, true))
+    8 -> Some(Turn(true, true, false))
+    _ -> None
+
+// ## GIF
+
+private gif_header(b: []const u8) -> Result[ImageHeader, string]
+    val width = side(number_le(b, 6, 2))?
+    val height = side(number_le(b, 8, 2))?
+
+    var frames: usize = 0
+    var at = gif_blocks_start(b)
+
+    while frames < 2 && at.is_some()
+        val i = at.unwrap()
+
+        if number(b, i, 1) == Some(0x2C) then frames += 1
+
+        at = gif_next(b, i)
+
+    Ok(ImageHeader(ImageKind.Gif, width, height, AS_STORED, true, frames > 1, false, None))
+end gif_header
+
+// Whether the blocks go on to the one that says the file is over.
+private gif_is_whole(b: []const u8) -> bool
+    var at = gif_blocks_start(b)
+
+    loop
+        at match
+            Some(i) ->
+                if number(b, i, 1) == Some(0x3B) then return true
+
+                at = gif_next(b, i)
+            None -> return false
+
+// Where the frames and extensions begin, after the screen's own colours.
+private gif_blocks_start(b: []const u8) -> Option[usize] = Some(13 + gif_colours(b, 10)?)
+
+// The place after the frame or the extension at `at`.
+private gif_next(b: []const u8, at: usize) -> Option[usize] = number(b, at, 1)? match
+    0x2C -> gif_blocks(b, at + 11 + gif_colours(b, at + 9)?)
+    0x21 -> gif_blocks(b, at + 2)
+    _ -> None
+
+// The length of the colour table that the flags at `at` announce.
+private gif_colours(b: []const u8, at: usize) -> Option[usize]
+    val flags = number(b, at, 1)?
+
+    Some(if (flags & 0x80) == 0 then 0 else 3 << ((flags & 7) + 1))
+
+// The place after a run of blocks, each a length and that many bytes, which an empty one ends.
+private gif_blocks(b: []const u8, at: usize) -> Option[usize]
+    var i = at
+
+    loop
+        val n = number(b, i, 1)?
+
+        i += n + 1
+
+        if n == 0 then return Some(i)
+
+// ## WebP and AVIF, whose own libraries read them
+
+private webp_header(b: []const u8) -> Result[ImageHeader, string]
+    val i = libwebp.probe(b) match
+        Ok(i) -> i
+        Err(e) -> return Err(e.message())
+
+    var colours: Option[string] = None
+    var at: usize = 12
+
+    // A profile comes in a chunk before the pixels.
+    loop
+        val n = number_le(b, at + 4, 4) match
+            Some(n) -> n
+            None -> break
+
+        if has_text(b, at, "ICCP") then
+            part(b, at + 8, n) match
+                Some(p) -> colours = foreign_profile(p)
+                None -> ()
+
+            break
+
+        at += 8 + n + n % 2
+
+    Ok(ImageHeader(ImageKind.Webp, i.width, i.height, AS_STORED, i.has_alpha, i.animated, false, colours))
+end webp_header
+
+private avif_header(b: []const u8) -> Result[ImageHeader, string]
+    val i = libavif.probe(b) match
+        Ok(i) -> i
+        Err(e) -> return Err(e.message())
+    val colours = if i.srgb then None else Some(if i.has_icc then "an embedded colour profile" else "coded colours other than sRGB")
+
+    Ok(ImageHeader(ImageKind.Avif, i.width, i.height, avif_turn(i.quarter_turns, i.mirror), i.has_alpha,
+                   i.frames > 1, i.cropped, colours))
+
+/** The turn for an AVIF's quarter turns to the left and then its mirror. */
+private[juicer] avif_turn(quarter_turns: int, mirror: libavif.Mirror) -> Turn
+    val t = quarter_turns match
+        1 -> Turn(true, true, false)
+        2 -> Turn(false, true, true)
+        3 -> Turn(true, false, true)
+        _ -> AS_STORED
+
+    // Left and right of an image on its side are the top and bottom of what is stored.
+    mirror match
+        libavif.Mirror.Unmirrored -> t
+        libavif.Mirror.LeftRight ->
+            if t.swap then Turn(true, t.flip_column, !t.flip_row) else Turn(false, !t.flip_column, t.flip_row)
+        libavif.Mirror.TopBottom ->
+            if t.swap then Turn(true, !t.flip_column, t.flip_row) else Turn(false, t.flip_column, !t.flip_row)
+end avif_turn
+
+// Whether every box of the file is there, the one that holds the pixels among them.
+private avif_is_whole(b: []const u8) -> bool
+    var at: usize = 0
+    var pixels = false
+
+    while at < b.len
+        val short = number(b, at, 4).unwrap_or(1)
+        val n = if short == 1 then number(b, at + 8, 8).unwrap_or(0) elif short == 0 then b.len - at else short
+
+        if n < 8 || n > b.len - at then return false
+
+        // A small image's pixels may be inside the box that describes it.
+        pixels = pixels || has_text(b, at + 4, "mdat") || has_text(b, at + 4, "meta") && holds_text(b[at..<at + n], "idat")
+        at += n
+
+    pixels
+end avif_is_whole
+
+private holds_text(b: []const u8, text: string) -> bool
+    for i in 0..<b.len do if has_text(b, i, text) then return true
+
+    false
+
+// ## Colour profiles
+
+// The name of an ICC profile's colours, or nothing where they are sRGB. A profile that cannot be made
+// sense of is not taken for sRGB.
+private foreign_profile(p: []const u8) -> Option[string] =
+    if is_srgb_profile(p).unwrap_or(false) then None
+    else Some(profile_name(p).unwrap_or("an unnamed colour profile"))
+
+// Whether a profile's primaries and its curve are sRGB's, whatever it calls itself. The curve is
+// compared at its middle, which is enough to tell apart those in use: a plain gamma of 2.2, which the
+// eye cannot tell from sRGB, passes, and 1.8, 2.4 and linear light do not.
+private is_srgb_profile(p: []const u8) -> Option[bool]
+    if has_text(p, 16, "GRAY") then return is_srgb_curve(profile_tag(p, "kTRC")?)
+    if !has_text(p, 16, "RGB ") then return Some(false)
+
+    for (tag, wanted) in SRGB_COLORANTS
+        val xyz = profile_tag(p, tag)?
+
+        for i in 0..<3
+            if (fixed(xyz, 8 + i * 4)? - wanted[i]).abs() > 0.004 then return Some(false)
+
+    for tag in ["rTRC", "gTRC", "bTRC"]
+        if !is_srgb_curve(profile_tag(p, tag)?)? then return Some(false)
+
+    Some(true)
+end is_srgb_profile
+
+// sRGB's primaries as X, Y and Z under the white that profiles are written for, D50.
+private val SRGB_COLORANTS: [3](string, [3]real) =
+    [("rXYZ", [0.4361, 0.2225, 0.0139]), ("gXYZ", [0.3851, 0.7169, 0.0971]), ("bXYZ", [0.1431, 0.0606, 0.7141])]
+
+private is_srgb_curve(c: []const u8) -> Option[bool]
+    val at_middle = curve_at_half(c)?
+
+    Some((at_middle - 0.2140).abs() < 0.008)
+
+// How much light a curve makes of the number half way up: from a gamma, a table or a formula.
+private curve_at_half(c: []const u8) -> Option[real]
+    if has_text(c, 0, "curv") then
+        val n = number(c, 8, 4)?
+
+        if n == 0 then return Some(0.5)
+        if n == 1 then return Some(0.5.pow(real(number(c, 12, 2)?) / 256.0))
+
+        val below = number(c, 12 + (n - 1) / 2 * 2, 2)?
+        val above = number(c, 12 + n / 2 * 2, 2)?
+
+        return Some(real(below + above) / 2.0 / 65535.0)
+
+    if !has_text(c, 0, "para") then return None
+
+    val form = number(c, 8, 2)?
+    val gamma = fixed(c, 12)?
+
+    if form == 0 then return Some(0.5.pow(gamma))
+
+    // The formulas differ in what they do near black, and forms 2 and 4 add a constant at the end.
+    val scaled = fixed(c, 16)? * 0.5 + fixed(c, 20)?
+    val added = if form == 2 then fixed(c, 24)? elif form == 4 then fixed(c, 32)? else 0.0
+
+    if scaled < 0.0 then None else Some(scaled.pow(gamma) + added)
+end curve_at_half
+
+private profile_tag(p: []const u8, name: string) -> Option[[]const u8]
+    for i in 0..<number(p, 128, 4)?
+        val at = 132 + i * 12
+
+        if part(p, at, 12).is_none() then return None
+        if has_text(p, at, name) then return part(p, number(p, at + 4, 4)?, number(p, at + 8, 4)?)
+
+    None
+
+// A profile's description, from either of the two forms it has had. Only the plain characters of the
+// longer one are taken: it is for a message.
+private profile_name(p: []const u8) -> Option[string]
+    val d = profile_tag(p, "desc")?
+
+    if has_text(d, 0, "desc") then
+        val text = part(d, 12, number(d, 8, 4)? -| 1)?
+
+        return from_utf8(text) match
+            Ok(s) -> Some(s"'$s'")
+            Err(_) -> None
+
+    if !has_text(d, 0, "mluc") then return None
+
+    val units = part(d, number(d, 24, 4)?, number(d, 20, 4)?)?
+    var out = str_builder()
+
+    for i in 0..<units.len / 2
+        val c = units[i * 2 + 1]
+
+        if units[i * 2] == 0 && c >= 32 && c < 127 then out.push_char(char(c))
+
+    val s = out.finish()
+
+    if s == "" then None else Some(s"'$s'")
+end profile_name
+
+// ## Reading bytes, none of which need be there
+
+private read(b: []const u8, at: usize, n: usize, big: bool) -> Option[usize]
+    val bytes = part(b, at, n)?
+    var v: usize = 0
+
+    for i in 0..<n do v = v << 8 | usize(bytes[if big then i else n - 1 - i])
+
+    Some(v)
+
+private number(b: []const u8, at: usize, n: usize) -> Option[usize] = read(b, at, n, true)
+private number_le(b: []const u8, at: usize, n: usize) -> Option[usize] = read(b, at, n, false)
+
+private part(b: []const u8, at: usize, n: usize) -> Option[[]const u8] =
+    if at > b.len || n > b.len - at then None else Some(b[at..<at + n])
+
+private has_text(b: []const u8, at: usize, text: string) -> bool = part(b, at, text.len) match
+    Some(p) -> p == text.bytes
+    None -> false
+
+// A signed number with sixteen bits after the point.
+private fixed(b: []const u8, at: usize) -> Option[real]
+    val n = number(b, at, 4)?
+
+    Some((if n < 1 << 31 then real(n) else real(n) - 4294967296.0) / 65536.0)
+
+private near(n: Option[usize], wanted: usize, by: usize) -> bool = n match
+    Some(n) -> n + by >= wanted && n <= wanted + by
+    None -> false
+
+// A width or a height.
+private side(n: Option[usize]) -> Result[int, string] = n match
+    Some(n) -> if n > usize(LONGEST_SIDE)then Err(DAMAGED) else Ok(int(n))
+    None -> Err(CUT)

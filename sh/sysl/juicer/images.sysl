@@ -1,0 +1,668 @@
+module sh.sysl.juicer
+
+import sh.sysl.libavif
+import sh.sysl.libwebp
+import sh.sysl.squiggly
+import sh.sysl.stb
+import sh.sysl.toml
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.encoding.{Percent, percent_string}
+import sysl.fs.{is_file, metadata, read_bytes}
+import sysl.path.{extension, file_name, is_absolute, join, normalize, stem}
+import sysl.text.{Search, split, to_lower}
+
+// The site's images as templates ask for them: how large one is, and copies of it at the widths and in
+// the formats that `[images]` in the configuration names.
+
+/** The site's images. An image is read once in a build however many pages show it, and a copy that an
+ * earlier build made is used again for as long as the image and the settings stay the same.
+ */
+struct Images
+    /** What a person should hear about the images used so far, a sentence each. */
+    warnings: Buf[string]
+
+    /** The copies used so far, which are all in the destination: the path of each there, and the image it is
+     * of. Two images that are the same share theirs.
+     */
+    copies: Map[string, string]
+
+    private settings: ImageSettings
+    private source: string
+    private destination: string
+
+    // Where the site is served, for the URLs of its images.
+    private at: Address
+
+    // The files that are published, by the path they are published at, and that path by the file.
+    private published: Map[string, string]
+    private places: Map[string, string]
+
+    private headers: Map[string, Option[ImageHeader]]
+    private sets: Map[string, ImageSet]
+
+    /** The width and height that `name` is seen at, or nothing where there is no such file, or it is
+     * not in a format whose size juicer knows. `bundle` is the directory of the page that asks, or "".
+     */
+    size(self, name: string, bundle: string) -> Result[Option[(int, int)], BuildError]
+        val file = self.find(name.trim(), bundle) match
+            Some(f) -> f
+            None -> return Ok(None)
+
+        self.header(file)? match
+            Some(h) -> Ok(if h.cropped then None else Some((h.width(), h.height())))
+            None -> Ok(None)
+
+    /** `name` as an image to show: its own URL and size, and the copies there are of it. The size is
+     * 0 by 0 where it is not known.
+     */
+    variants(self, name: string, bundle: string) -> Result[ImageSet, BuildError]
+        val asked = name.trim()
+        val file = self.find(asked, bundle) match
+            Some(f) -> f
+            None -> return Ok(ImageSet(if asked == "" then "" else self.at.path_to(asked), 0, 0, []))
+        val set = self.sets.get(file) match
+            Some(s) -> s
+            None ->
+                val made = self.make(file)?
+
+                self.sets.put(file, made)
+                made
+
+        Ok(ImageSet(self.at.path_to(self.places.get(file).unwrap_or(asked)), set.width, set.height, set.variants))
+    end variants
+
+    /** The copies of `name` in one format as a `srcset` attribute lists them, or "" for none. */
+    srcset(self, name: string, format: string, bundle: string) -> Result[string, BuildError]
+        val wanted = to_lower(format.trim())
+        val out: Buf[string] = buf()
+
+        for v in self.variants(name, bundle)?.variants
+            if v.format == wanted then out.push(s"${v.url} ${v.width}w")
+
+        Ok(out.join(", "))
+
+    // The file a template means by `name`. One that does not begin with `/` is looked for beside the
+    // page first. Otherwise it is a path in the finished site, from whichever theme or directory it
+    // will be copied; then a file in the site's source. What an earlier build left in the destination is
+    // not asked, or a site could come out differently the second time.
+    private find(self, name: string, bundle: string) -> Option[string]
+        if name == "" || names_its_place(name) then return None
+
+        if bundle != "" && !name.starts_with("/") then
+            val beside = normalize(join(bundle, name))
+
+            if is_file(beside) then return Some(beside)
+
+        val rel = normalize(name.trim_start_matches("/"))
+
+        self.published.get(rel) match
+            Some(f) -> return Some(f)
+            None -> ()
+
+        val file = join(self.source, rel)
+
+        if is_file(file) then Some(file) else None
+    end find
+
+    private header(self, file: string) -> Result[Option[ImageHeader], BuildError]
+        self.headers.get(file) match
+            Some(h) -> Ok(h)
+            None ->
+                val h = header_in(file, read_image(file)?)?
+
+                self.headers.put(file, h)
+                Ok(h)
+
+    private make(self, file: string) -> Result[ImageSet, BuildError]
+        val bytes = read_image(file)?
+        val h = header_in(file, bytes)? match
+            Some(h) -> h
+            None -> return Ok(ImageSet("", 0, 0, []))
+
+        if h.cropped then
+            self.warn(file, "the image is cropped, which cannot be read yet, so it has no size and no copies")
+
+            return Ok(ImageSet("", 0, 0, []))
+
+        if !self.settings.enabled then return Ok(ImageSet("", h.width(), h.height(), []))
+
+        if long(h.stored_width) * long(h.stored_height) > MOST_PIXELS then
+            return Err(mistake_in(file, s"the image is too large to work on: ${h.stored_width} by ${h.stored_height} pixels, " +
+                s"and the most is $MOST_PIXELS altogether"))
+
+        // Asked before decoding, since an image may be used as it is without being decoded at all.
+        if !is_whole_image(h.kind, bytes) then
+            return Err(mistake_in(file, "the image is cut short: the file stops before it does"))
+
+        h.colours match
+            Some(name) -> self.warn(file, s"the image's colours are $name, and copies would lose them, so it is used as it is")
+            None -> ()
+
+        val work = Work(file, bytes, h, content_hash(bytes), stem(file_name(file).unwrap_or(file)).unwrap_or("image"), buf())
+        val out: Buf[Variant] = buf()
+
+        for f in self.settings.formats
+            for width in self.widths_for(h.width())
+                self.variant(work, f, width)? match
+                    Some(v) -> out.push(v)
+                    None -> ()
+
+        Ok(ImageSet("", h.width(), h.height(), out.into_view()))
+    end make
+
+    // The widths to make of an image this wide: those that are smaller, and its own.
+    private widths_for(self, own: int) -> []int
+        val out: Buf[int] = buf()
+
+        for w in self.settings.widths do if w < own then out.push(w)
+
+        out.push(own)
+        out.into_view()
+
+    // One copy, made or found in the cache, unless the image cannot have it.
+    private variant(self, work: Work, format: ImageFormat, width: int) -> Result[Option[Variant], BuildError]
+        val h = work.header
+        val kind = format.kind.unwrap_or(h.kind)
+
+        // An image that is already what is asked for is not put through an encoder again. This is also
+        // the one copy of an animation, and of an image whose colours an encoder would not keep.
+        if width == h.width() && kind == h.kind then
+            val name = s"${work.stem}-${width}w.${hash_text(work.hash)}.${kind.extension()}"
+            val rel = self.copy_of(work, name)
+
+            if !holds(join(self.destination, rel), work.bytes) then write_ahead(self.destination, rel, work.bytes)?
+
+            return Ok(Some(self.described(format, kind, width, name)))
+
+        if h.animated || h.colours.is_some() || kind == ImageKind.Gif then return Ok(None)
+
+        val height = scaled(h.height(), width, h.width())
+
+        if width.max(height) > kind.longest_side() then
+            self.warn(work.file, s"a $width by $height ${kind.title()} image cannot be made, " +
+                s"because no side of one is over ${kind.longest_side()} pixels")
+
+            return Ok(None)
+
+        val quality = self.settings.quality
+        val hash = hash_more(work.hash, s"${kind.extension()} $quality $RECIPE".bytes)
+        val name = s"${work.stem}-${width}w.${hash_text(hash)}.${kind.extension()}"
+        val rel = self.copy_of(work, name)
+
+        if !is_copy(join(self.destination, rel), kind, width, height) then
+            if work.pixels.is_empty() then work.pixels.push(decoded(work.file, work.bytes, h)?)
+
+            val made = encoded(work.pixels[0], h, kind, width, height, quality) match
+                Ok(b) -> b
+                Err(why) -> return Err(mistake_in(work.file, s"a $width by $height ${kind.title()} copy could not be made: $why"))
+
+            write_ahead(self.destination, rel, made)?
+
+        Ok(Some(self.described(format, kind, width, name)))
+    end variant
+
+    private described(self, format: ImageFormat, kind: ImageKind, width: int, name: string) -> Variant
+        val parts: Buf[string] = buf()
+
+        for p in split(self.settings.cache_dir, "/") do parts.push(percent_string(p.bytes, Percent.Component))
+
+        parts.push(percent_string(name.bytes, Percent.Component))
+        Variant(width, format.name, self.at.path_to("/" +parts.join("/")), kind.mime())
+
+    // Where the copy called `name` goes in the destination, which is part of the site from now on.
+    private copy_of(self, work: Work, name: string) -> string
+        val rel = join(self.settings.cache_dir, name)
+
+        self.copies.put(rel, work.file)
+        rel
+
+    private warn(self, file: string, message: string) = self.warnings.push(warning(mistake_in(file, message)))
+end Images
+
+/** An image as a page shows it: its URL, the size it is seen at, and the copies of it, in the order
+ * of the configured formats and the narrowest first in each.
+ */
+struct ImageSet
+    original: string
+    width: int
+    height: int
+    variants: []Variant
+
+/** One copy of an image. `format` is the configuration's word for it, which may be `original`. */
+struct Variant
+    width: int
+    format: string
+    url: string
+    mime: string
+
+// An image that copies are being made of. Its pixels are decoded for the first copy that the cache does
+// not have, and are then in `pixels`.
+private struct Work
+    file: string
+    bytes: []const u8
+    header: ImageHeader
+    hash: u64
+    stem: string
+    pixels: Buf[Pixels]
+end Work
+
+/** The images of `site`, built into `destination`, those that `[assets]` copies there included. */
+images_for(site: Site, destination: string, assets: BuiltAssets) -> Result[Images, BuildError]
+    val published: Map[string, string] = map()
+    val places: Map[string, string] = map()
+
+    for a in site.assets
+        val rel = if a.section.len == 0 then a.name else a.section.join("/") + "/" + a.name
+
+        published.put(rel, a.path)
+        places.put(a.path, "/" + rel)
+
+    for f in site.static_files
+        published.put(f.rel, f.path)
+        places.put(f.path, "/" + f.rel)
+
+    for f in assets.files
+        published.put(f.rel, f.from)
+
+        if !places.has(f.from) then places.put(f.from, "/" + f.rel)
+
+    Ok(Images(
+        warnings = buf(),
+        copies = map(),
+        settings = image_settings(site.config.settings)?,
+        source = site.config.source,
+        destination = destination,
+        at = address(site.config.base_url),
+        published = published,
+        places = places,
+        headers = map(),
+        sets = map()))
+end images_for
+
+// ## Settings
+
+/** What `[images]` in the configuration says. */
+struct ImageSettings
+    /** Whether copies are made at all. */
+    enabled: bool
+
+    /** The widths to make, ascending. */
+    widths: []int
+    formats: []ImageFormat
+
+    /** From 1 to 100, on the scale that JPEG encoders share. */
+    quality: int
+
+    /** Where the copies go, under the destination. */
+    cache_dir: string
+end ImageSettings
+
+/** A format to make copies in, under the name the configuration has for it. `original` is the image's
+ * own, whichever that is.
+ */
+struct ImageFormat
+    name: string
+    private[juicer] kind: Option[ImageKind]
+
+private val FORMAT_NAMES = "original, webp, avif, jpeg or png"
+
+private format_named(name: string) -> Option[ImageFormat] = name match
+    "original" -> Some(ImageFormat(name, None))
+    "webp" -> Some(ImageFormat(name, Some(ImageKind.Webp)))
+    "avif" -> Some(ImageFormat(name, Some(ImageKind.Avif)))
+    "jpeg" -> Some(ImageFormat(name, Some(ImageKind.Jpeg)))
+    "png" -> Some(ImageFormat(name, Some(ImageKind.Png)))
+    _ -> None
+
+/** The `[images]` table, with the usual value for each key it does not have. Without the table, or
+ * with one that does not say `enabled = true`, no copies are made and the other keys are not read.
+ */
+image_settings(s: Settings) -> Result[ImageSettings, BuildError]
+    var fields: Buf[toml.Field] = buf()
+
+    s.node("images") match
+        None -> ()
+        Some(n) if n.value is toml.Table(_) -> fields = n.fields
+        Some(_) -> return Err(s.wrong("images", "'images' must be a table"))
+
+    val wrong = (part: toml.Node, message: string) -> s.wrong_at("images", part, message)
+    var out = ImageSettings(false, [320, 640, 960, 1280], [ImageFormat("webp", Some(ImageKind.Webp)), ImageFormat("original", None)],
+                            80, ".image-cache")
+
+    for f in fields
+        if f.key == "enabled" then
+            f.node.value match
+                toml.Bool(b) -> out.enabled = b
+                _ -> return Err(wrong(f.node, "'enabled' in [images] must be true or false"))
+
+    if !out.enabled then return Ok(out)
+
+    for f in fields
+        f.key match
+            "widths" ->
+                val widths = widths_in(f.node) match
+                    Ok(ws) -> ws
+                    Err(part) -> return Err(wrong(part, "'widths' in [images] must be an array of whole numbers above 0"))
+
+                if widths.len > 0 then out.widths = widths
+            "formats" ->
+                val formats: Buf[ImageFormat] = buf()
+
+                // One name may be written without the array, as for any setting that is a list of names.
+                val parts: Buf[toml.Node] = buf()
+
+                if f.node.value is toml.Arr(_) then parts.extend(f.node.items.view()) else parts.push(f.node)
+
+                for part in parts
+                    val written = part.value match
+                        toml.Str(w) -> w
+                        _ -> return Err(wrong(part, s"'formats' in [images] must be an array of $FORMAT_NAMES"))
+                    val name = to_lower(written.trim())
+
+                    format_named(name) match
+                        Some(x) -> if !formats.view().iter().any(y -> y.name == name) then formats.push(x)
+                        None -> return Err(wrong(part,
+                            s"there is no image format '$written' for 'formats' in [images]: it takes $FORMAT_NAMES"))
+
+                if !formats.is_empty() then out.formats = formats.into_view()
+            "quality" -> f.node.value match
+                toml.Int(n) if n >= 1 && n <= 100 -> out.quality = int(n)
+                _ -> return Err(wrong(f.node, "'quality' in [images] must be a whole number from 1 to 100"))
+            "cacheDir" -> f.node.value match
+                toml.Str(d) if is_inside(d.trim()) -> out.cache_dir = normalize(d.trim())
+                _ -> return Err(wrong(f.node, "'cacheDir' in [images] must name a directory under the destination"))
+            _ -> ()
+
+    Ok(out)
+end image_settings
+
+// The widths in an array, ascending and each once, or else the part of it that is not a width.
+private widths_in(n: toml.Node) -> Result[[]int, toml.Node]
+    if !(n.value is toml.Arr(_)) then return Err(n)
+
+    val out: Buf[int] = buf()
+
+    for x in n.items
+        x.value match
+            toml.Int(w) if w > 0 && w <= long(LONGEST_SIDE) ->
+                if !sysl.slices.contains(out.view(), int(w)) then out.push(int(w))
+            _ -> return Err(x)
+
+    out.sort_stable()
+    Ok(out.into_view())
+end widths_in
+
+// Whether a path stays in the directory it is relative to, and below it.
+private is_inside(dir: string) -> bool
+    val d = normalize(dir)
+
+    dir != "" && !is_absolute(d) && d != "." && d != ".." && !d.starts_with("../")
+
+// ## Files
+
+// 16384 by 16384, which is a gigabyte once decoded, and the most that libavif takes.
+private const MOST_PIXELS: long = 268435456
+
+private const MOST_BYTES: long = 1 << 30
+
+private read_image(file: string) -> Result[[]u8, BuildError]
+    val size = metadata(file) match
+        Ok(m) -> m.size
+        Err(e) -> return Err(refused(file, e))
+
+    if size > MOST_BYTES then return Err(mistake_in(file, s"the file is too large for an image: $size bytes, and the most is $MOST_BYTES"))
+
+    read_bytes(file) match
+        Ok(b) -> Ok(b)
+        Err(e) -> Err(refused(file, e))
+
+private val IMAGE_EXTENSIONS = ["png", "jpg", "jpeg", "gif", "webp", "avif"]
+
+// The header of an image file. A file of another kind, a drawing for one, has none; but one whose name
+// says that it is an image juicer knows has to be an image juicer knows.
+private header_in(file: string, bytes: []const u8) -> Result[Option[ImageHeader], BuildError]
+    val kind = image_kind(bytes) match
+        Some(k) -> k
+        None ->
+            val ext = to_lower(extension(file).unwrap_or(""))
+
+            if !sysl.slices.contains(IMAGE_EXTENSIONS, ext) then return Ok(None)
+
+            return Err(mistake_in(file, "the file is not an image, or its beginning is damaged"))
+
+    image_header(kind, bytes) match
+        Ok(h) -> Ok(Some(h))
+        Err(why) -> Err(mistake_in(file, s"the ${kind.title()} image cannot be read: $why"))
+end header_in
+
+// Whether a file holds these bytes.
+private holds(file: string, bytes: []const u8) -> bool = read_bytes(file) match
+    Ok(b) -> b == bytes
+    Err(_) -> false
+
+// Whether a file in the cache is a whole image of this kind and size. Its name says which image and
+// which settings it was made from.
+private is_copy(file: string, kind: ImageKind, width: int, height: int) -> bool
+    val bytes = read_bytes(file) match
+        Ok(b) -> b
+        Err(_) -> return false
+
+    if image_kind(bytes) != Some(kind) || !is_whole_image(kind, bytes) then return false
+
+    image_header(kind, bytes) match
+        Ok(h) -> h.width() == width && h.height() == height
+        Err(_) -> false
+end is_copy
+
+// 64-bit FNV-1a, which can be carried on from where it was.
+private[juicer] content_hash(bytes: []const u8) -> u64 = hash_more(0xCBF29CE484222325, bytes)
+
+private hash_more(h: u64, bytes: []const u8) -> u64
+    var out = h
+
+    for b in bytes do out = (out ^ u64(b)) *% 0x100000001B3
+
+    out
+
+private[juicer] hash_text(h: u64) -> string = f"$h%016x"
+
+// ## Pixels
+
+// Changed whenever the same image and settings would come out as a different file, so that copies made
+// the old way are not taken for new ones.
+private const RECIPE: int = 1
+
+// What a transparent image is seen against in a format that has no transparency.
+private const BACKGROUND: uint = 255
+
+// Decoded pixels, still in the storage of the library that decoded them.
+private enum Pixels
+    Stb(image: &stb.Image)
+    Webp(image: &libwebp.Image)
+    Avif(image: &libavif.Image)
+
+    view(self) -> []const u8 = self match
+        Stb(i) -> i.pixels()
+        Webp(i) -> i.pixels()
+        Avif(i) -> i.pixels()
+
+    shape(self) -> (int, int) = self match
+        Stb(i) -> (i.width, i.height)
+        Webp(i) -> (i.width, i.height)
+        Avif(i) -> (i.width, i.height)
+end Pixels
+
+// How many channels an image is worked on in: four where it has transparency.
+private channels_of(h: ImageHeader) -> int = if h.alpha then 4 else 3
+
+private decoded(file: string, bytes: []const u8, h: ImageHeader) -> Result[Pixels, BuildError]
+    val p = decode_as(h, bytes) match
+        Ok(p) -> p
+        Err(why) -> return Err(mistake_in(file, s"the ${h.kind.title()} image cannot be read: $why"))
+
+    if p.shape() != (h.stored_width, h.stored_height) then
+        return Err(mistake_in(file, s"the ${h.kind.title()} image is damaged: it is not the size its header says"))
+
+    Ok(p)
+
+private decode_as(h: ImageHeader, bytes: []const u8) -> Result[Pixels, string] = h.kind match
+    ImageKind.Webp -> (if h.alpha then libwebp.decode_rgba(bytes) else libwebp.decode_rgb(bytes)) match
+        Ok(i) -> Ok(Pixels.Webp(i))
+        Err(e) -> Err(e.message())
+    ImageKind.Avif -> (if h.alpha then libavif.decode_rgba(bytes) else libavif.decode_rgb(bytes)) match
+        Ok(i) -> Ok(Pixels.Avif(i))
+        Err(e) -> Err(e.message())
+    _ -> stb.decode(bytes, if h.alpha then stb.Channels.Rgba else stb.Channels.Rgb) match
+        Ok(i) -> Ok(Pixels.Stb(i))
+        Err(e) -> Err(e.message())
+
+// The upright image at `width` by `height` as a file of the format `kind`.
+private encoded(p: Pixels, h: ImageHeader, kind: ImageKind, width: int, height: int, quality: int) -> Result[[]const u8, string]
+    val n = channels_of(h)
+    val (w, t) = if h.turn.swap then (height, width) else (width, height)
+    val small = if w == h.stored_width && t == h.stored_height then p.view() else resized(p.view(), h, w, t)?
+    val upright = if h.turn.is_none() then small else turned(small, w, t, n, h.turn)
+
+    encode(upright, width, height, h, kind, quality)
+
+private resized(px: []const u8, h: ImageHeader, width: int, height: int) -> Result[[]u8, string]
+    val n = channels_of(h)
+    val out: []u8 = [0; usize(width) * usize(height) * usize(n)]
+
+    stb.resize(px, h.stored_width, h.stored_height, out, width, height,
+               if n == 4 then stb.Layout.Rgba else stb.Layout.Rgb) match
+        Ok(_) -> Ok(out)
+        Err(e) -> Err(e.message())
+
+// Pixels stored `width` by `height`, turned upright.
+private turned(px: []const u8, width: int, height: int, channels: int, t: Turn) -> []u8
+    val n = usize(channels)
+    val w = usize(width)
+    val h = usize(height)
+    val (across, down) = if t.swap then (h, w) else (w, h)
+    val out: []u8 = [0; w * h * n]
+    var to: usize = 0
+
+    for y in 0..<down
+        for x in 0..<across
+            val c = if t.swap then y else x
+            val r = if t.swap then x else y
+            val from = ((if t.flip_row then h - 1 - r else r) * w + (if t.flip_column then w - 1 - c else c)) * n
+
+            for i in 0..<n do out[to + i] = px[from + i]
+
+            to += n
+
+    out
+end turned
+
+private encode(px: []const u8, width: int, height: int, h: ImageHeader, kind: ImageKind, quality: int) -> Result[[]const u8, string] =
+    kind match
+        ImageKind.Webp ->
+            (if h.alpha then libwebp.encode_rgba(px, width, height, f32(quality))
+             else libwebp.encode_rgb(px, width, height, f32(quality))) match
+                Ok(e) -> Ok(copied(e.bytes()))
+                Err(e) -> Err(e.message())
+        ImageKind.Avif ->
+            // AV1 looks as good at a lower number: 64 on its scale is about a JPEG's 80. Colour is kept
+            // at half the detail only where it came that way, since a drawing's edges show the loss.
+            val q = quality * 4 / 5
+            val chroma = if h.kind == ImageKind.Jpeg then libavif.Chroma.Yuv420 else libavif.Chroma.Yuv444
+
+            (if h.alpha then libavif.encode_rgba(px, width, height, quality = q, chroma = chroma, threads = AVIF_THREADS)
+             else libavif.encode_rgb(px, width, height, quality = q, chroma = chroma, threads = AVIF_THREADS)) match
+                Ok(e) -> Ok(copied(e.bytes()))
+                Err(e) -> Err(e.message())
+        ImageKind.Jpeg ->
+            stb.encode_jpg(if h.alpha then flattened(px) else px, width, height, 3, quality) match
+                Ok(e) -> Ok(copied(e.bytes()))
+                Err(e) -> Err(e.message())
+        ImageKind.Png ->
+            stb.encode_png(px, width, height, channels_of(h)) match
+                Ok(e) -> Ok(copied(e.bytes()))
+                Err(e) -> Err(e.message())
+        ImageKind.Gif -> Err("juicer does not write GIF")
+end encode
+
+// A fixed number, because the number can change the file and a site should come out the same on every
+// machine.
+private const AVIF_THREADS: int = 4
+
+private copied(bytes: []const u8) -> []const u8
+    val out: Buf[u8] = buf()
+
+    out.extend(bytes)
+    out.into_view()
+
+// Four channels as three, over the background, as a browser would show them.
+private flattened(px: []const u8) -> []u8
+    val out: []u8 = [0; px.len / 4 * 3]
+
+    for i in 0..<px.len / 4
+        val a = uint(px[i * 4 + 3])
+
+        for c in 0..<3 do out[i * 3 + c] = u8((uint(px[i * 4 + c]) * a + BACKGROUND * (255 - a) + 127) / 255)
+
+    out
+
+// `side` of an image `from` wide, at the width `to`: never less than one.
+private scaled(side: int, to: int, from: int) -> int =
+    int((long(side) * long(to) + long(from) / 2) / long(from)).max(1)
+
+// ## Functions for templates
+
+/** Define `imageDims`, `imageVariants` and `srcset`. A mistake in an image is put in `unread`, since it
+ * belongs to the image's file and not to the template.
+ */
+private[juicer] define_images(e: squiggly.Engine, images: Images, unread: Buf[BuildError])
+    val failed = (why: BuildError) ->
+        unread.push(why)
+        squiggly.fail(why.message)
+
+    e.define("imageDims", 1, 1, (c, a) -> images.size(text_arg(a[0])?, bundle_of(c.root_value())) match
+        Ok(size) ->
+            val out = squiggly.new_obj()
+
+            size match
+                Some((w, h)) ->
+                    out.put("width", squiggly.Int(long(w)))
+                    out.put("height", squiggly.Int(long(h)))
+                None -> ()
+
+            Ok(out)
+        Err(why) -> failed(why))
+
+    e.define("imageVariants", 1, 1, (c, a) -> images.variants(text_arg(a[0])?, bundle_of(c.root_value())) match
+        Ok(set) -> Ok(set_value(set))
+        Err(why) -> failed(why))
+
+    e.define("srcset", 2, 2, (c, a) -> images.srcset(text_arg(a[0])?, text_arg(a[1])?, bundle_of(c.root_value())) match
+        Ok(s) -> Ok(squiggly.Str(s))
+        Err(why) -> failed(why))
+end define_images
+
+// The directory of the page being rendered, which the page's data has under this name.
+private bundle_of(root: squiggly.Value) -> string = root.get("__bundleSrc") match
+    Some(squiggly.Str(s)) -> s
+    _ -> ""
+
+private set_value(set: ImageSet) -> squiggly.Value
+    val out = squiggly.new_obj()
+    val list = squiggly.new_list()
+
+    for v in set.variants
+        val one = squiggly.new_obj()
+
+        one.put("width", squiggly.Int(long(v.width)))
+        one.put("format", squiggly.Str(v.format))
+        one.put("url", squiggly.Str(v.url))
+        one.put("mime", squiggly.Str(v.mime))
+        list.push(one)
+
+    out.put("original", squiggly.Str(set.original))
+    out.put("originalWidth", squiggly.Int(long(set.width)))
+    out.put("originalHeight", squiggly.Int(long(set.height)))
+    out.put("variants", list)
+    out
+end set_value
