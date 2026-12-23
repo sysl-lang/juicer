@@ -63,6 +63,9 @@ struct Page
     name: string
     is_index: bool
 
+    /** The language whose directory it is in, which is then the first of `section`, or "". */
+    language: string
+
     /** Its front matter, with what the sections it is in pass down. */
     front: squiggly.Value
 
@@ -75,6 +78,9 @@ struct Page
 
     /** Whether its front matter says `draft: true`. */
     is_draft(self) -> bool = self.front.get("draft") == Some(squiggly.Bool(true))
+
+    /** The directories it is under, without its language's. */
+    folders(self) -> []string = if self.language == "" then self.section else self.section[1..<self.section.len]
 end Page
 
 /** A file beside a page, in the section `section` under the name it has on disk. */
@@ -137,6 +143,7 @@ read_site(config: Config, destination: string, drafts: bool = false) -> Result[S
 
     // Before the drafts are left out: a section may pass `draft` down, and may be one itself.
     pass_down(written, warnings)
+    check_written(config, written, warnings)
 
     val pages: Buf[&Page] = buf()
 
@@ -166,27 +173,36 @@ end read_site
 
 private read_content(config: Config, root: string, hidden: Buf[Meta], pages: Buf[&Page],
                      assets: Buf[Asset]) -> Result[unit, BuildError]
+    // Where the content is not apart from the rest of the site, what is no static file is no asset.
+    val also_static = sysl.path.normalize(root) == config.source
+
     for folder in folders(root, hidden)?
-        val section = clean_section(folder.rel)
+        val parts = sysl.path.components(folder.rel)
+        val language = if parts.len > 0 then language_named(config, parts[0]) else ""
+        val section = clean_section(parts, language)
         var has_pages = false
 
         for name in folder.files
             if !is_markdown(name) then continue
 
             has_pages = true
-            pages.push(read_page(config, folder, section, name)?)
+            pages.push(read_page(config, folder, section, language, name)?)
 
         // Files in a directory with no page have no page to stand beside.
         if !has_pages then continue
 
         for name in folder.files
+            // A hidden file is the system's or a program's, such as `.DS_Store`.
+            if name.starts_with(".") || also_static && has_extension(name, NOT_STATIC) then continue
+
             if !is_markdown(name) && !has_extension(name, DATA) && !has_extension(name, TEMPLATES) then
                 assets.push(Asset(join(folder.path, name), section, name))
 
     Ok(())
 end read_content
 
-private read_page(config: Config, folder: Folder, section: []string, name: string) -> Result[&Page, BuildError]
+private read_page(config: Config, folder: Folder, section: []string, language: string,
+                  name: string) -> Result[&Page, BuildError]
     val file = join(folder.path, name)
     val divided = divide(file, read_source(file)?)?
     val base = stem(name).unwrap_or(name)
@@ -198,16 +214,18 @@ private read_page(config: Config, folder: Folder, section: []string, name: strin
         section = section,
         name = if index then base else clean_name(base, config.strip_prefix),
         is_index = index,
+        language = language,
         front = divided.front,
         places = divided.places,
         body = divided.body,
         body_line = divided.body_line))
 end read_page
 
-private clean_section(rel: string) -> []string
+/** A language's directory has the language's own name, whatever that is on disk. */
+private clean_section(parts: []const string, language: string) -> []string
     val out: Buf[string] = buf()
 
-    for part in sysl.path.components(rel) do out.push(clean_name(part, true))
+    for part in parts do out.push(if out.is_empty() && language != "" then language else clean_name(part, true))
 
     out.into_view()
 

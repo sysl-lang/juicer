@@ -45,17 +45,20 @@ render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Re
     val markup = site_markup(config, read_grammars(config, site.themes, warnings)?)
     val host = host_for(site, site_markdown(config, markup))?
     val placed = place_pages(config, parse_pages(host, markup, future, now, warnings)?, warnings)?
-    val links = resolve_links(config, placed)
-    val pages = describe_pages(config, markup, placed)?
+    val bundles = place_assets(config, site.assets, placed)?
+    val links = resolve_links(config, placed, bundles.files)
+    val pages = describe_pages(config, markup, placed, bundles)?
     val graph = section_graph(placed)
     val linked = referrers(links, placed)
 
-    connect(graph, linked, pages)
+    connect(graph, linked, pages, bundles)
+    connect_languages(config, graph, pages)
 
     val whole = site_record(host, graph, pages, now)?
+    val sites = sites_by_language(config, graph, pages, whole)?
     val finished: Buf[Finished] = buf()
 
-    for p in pages do finished.push(finish_page(markup, *p, whole)?)
+    for p in pages do finished.push(finish_page(markup, *p, sites.seen_by(*p.parsed.page))?)
 
     // Only now, so that what a deferred shortcode sees does not depend on the order of the pages.
     for i in 0..<pages.len() do pages[i].complete(finished[i])
@@ -68,7 +71,10 @@ render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Re
     for f in site.static_files do out.add(f.rel, Copy(f.path), f.path)?
 
     for i in 0..<pages.len()
-        out.add_page(pages[i].place.file, lay_out(host, *pages[i], finished[i], graph.section_of(*placed[i]).data, whole)?, pages[i].parsed.page.path)?
+        val p = pages[i]
+        val html = lay_out(host, *p, finished[i], graph.section_of(*placed[i]).data, sites.seen_by(*p.parsed.page))?
+
+        out.add_page(p.place.file, html, p.parsed.page.path)?
 
     for f in site.others
         val data = squiggly.new_obj()
@@ -76,7 +82,9 @@ render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Re
         data.put("site", whole)
         out.add(f.rel, Text(host.render(host.template(f.path)?, data)?), f.path)?
 
-    check_links(links, out.addresses(placed), warnings)
+    for a in bundles.files do out.add(a.file, Copy(a.asset.path), a.asset.path)?
+
+    check_links(links, out.addresses(placed, bundles.files), warnings)
     Ok(out.files.into_view())
 end render_site
 
@@ -120,7 +128,7 @@ private parse_pages(host: Host, markup: Markup, future: bool, now: Instant,
         val date = page_date(*p, warnings)
 
         // An event is announced before it happens, so its date does not hold it back.
-        val is_event = p.section.len > 0 && p.section[0] == events
+        val is_event = p.folders().len > 0 && p.folders()[0] == events
 
         if !future && !is_event && date.given && date.at > now then continue
 
@@ -189,7 +197,7 @@ private short_date(at: Instant, offset: Offset) -> string = date_text(at_offset(
 // ## Records
 
 /** A page and its record: what a template sees as `.page`, and in `.site.pages`. */
-private struct Described
+private[juicer] struct Described
     parsed: &ParsedPage
     place: Place
     contents: []ContentsEntry
@@ -221,7 +229,8 @@ end Described
  * which come those that are juicer's. Until the page's deferred shortcodes have been expanded its
  * summary and its number of words are what they are without them, and it has no `content`.
  */
-private describe_pages(config: Config, markup: Markup, placed: Buf[&Placed]) -> Result[Buf[&Described], BuildError]
+private describe_pages(config: Config, markup: Markup, placed: Buf[&Placed],
+                       bundles: Bundles) -> Result[Buf[&Described], BuildError]
     val at = address(config.base_url)
     val out: Buf[&Described] = buf()
 
@@ -240,6 +249,8 @@ private describe_pages(config: Config, markup: Markup, placed: Buf[&Placed]) -> 
         record.put("relPermalink", url)
         record.put("permalink", squiggly.Str(at.url_of(place.url)))
         record.put("slug", squiggly.Str(place.slug))
+        record.put("lang", squiggly.Str(p.page.language))
+        record.put("assets", bundles.listed(p.page.section))
         record.put("isSection", squiggly.Bool(p.page.is_index))
         record.put("draft", squiggly.Bool(p.page.is_draft()))
 
@@ -269,13 +280,14 @@ private set_words(record: squiggly.Value, summary: string, text: string)
     record.put("readingTime", squiggly.Int(reading_time(words)))
 
 /** Put in the records what comes of how the pages relate, and make the full ones. */
-private connect(graph: Graph, linked: Buf[Buf[usize]], pages: Buf[&Described])
+private connect(graph: Graph, linked: Buf[Buf[usize]], pages: Buf[&Described], bundles: Bundles)
     for s in graph.sections
         val inside = records_of(s.pages, pages)
         val below = records_of(s.subsections(), pages)
 
         s.data.put("pages", inside)
         s.data.put("subsections", below)
+        s.data.put("assets", bundles.listed(s.parts))
         s.data.put("index", s.index match
             Some(p) -> pages[p.number].record
             None -> squiggly.Null)
@@ -286,20 +298,22 @@ private connect(graph: Graph, linked: Buf[Buf[usize]], pages: Buf[&Described])
                 pages[p.number].record.put("subsections", below)
             None -> ()
 
-    for i in 0..<graph.order.len()
-        val p = graph.order[i]
-        val d = pages[p.number]
-        val above = graph.ancestors(*p)
+    // Reading goes on from page to page in one language.
+    for run in by_language(graph.order)
+        for i in 0..<run.len()
+            val p = run[i]
+            val d = pages[p.number]
+            val above = graph.ancestors(*p)
 
-        d.record match
-            squiggly.Obj(entries) -> for e in entries do d.full.put(e.key, e.value)
-            _ -> ()
+            d.record match
+                squiggly.Obj(entries) -> for e in entries do d.full.put(e.key, e.value)
+                _ -> ()
 
-        d.full.put("ancestors", records_of(above, pages))
-        d.full.put("parent", if above.is_empty() then squiggly.Null else pages[above[above.len() - 1].number].record)
-        d.full.put("prev", if i == 0 then squiggly.Null else pages[graph.order[i - 1].number].record)
-        d.full.put("next", if i + 1 == graph.order.len() then squiggly.Null else pages[graph.order[i + 1].number].record)
-        d.full.put("section", graph.section_of(*p).data)
+            d.full.put("ancestors", records_of(above, pages))
+            d.full.put("parent", if above.is_empty() then squiggly.Null else pages[above[above.len() - 1].number].record)
+            d.full.put("prev", if i == 0 then squiggly.Null else pages[run[i - 1].number].record)
+            d.full.put("next", if i + 1 == run.len() then squiggly.Null else pages[run[i + 1].number].record)
+            d.full.put("section", graph.section_of(*p).data)
     end for
 
     set_backlinks(linked, pages)
@@ -344,7 +358,8 @@ end set_backlinks
 
 /** What a template sees as `.site`: the settings, the data files and the words, and with them the
  * pages in the order they were read, the same by address, the home page as `root`, the navigation and the
- * time of the build.
+ * time of the build. In a site with several languages it has the pages of them all, and the home page
+ * of the default one unless there is one above them.
  */
 private site_record(host: Host, graph: Graph, pages: Buf[&Described], now: Instant) -> Result[squiggly.Value, BuildError]
     val out = host.site_data()
@@ -366,8 +381,8 @@ private site_record(host: Host, graph: Graph, pages: Buf[&Described], now: Insta
     out.put("pagesByPath", by_path)
     out.put("root", graph.root.index match
         Some(p) -> pages[p.number].full
-        None -> squiggly.Null)
-    out.put("toc", navigation(host.site.config, pages)?)
+        None -> home_of(graph, host.site.config.default_language, pages))
+    out.put("toc", navigation(host.site.config, host.site.config.default_language, pages, pages)?)
     out.put("now", time)
     Ok(out)
 end site_record
@@ -377,22 +392,39 @@ end site_record
  *
  * It follows the configuration's `nav`, where a string that names a Markdown file is that page, any
  * other string is a label, and `{ "Words" = "file.md" }` is a page under words of its own. Without a
- * `nav` it is every page but the home page, each section's under a label that is the section's name.
+ * `nav` it is every one of `pages` but the home pages, each section's under a label that is the
+ * section's name. A `nav` is that of `language` where it has its own, and the file is looked for among
+ * `all` in that language first.
  */
-private navigation(config: Config, pages: Buf[&Described]) -> Result[squiggly.Value, BuildError]
+private[juicer] navigation(config: Config, language: string, pages: Buf[&Described],
+                           all: Buf[&Described]) -> Result[squiggly.Value, BuildError]
     var nav = Navigation(squiggly.new_list(), None)
+    val (key, written) = setting_in(config, language, "nav")
+    val wrong = (why: string) -> written match
+        Some(n) -> config.settings.wrong_at(key, n, why)
+        None -> mistake(why)
 
-    config.settings.find("nav") match
+    written.map(n -> n.value) match
         Some(sh.sysl.toml.Arr(items)) ->
-            for item in items do add_nav(config, pages, &nav, item)?
-        Some(_) -> return Err(config.settings.wrong("nav", "'nav' must be an array"))
+            for item in items
+                val (file, words) = nav_item(item) match
+                    Ok(NavLabel(s)) ->
+                        nav.label(s)
+                        continue
+                    Ok(NavPage(file, words)) -> (file, words)
+                    Err(why) -> return Err(wrong(why))
+
+                page_named(config, all, language, file) match
+                    Some(p) -> nav.page(*p, words)?
+                    None -> return Err(wrong(s"'nav' names '$file', and no such page of '${config.content_dir}' is published"))
+        Some(_) -> return Err(wrong("'nav' must be an array"))
         None ->
             var section: []string = []
 
             for p in pages
-                if p.place.url == "/" then continue
+                val own = p.parsed.page.folders()
 
-                val own = p.parsed.page.section
+                if p.parsed.page.is_index && own.len == 0 then continue
 
                 if own.join("/") != section.join("/") then
                     section = own
@@ -404,23 +436,15 @@ private navigation(config: Config, pages: Buf[&Described]) -> Result[squiggly.Va
     Ok(nav.out)
 end navigation
 
-private add_nav(config: Config, pages: Buf[&Described], nav: *Navigation, item: sh.sysl.toml.Value) -> Result[unit, BuildError]
-    val (file, words) = item match
-        sh.sysl.toml.Str(s) ->
-            if !is_markdown(s) then
-                nav.label(s)
-                return Ok(())
+private enum NavItem
+    NavLabel(words: string)
+    NavPage(file: string, words: Option[string])
 
-            (s, None)
-        sh.sysl.toml.Table(entries) if entries.len() == 1 && entries[0].value is sh.sysl.toml.Str(_) ->
-            (entries[0].value.as_str().unwrap_or(""), Some(entries[0].key))
-        _ -> return Err(config.settings.wrong("nav", "an element of 'nav' must be a string or a table of one string, " +
-                                                     "such as { \"Words\" = \"page.md\" }"))
-
-    for p in pages do if p.parsed.page.rel == file then return nav.page(*p, words)
-
-    Err(config.settings.wrong("nav", s"'nav' names '$file', and no such page of '${config.content_dir}' is published"))
-end add_nav
+private nav_item(item: sh.sysl.toml.Value) -> Result[NavItem, string] = item match
+    sh.sysl.toml.Str(s) -> Ok(if is_markdown(s) then NavPage(s, None) else NavLabel(s))
+    sh.sysl.toml.Table(entries) if entries.len() == 1 && entries[0].value is sh.sysl.toml.Str(_) ->
+        Ok(NavPage(entries[0].value.as_str().unwrap_or(""), Some(entries[0].key)))
+    _ -> Err("an element of 'nav' must be a string or a table of one string, such as { \"Words\" = \"page.md\" }")
 
 private struct Navigation
     out: squiggly.Value
@@ -464,7 +488,7 @@ end Navigation
 // ## Finishing
 
 /** A page with its deferred shortcodes expanded, in every piece that is taken from it. */
-private struct Finished
+private[juicer] struct Finished
     html: string
     summary: Summary
     contents: []ContentsEntry
@@ -526,6 +550,7 @@ private lay_out(host: Host, p: Described, f: Finished, section: squiggly.Value,
                 site: squiggly.Value) -> Result[string, BuildError]
     val data = squiggly.new_obj()
 
+    put_whereabouts(data, host.site.config, p.parsed.page.path)
     data.put("site", site)
     data.put("page", p.full)
     data.put("section", section)
@@ -556,15 +581,16 @@ private struct Outputs
         self.take(rel, Text(text), origin, true)
 
     /** Every address the site has something at, as `bare` has addresses. */
-    addresses(self, pages: Buf[&Placed]) -> Set[string]
+    addresses(self, pages: Buf[&Placed], assets: Buf[PlacedAsset]) -> Set[string]
         val out: Set[string] = set()
 
         for p in pages do _ = out.add(bare(p.place.url))
+        for a in assets do _ = out.add(bare(decoded(a.url)))
 
         for i in 0..<self.files.len()
             val (_, is_page) = self.origins[i]
 
-            // A page's file is not its address where `htmlDir` is set.
+            // A page's file is not its address where `htmlDir` is set, nor is one beside a page.
             if !is_page then _ = out.add(bare("/" + self.files[i].rel))
 
         out
@@ -575,6 +601,8 @@ private struct Outputs
             return Err(mistake_in(origin, s"this would be written outside the destination, to '$rel'"))
 
         self.places.get(rel) match
+            // Found twice, as where the content directory is the static one too.
+            Some(i) if self.origins[i].0 == origin -> ()
             None ->
                 self.places.put(rel, self.files.len())
                 self.files.push(Output(rel, made))

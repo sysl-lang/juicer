@@ -1,0 +1,326 @@
+module sh.sysl.juicer
+
+import sh.sysl.squiggly
+import sh.sysl.toml
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.path.{components, parent}
+
+// A site in several languages. The pages of each are in a directory of the content named for it, such
+// as `content/fr`, and have its name at the start of their addresses, except those of the default
+// language where `defaultLanguageInRoot` is set. A page outside those directories has no language.
+//
+// Two pages are translations of each other if they are at the same place in the directories of their
+// languages. Navigation stays within a language: its pages, its sections and its home page are what
+// its own pages see in `.site`.
+
+// ## Settings
+
+/** The table of settings by language: `[languageSettings.fr]`. */
+private const BY_LANGUAGE: string = "languageSettings"
+
+// What says how the whole site is read and where it goes, so that one language cannot differ in it.
+private val WHOLE_SITE = ["baseURL", "contentDir", "layoutDir", "partialDir", "shortcodeDir", "staticDir", "dataDir",
+                          "themeDir", "publicDir", "htmlDir", "excludeDirs", "theme", "defaultLayout", "baseofLayout",
+                          "fileLayout", "folderLayout", "folderContent", "stripPrefix", "headingShift", "slugStyle",
+                          "languages", "defaultLanguage", "defaultLanguageInRoot", BY_LANGUAGE, "permalinks",
+                          "eventsSection", "assets"]
+
+/** Check what the configuration says about languages: that each has a name fit for an address and is
+ * named once, that the default one is among them, and that the settings by language are tables for
+ * languages of the site, without any that is for the whole of it.
+ */
+private[juicer] check_languages(s: Settings, languages: []const string, default: string) -> Result[unit, BuildError]
+    val wrong = (name: string, why: string) -> s.node("languages") match
+        Some(n) -> s.wrong_at("languages", part_named(n, name), why)
+        None -> s.wrong("languages", why)
+
+    for i in 0..<languages.len
+        val l = languages[i]
+
+        if !is_code(l) then
+            return Err(wrong(l, s"'$l' cannot be a language: its name is letters, digits, '-' and '_', such as en or pt-BR"))
+
+        // One differing only in case would be the same directory on many disks.
+        for other in languages[0..<i]
+            if l.eq_fold(other) then return Err(wrong(l, s"'languages' has both '$other' and '$l'"))
+
+    if languages.len > 0 && !languages.contains(default) then
+        return Err(s.wrong("defaultLanguage", s"'defaultLanguage' is '$default', which is not one of 'languages'"))
+
+    val table = s.node(BY_LANGUAGE) match
+        Some(n) -> n
+        None -> return Ok(())
+
+    if !(table.value is toml.Table(_)) then
+        return Err(s.wrong(BY_LANGUAGE, s"'$BY_LANGUAGE' must be a table of settings by language"))
+
+    for l in table.fields
+        if !languages.contains(l.key) then
+            return Err(s.wrong_at(BY_LANGUAGE, l.node, s"'$BY_LANGUAGE' has '${l.key}', which is not one of 'languages'"))
+
+        if !(l.node.value is toml.Table(_)) then
+            return Err(s.wrong_at(BY_LANGUAGE, l.node, s"'$BY_LANGUAGE.${l.key}' must be a table of settings"))
+
+        for f in l.node.fields
+            if WHOLE_SITE.contains(f.key) then
+                return Err(s.wrong_at(BY_LANGUAGE, f.node, s"'${f.key}' is for the whole site, and cannot be set for a language"))
+
+    Ok(())
+end check_languages
+
+private is_code(name: string) -> bool
+    for b in name.bytes do if !(b.is_alnum() || b == u8('-') || b == u8('_')) then return false
+
+    name != "" && name.bytes[0].is_alnum()
+
+/** The settings of a language alone. */
+private settings_of(config: Config, language: string) -> Option[toml.Node] =
+    config.settings.node(BY_LANGUAGE).and_then(n -> n.get(language))
+
+/** A setting as a language has it, and the key at the top of the configuration that it is under. */
+private[juicer] setting_in(config: Config, language: string, key: string) -> (string, Option[toml.Node]) =
+    settings_of(config, language).and_then(n -> n.get(key)) match
+        Some(n) -> (BY_LANGUAGE, Some(n))
+        None -> (key, config.settings.node(key))
+
+/** Warn of each language that no page is written in. */
+private[juicer] check_written(config: Config, pages: Buf[&Page], warnings: Buf[string])
+    for l in config.languages
+        var written = false
+
+        for p in pages do if p.language == l then written = true
+
+        if !written then
+            val why = s"there are no pages in '$l': none are under '${config.content_dir}/$l'"
+
+            warnings.push((config.settings.node("languages") match
+                Some(n) -> config.settings.wrong_at("languages", part_named(n, l), why)
+                None -> config.settings.wrong("languages", why)).to_string())
+end check_written
+
+// ## Places
+
+/** The language whose directory a directory at the top of the content is, or "" for any other. It may
+ * have a number before it, as any directory may.
+ */
+private[juicer] language_named(config: Config, dir: string) -> string
+    if config.languages.contains(dir) then return dir
+
+    val name = clean_name(dir, true)
+
+    if config.languages.contains(name) then name else ""
+
+/** A section's directories without its language's. */
+private[juicer] within_language(config: Config, section: []string) -> []string =
+    if section.len > 0 && config.languages.contains(section[0]) then section[1..<section.len] else section
+
+/** The address of a directory of the content, or of a page as if it were one. */
+private[juicer] address_in(config: Config, language: string, parts: []const string) -> string =
+    in_language(config, language, if parts.len == 0 then "/" else s"/${parts.join("/")}/")
+
+/** The address of a section. */
+private[juicer] section_address(config: Config, section: []string) -> string
+    val inside = within_language(config, section)
+
+    address_in(config, if inside.len == section.len then "" else section[0], inside)
+
+/** An address as that language's pages have it: under the language's name, except the default
+ * language's where it is at the top of the site. One that is complete without the site's own is
+ * unchanged, and so is any for something that is not a language of the site.
+ */
+private[juicer] in_language(config: Config, language: string, url: string) -> string
+    if names_its_place(url) || !config.languages.contains(language) then return url
+    if language == config.default_language && config.default_language_in_root then return url
+
+    s"/$language" + (if url.starts_with("/") then url else "/" + url)
+
+/** The languages to look in for what a page in `language` names, after its own directory: that
+ * language, and then the default one.
+ */
+private[juicer] languages_from(config: Config, language: string) -> Buf[string]
+    val out: Buf[string] = buf()
+
+    if config.languages.len == 0 then return out
+    if language != "" then out.push(language)
+    if language != config.default_language then out.push(config.default_language)
+
+    out
+end languages_from
+
+/** A page's path under its language's directory, or under the content directory if it has none. */
+private[juicer] rel_within(page: Page) -> string =
+    if page.language == "" then page.rel else page.rel[page.rel.index_of_byte(u8('/')).unwrap_or(0) + 1..<page.rel.len]
+
+/** The page that a page's file is named for in the configuration: the one at `file` in that language,
+ * or else at `file` in the content directory, or else in the default language.
+ */
+private[juicer] page_named(config: Config, pages: Buf[&Described], language: string, file: string) -> Option[&Described]
+    if language != "" then
+        for p in pages do if p.parsed.page.language == language && rel_within(*p.parsed.page) == file then return Some(p)
+
+    for p in pages do if p.parsed.page.rel == file then return Some(p)
+
+    for p in pages
+        val page = p.parsed.page
+
+        if page.language != "" && page.language == config.default_language && rel_within(*page) == file then return Some(p)
+
+    None
+end page_named
+
+/** Put in a template's data what the file being rendered is and where: `__lang`, its language, by which
+ * `i18n` and `relLangURL` go when they are not told one, and `__bundleSrc`, the directory it is in.
+ */
+private[juicer] put_whereabouts(data: squiggly.Value, config: Config, file: string)
+    val parts = components(path_from(config.at(config.content_dir), file))
+
+    data.put("__lang", squiggly.Str(if parts.len > 1 then language_named(config, parts[0]) else ""))
+    data.put("__bundleSrc", squiggly.Str(parent(file).unwrap_or("")))
+
+// ## Pages
+
+/** The pages of `order` by language, in that order. */
+private[juicer] by_language(order: Buf[&Placed]) -> Buf[Buf[&Placed]]
+    val places: Map[string, usize] = map()
+    val out: Buf[Buf[&Placed]] = buf()
+
+    for p in order
+        val language = p.parsed.page.language
+        val at = places.get(language).unwrap_or(out.len())
+
+        if at == out.len() then
+            places.put(language, at)
+            out.push(buf())
+
+        out[at].push(p)
+
+    out
+end by_language
+
+/** The section that a language's pages are in, if it has any. */
+private language_section(graph: Graph, language: string) -> Option[&Section]
+    for s in graph.sections do if s.parts.len == 1 && s.parts[0] == language then return Some(s)
+
+    None
+
+/** Put in the records what each page is in the other languages.
+ *
+ * `translations` is the records of the same page in the others, in the order of `languages`. `languages`
+ * is for choosing one: `{lang, url, current}` for each language, whose `url` is that of the page itself,
+ * of its translation, or else of the language's home page, or of its first page if it has no home. A
+ * language with no pages is not there. Both are empty on a site with one language.
+ */
+private[juicer] connect_languages(config: Config, graph: Graph, pages: Buf[&Described])
+    // Each page by its language and its place there.
+    val places: Map[string, usize] = map()
+    val homes: Map[string, squiggly.Value] = map()
+
+    for run in by_language(graph.order)
+        for p in run
+            val key = place_within(p.parsed.page.language, *p.parsed.page)
+
+            if !places.has(key) then places.put(key, p.number)
+
+        val first = run[0]
+        val home = language_section(graph, first.parsed.page.language).and_then(s -> s.index).unwrap_or(first)
+
+        homes.put(first.parsed.page.language, url_in(*pages[home.number]))
+
+    for p in pages
+        val page = p.parsed.page
+        val translations = squiggly.new_list()
+        val languages = squiggly.new_list()
+
+        for l in config.languages
+            val own = l == page.language
+            val other = if own || page.language == "" then None else places.get(place_within(l, *page))
+
+            other match
+                Some(n) -> translations.push(pages[n].record)
+                None -> ()
+
+            val url = if own then Some(url_in(*p)) else other.map(n -> url_in(*pages[n])).or_else(() -> homes.get(l))
+
+            url match
+                Some(u) ->
+                    val item = squiggly.new_obj()
+
+                    item.put("lang", squiggly.Str(l))
+                    item.put("url", u)
+                    item.put("current", squiggly.Bool(own))
+                    languages.push(item)
+                None -> ()
+        end for
+
+        p.full.put("translations", translations)
+        p.full.put("languages", languages)
+    end for
+end connect_languages
+
+private url_in(p: Described) -> squiggly.Value = p.record.get("url").expect("a page's address")
+
+private place_within(language: string, page: Page) -> string =
+    s"$language/${page.folders().join("/")}/" + (if page.is_index then "" else page.name)
+
+// ## The site in each language
+
+/** `.site`, as the pages of each language see it. */
+private[juicer] struct Sites
+    /** With the pages of every language. It is what a page without a language sees, and a template that
+     * is not for a page.
+     */
+    whole: squiggly.Value
+    private by_name: Map[string, squiggly.Value]
+
+    seen_by(self, page: Page) -> squiggly.Value = self.by_name.get(page.language).unwrap_or(self.whole)
+
+/** The site for each language, from the whole of it. It has the settings that the language has of its
+ * own over the site's, a table being merged with the site's a key at a time. `pages` and `toc` are of
+ * that language, and `root` is its home page. `pagesByPath` has every page, since an address is of
+ * one language already.
+ */
+private[juicer] sites_by_language(config: Config, graph: Graph, pages: Buf[&Described],
+                                  whole: squiggly.Value) -> Result[Sites, BuildError]
+    val out: Map[string, squiggly.Value] = map()
+
+    for l in config.languages
+        val site = settings_of(config, l) match
+            Some(n) -> overlaid(whole, squiggly.from_toml(n.value))
+            None -> overlaid(whole, squiggly.new_obj())
+        val mine: Buf[&Described] = buf()
+        val listed = squiggly.new_list()
+
+        for p in pages
+            if p.parsed.page.language == l then
+                mine.push(p)
+                listed.push(p.full)
+
+        // Over any setting of the same name, as for the whole site.
+        for key in ["pagesByPath", "now", "data", "i18n"] do site.put(key, whole.get(key).unwrap_or(squiggly.Null))
+
+        site.put("pages", listed)
+        site.put("root", home_of(graph, l, pages))
+        site.put("toc", navigation(config, l, mine, pages)?)
+        out.put(l, site)
+    end for
+
+    Ok(Sites(whole, out))
+end sites_by_language
+
+/** The home page of a language, or null. */
+private[juicer] home_of(graph: Graph, language: string, pages: Buf[&Described]) -> squiggly.Value =
+    language_section(graph, language).and_then(s -> s.index) match
+        Some(p) -> pages[p.number].full
+        None -> squiggly.Null
+
+/** A map with what is in both, those of `over` winning. Maps in both are merged the same way. */
+private overlaid(base: squiggly.Value, over: squiggly.Value) -> squiggly.Value = (base, over) match
+    (squiggly.Obj(below), squiggly.Obj(above)) ->
+        val out = squiggly.new_obj()
+
+        for e in below do out.put(e.key, e.value)
+        for e in above do out.put(e.key, overlaid(out.get(e.key).unwrap_or(squiggly.Null), e.value))
+
+        out
+    _ -> over

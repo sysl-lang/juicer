@@ -202,7 +202,9 @@ private typed(root: string, s: Settings) -> Result[Config, BuildError]
     if shift < 0 || shift > 5 then return Err(s.wrong("headingShift", "'headingShift' must be between 0 and 5"))
 
     val languages = s.names("languages")?
-    val first = if languages.len > 0 then languages[0] else "en"
+    val default_language = s.text("defaultLanguage", if languages.len > 0 then languages[0] else "en")?
+
+    check_languages(s, languages, default_language)?
 
     Ok(Config(
         source = root,
@@ -230,7 +232,7 @@ private typed(root: string, s: Settings) -> Result[Config, BuildError]
         strip_prefix = s.truth("stripPrefix")?,
         heading_shift = int(shift),
         languages = languages,
-        default_language = s.text("defaultLanguage", first)?,
+        default_language = default_language,
         default_language_in_root = s.truth("defaultLanguageInRoot")?))
 end typed
 
