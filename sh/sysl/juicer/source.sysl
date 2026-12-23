@@ -63,6 +63,7 @@ struct Page
     name: string
     is_index: bool
 
+    /** Its front matter, with what the sections it is in pass down. */
     front: squiggly.Value
 
     /** The Markdown, and the line of the file it begins on. */
@@ -126,10 +127,17 @@ read_site(config: Config, destination: string, drafts: bool = false) -> Result[S
     for t in themes do hide(hidden, config, t.root)
     for d in config.exclude_dirs do hide(hidden, config, config.at(d))
 
-    val pages: Buf[&Page] = buf()
+    val written: Buf[&Page] = buf()
     val assets: Buf[Asset] = buf()
 
-    read_content(config, content, hidden, drafts, pages, assets)?
+    read_content(config, content, hidden, written, assets)?
+
+    // Before the drafts are left out: a section may pass `draft` down, and may be one itself.
+    pass_down(written, warnings)
+
+    val pages: Buf[&Page] = buf()
+
+    for p in written do if drafts || !p.is_draft() then pages.push(p)
 
     val found = Overlay(map(), map(), map(), buf(), map(), buf())
 
@@ -153,7 +161,7 @@ end read_site
 
 // ## Content
 
-private read_content(config: Config, root: string, hidden: Buf[Meta], drafts: bool, pages: Buf[&Page],
+private read_content(config: Config, root: string, hidden: Buf[Meta], pages: Buf[&Page],
                      assets: Buf[Asset]) -> Result[unit, BuildError]
     for folder in folders(root, hidden)?
         val section = clean_section(folder.rel)
@@ -163,10 +171,7 @@ private read_content(config: Config, root: string, hidden: Buf[Meta], drafts: bo
             if !is_markdown(name) then continue
 
             has_pages = true
-
-            val page = read_page(config, folder, section, name)?
-
-            if drafts || !page.is_draft() then pages.push(page)
+            pages.push(read_page(config, folder, section, name)?)
 
         // Files in a directory with no page have no page to stand beside.
         if !has_pages then continue

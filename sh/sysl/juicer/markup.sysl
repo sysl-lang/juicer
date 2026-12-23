@@ -135,15 +135,23 @@ private nodes_in(doc: Doc) -> Buf[NodeId]
 
 // ---- Links
 
+/** Where a link leads or an image comes from, as the page's author wrote it. */
+struct Destination
+    written: string
+
+    /** Where in the Markdown the link or image begins. */
+    at: usize
+    image: bool
+
 /** Put `f` of each link's and image's destination in its place, wherever in the document it is:
- * lists, tables, alerts, definitions and footnotes included. `f` is given the destination as the
- * author wrote it, bare links and `#fragments` with the rest. Raw HTML is not looked into.
+ * lists, tables, alerts, definitions and footnotes included, and bare links and `#fragments` with the
+ * rest. Raw HTML is not looked into.
  */
-rewrite_links(doc: Doc, f: &Fn(string) -> string)
+rewrite_links(doc: Doc, f: &Fn(Destination) -> string)
     for n in nodes_in(doc)
         doc.kind(n) match
-            Link(dest, title) -> doc.set_kind(n, Link(f(dest), title))
-            Image(dest, title) -> doc.set_kind(n, Image(f(dest), title))
+            Link(dest, title) -> doc.set_kind(n, Link(f(Destination(dest, doc.span(n).start, false)), title))
+            Image(dest, title) -> doc.set_kind(n, Image(f(Destination(dest, doc.span(n).start, true)), title))
             _ -> ()
 
 // ---- The table of contents

@@ -7,7 +7,7 @@ import sysl.text.Search
 
 // A site of one page and a static file.
 private small() -> Fixture
-    val f = fixture("htmlDir = \"\"\n")
+    val f = fixture()
 
     f.write("layouts/_default/folder.html", "{{ .page.title }}")
     f.write("layouts/_default/file.html", "{{ .page.title }}")

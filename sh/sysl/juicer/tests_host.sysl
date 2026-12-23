@@ -199,7 +199,7 @@ nested_partial()
 
     defer f.remove()
 
-    f.write("site.toml", "title = \"S\"\nbaseURL = \"https://example.com\"\nhtmlDir = \"\"\n")
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"https://example.com\"\n")
     f.write("content/post.md", "---\ntitle: Hello\nsummary: A summary.\n---\nBody.\n")
     f.write("content/_index.md", "---\ntitle: Home\n---\n")
     f.write("layouts/_default/file.html", "FILE={{ .page.title }}\n{{ partial 'level1' . }}")

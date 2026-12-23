@@ -1,0 +1,515 @@
+module sh.sysl.juicer
+
+import sh.sysl.squiggly
+import sh.sysl.toml
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, Set, map}
+import sysl.encoding.{Percent, percent_decode_string}
+import sysl.path.{components, join, normalize, parent, stem}
+import sysl.text.{Search, split, str_builder}
+import sysl.time.{at_offset, day_of, month_of, year_of}
+
+// How the pages of a site relate: what a section's index passes down to the pages under it, where each
+// page comes out, the tree of sections and the order it is read in, and the links between pages.
+
+// ## What an index passes down
+
+/** Give every page the front matter that the sections it is in pass down: the `cascade` of their index
+ * pages. A nearer section's value wins over a farther one's, and the page's own over both, a key at a
+ * time and whole. An index passes nothing to itself. A `cascade` that is not a map is a warning.
+ */
+private[juicer] pass_down(pages: Buf[&Page], warnings: Buf[string])
+    val passed: Map[string, Buf[squiggly.Entry]] = map()
+
+    for p in pages
+        if !p.is_index then continue
+
+        p.front.get("cascade").unwrap_or(squiggly.Null) match
+            squiggly.Null -> ()
+            squiggly.Obj(entries) -> passed.put(section_key(p.section), entries)
+            v ->
+                val why = s"'cascade' must be a map of front matter, and this is ${v.kind()}; it is ignored"
+
+                warnings.push(mistake_in(p.path, why).to_string())
+
+    if passed.len() == 0 then return
+
+    for p in pages
+        val front = squiggly.new_obj()
+        val above = if p.is_index then p.section.len else p.section.len + 1
+
+        for n in 0..<above
+            passed.get(section_key(p.section[0..<n])) match
+                Some(entries) -> for e in entries do if e.key != "cascade" then front.put(e.key, e.value)
+                None -> ()
+
+        if front.len() == 0 then continue
+
+        p.front match
+            squiggly.Obj(entries) -> for e in entries do front.put(e.key, e.value)
+            _ -> ()
+
+        p.front = front
+    end for
+end pass_down
+
+private section_key(parts: []const string) -> string = parts.join("/")
+
+// ## Places
+
+/** Where a page comes out. */
+private[juicer] struct Place
+    /** Its address in the site, not counting the path of `baseURL`: `/guide/start/`. */
+    url: string
+
+    /** Its file in the destination: `guide/start/index.html`, under `htmlDir` if it is in a section. */
+    file: string
+
+    /** The last part of its address, empty for the home page. */
+    slug: string
+
+/** A page that has its place. */
+private[juicer] struct Placed
+    parsed: &ParsedPage
+    place: Place
+
+    /** Its position among the site's pages. */
+    number: usize
+
+    /** Where it stands among its siblings: the lightest first, and those without a weight last. */
+    weight: Option[real]
+
+/** Each page with its place, two pages in one place being an error, since a reader could reach only
+ * one of them.
+ */
+private[juicer] place_pages(config: Config, parsed: Buf[&ParsedPage],
+                            warnings: Buf[string]) -> Result[Buf[&Placed], BuildError]
+    val permalinks = read_permalinks(config)?
+    val taken: Map[string, string] = map()
+    val out: Buf[&Placed] = buf()
+
+    for p in parsed
+        val place = place_of(config, permalinks, *p)
+
+        taken.get(place.url) match
+            Some(rival) ->
+                return Err(mistake_in(p.page.path, s"this page and '${path_from(config.source, rival)}' both come " +
+                                                   s"out at '${place.url}'"))
+            None -> taken.put(place.url, p.page.path)
+
+        out.push(Placed(p, place, out.len(), weight_of(*p, warnings)))
+
+    Ok(out)
+end place_pages
+
+private place_of(config: Config, permalinks: Map[string, string], p: ParsedPage) -> Place
+    val page = p.page
+    var parts: Buf[string] = buf()
+
+    parts.extend(page.section)
+
+    if !page.is_index then
+        parts.push(page.name)
+
+        if page.section.len > 0 then
+            permalinks.get(page.section[0]) match
+                Some(pattern) -> parts = permalink(pattern, p)
+                None -> ()
+
+    val dir = parts.join("/")
+    val file = join(dir, "index.html")
+
+    Place(if dir == "" then "/" else s"/$dir/",
+          if page.section.len > 0 then normalize(join(config.html_dir, file)) else file,
+          if parts.is_empty() then "" else parts[parts.len() - 1])
+end place_of
+
+private weight_of(p: ParsedPage, warnings: Buf[string]) -> Option[real] =
+    p.front.get("weight").unwrap_or(squiggly.Null) match
+        squiggly.Null -> None
+        squiggly.Int(n) -> Some(real(n))
+        squiggly.Real(x) -> Some(x)
+        v ->
+            val why = s"'weight' must be a number, and this is ${v.kind()}; it is ignored"
+
+            warnings.push(mistake_in(p.page.path, why).to_string())
+            None
+
+// ---- Permalinks
+
+private val TOKENS = ["year", "month", "day", "title", "section", "slug"]
+
+private is_token(name: string) -> bool
+    for t in TOKENS do if t == name then return true
+
+    false
+
+/** The configuration's `permalinks`: for a section at the top of the site, the pattern of the
+ * addresses of the pages in it and in the sections under it. An index page keeps its section's address.
+ */
+private read_permalinks(config: Config) -> Result[Map[string, string], BuildError]
+    val out: Map[string, string] = map()
+    val entries = config.settings.find("permalinks") match
+        None -> return Ok(out)
+        Some(toml.Table(entries)) -> entries
+        Some(_) -> return Err(config.settings.wrong("permalinks", "'permalinks' must be a table of patterns by section"))
+
+    for e in entries
+        val pattern = e.value match
+            toml.Str(s) -> s
+            _ -> return Err(config.settings.wrong("permalinks", s"the pattern for '${e.key}' in 'permalinks' must be a string"))
+
+        for part in split(pattern, "/")
+            if part == "." || part == ".." then
+                return Err(config.settings.wrong("permalinks", s"the pattern for '${e.key}' in 'permalinks' cannot hold '$part'"))
+
+        fill(pattern, name -> if is_token(name) then Ok("") else Err(name)) match
+            Ok(_) -> out.put(e.key, pattern)
+            Err(name) ->
+                return Err(config.settings.wrong("permalinks",
+                    s"the pattern for '${e.key}' in 'permalinks' has ':$name', which is none of :${TOKENS.join(", :")}"))
+    end for
+
+    Ok(out)
+end read_permalinks
+
+/** A page's address by a pattern, in parts. The date is the page's as it was written, `:slug` the
+ * page's name, `:title` its title as a slug or else its name, and `:section` the section at the top that it is in.
+ */
+private permalink(pattern: string, p: ParsedPage) -> Buf[string]
+    val day = at_offset(p.date.at, p.date.offset).date
+    val page = p.page
+    val filled = fill(pattern, name -> Ok(name match
+        "year" -> digits(long(year_of(day)), 4)
+        "month" -> digits(long(month_of(day)), 2)
+        "day" -> digits(long(day_of(day)), 2)
+        "title" ->
+            val slug = squiggly.slugify(title_of(p.front).unwrap_or(page.name))
+
+            // What a title without a Latin letter or a digit comes to.
+            if slug == "-" then page.name else slug
+        "section" -> page.section[0]
+        _ -> page.name)).unwrap_or("")
+    val out: Buf[string] = buf()
+
+    for part in split(filled, "/") do if part != "" then out.push(part)
+
+    out
+end permalink
+
+/** `pattern` with `value` of each name that follows a colon in place of the two. */
+private fill(pattern: string, value: &Fn(string) -> Result[string, string]) -> Result[string, string]
+    var out = str_builder()
+    var i: usize = 0
+
+    while i < pattern.len
+        var stop = i + 1
+
+        if pattern[i] == u8(':') then
+            while stop < pattern.len && pattern[stop] >= u8('a') && pattern[stop] <= u8('z') do stop += 1
+
+        out.push(if stop > i + 1 then value(pattern[i + 1..<stop])? else pattern[i..<stop])
+        i = stop
+
+    Ok(out.finish())
+end fill
+
+private digits(n: long, width: usize) -> string
+    var out = n.to_string()
+
+    while out.len < width do out = "0" + out
+
+    out
+
+/** The `title` of some front matter, where it has one. */
+private[juicer] title_of(front: squiggly.Value) -> Option[string] =
+    front.get("title").unwrap_or(squiggly.Null) match
+        squiggly.Null -> None
+        v -> Some(squiggly.text_of(v))
+
+// ## Sections
+
+/** A directory of the content: its index page, the pages in it and the directories in it, in order. */
+private[juicer] struct Section
+    /** The directories it is under and its own, as addresses have them; none for the content itself. */
+    parts: []string
+
+    /** The name it has on disk, by which it is in order among those of its weight. */
+    dir: string
+    index: Option[&Placed]
+    pages: Buf[&Placed]
+    sections: Buf[&Section]
+
+    /** What a template sees as `.section`. */
+    data: squiggly.Value
+
+    private weight(self) -> Option[real] = self.index match
+        Some(p) -> p.weight
+        None -> None
+
+    /** The index pages of the sections in it. A directory without an index has nothing to show, and
+     * the sections in it stand in its place.
+     */
+    subsections(self) -> Buf[&Placed]
+        val out: Buf[&Placed] = buf()
+
+        for s in self.sections
+            s.index match
+                Some(p) -> out.push(p)
+                None -> out.extend(s.subsections().view())
+
+        out
+    end subsections
+end Section
+
+/** The sections of a site as a tree. */
+private[juicer] struct Graph
+    root: &Section
+
+    /** Every section, each after the one it is in. */
+    sections: Buf[&Section]
+
+    /** Every page in reading order: a section's index, its pages, and then the sections in it. */
+    order: Buf[&Placed]
+    private by_key: Map[string, &Section]
+
+    section_of(self, p: Placed) -> &Section =
+        self.by_key.get(section_key(p.parsed.page.section)).expect("a page's section")
+
+    /** The index pages of the sections that a page is in, from the top of the site down. */
+    ancestors(self, p: Placed) -> Buf[&Placed]
+        val page = p.parsed.page
+        val above = if page.is_index then page.section.len else page.section.len + 1
+        val out: Buf[&Placed] = buf()
+
+        for n in 0..<above
+            self.by_key.get(section_key(page.section[0..<n])).expect("a section above a page").index match
+                Some(i) -> out.push(i)
+                None -> ()
+
+        out
+    end ancestors
+end Graph
+
+private[juicer] section_graph(pages: Buf[&Placed]) -> Graph
+    val root = new_section([], "")
+    val g = Graph(root, buf(), buf(), map())
+
+    g.sections.push(root)
+    g.by_key.put("", root)
+
+    for p in pages
+        val page = p.parsed.page
+        val dirs = components(page.rel)
+        var at = root
+
+        for i in 0..<page.section.len
+            val parts = page.section[0..<i + 1]
+
+            at = g.by_key.get(section_key(parts)) match
+                Some(s) -> s
+                None ->
+                    val s = new_section(parts, dirs[i])
+
+                    at.sections.push(s)
+                    g.sections.push(s)
+                    g.by_key.put(section_key(parts), s)
+                    s
+
+        if page.is_index then at.index = Some(p) else at.pages.push(p)
+    end for
+
+    for s in g.sections
+        s.pages.sort_stable_by((a, b) -> comes_first(a.weight, name_on_disk(*a), b.weight, name_on_disk(*b)))
+        s.sections.sort_stable_by((a, b) -> comes_first(a.weight(), a.dir, b.weight(), b.dir))
+
+    read_through(*root, g.order)
+    g
+end section_graph
+
+private new_section(parts: []string, dir: string) -> &Section =
+    Section(parts, dir, None, buf(), buf(), squiggly.new_obj())
+
+private read_through(s: Section, order: Buf[&Placed])
+    s.index match
+        Some(p) -> order.push(p)
+        None -> ()
+
+    order.extend(s.pages.view())
+
+    for inner in s.sections do read_through(*inner, order)
+
+// By the name on disk and not the one in the address, which has lost a leading number.
+private name_on_disk(p: Placed) -> string = stem(p.parsed.page.rel).unwrap_or(p.parsed.page.rel)
+
+private comes_first(a: Option[real], a_name: string, b: Option[real], b_name: string) -> bool = (a, b) match
+    (Some(x), Some(y)) if x != y -> x < y
+    (Some(_), None) -> true
+    (None, Some(_)) -> false
+    _ -> a_name < b_name
+
+// ## Links
+
+/** A link or an image in a page's Markdown that leads somewhere in the site. */
+private[juicer] struct SiteLink
+    from: &Placed
+    line: usize
+    written: string
+    image: bool
+
+    /** Where it leads, as `Place.url` has addresses, without any query or fragment. */
+    address: string
+
+/** Resolve the links in every page, and answer those that lead somewhere in the site.
+ *
+ * A relative link is resolved from the directory of the file it is written in, as an editor or GitHub
+ * would, and one that arrives at a content file becomes that page's address. One that arrives at a
+ * directory of the content becomes the section's, and any other file is looked for at the address of
+ * its directory. A link from the top of the site is given the path of `baseURL`. The query and the
+ * fragment stay as they are written, and so does a link to another site, or within the page.
+ */
+private[juicer] resolve_links(config: Config, pages: Buf[&Placed]) -> Buf[SiteLink]
+    val r = resolver(address(config.base_url), pages)
+    val out: Buf[SiteLink] = buf()
+
+    for p in pages
+        val text = p.parsed.text
+
+        rewrite_links(p.parsed.doc, link -> r.resolve(p.parsed.page.rel, link.written) match
+            None -> link.written
+            Some(t) ->
+                out.push(SiteLink(p, text.line_at(link.at), link.written, link.image, t.address))
+                t.href)
+
+    out
+end resolve_links
+
+private struct Target
+    href: string
+    address: string
+
+private struct Resolver
+    at: Address
+
+    /** The addresses of the pages by their files under the content directory. */
+    files: Map[string, string]
+
+    /** The same of the directories there. */
+    dirs: Map[string, string]
+
+    /** The address of each page by that address as `bare` has it. */
+    urls: Map[string, string]
+
+    /** What becomes of a link written in the content file `rel`; nothing, if it does not lead anywhere
+     * in the site or if a deferred shortcode has yet to say where.
+     */
+    resolve(self, rel: string, written: string) -> Option[Target]
+        val dest = written.trim()
+        val (place, suffix) = divided_link(dest)
+
+        if place == "" || names_its_place(dest) || without_marks(dest) != dest then return None
+        if place.starts_with("/") then return Some(Target(self.at.path_to(dest), decoded(place)))
+
+        val found = climbed(parent(rel).unwrap_or(""), place)
+        val key = decoded(found)
+        val url = self.files.get(key).or_else(() -> self.dirs.get(key)).unwrap_or(self.beside(found, place.ends_with("/")))
+
+        // Written as an address, without its last slash perhaps.
+        val known = self.urls.get(bare(decoded(url))).unwrap_or(url)
+
+        Some(Target(self.at.path_to(known) + suffix, decoded(known)))
+    end resolve
+
+    private beside(self, found: string, slash: bool) -> string
+        val name_at = found.last_index_of_byte(u8('/')).map(i -> i + 1).unwrap_or(0)
+        val dir = found[0..<name_at].trim_end_matches("/")
+        val base = self.dirs.get(decoded(dir)).unwrap_or(if dir == "" then "/" else s"/$dir/")
+
+        base + found[name_at..<found.len] + (if slash && name_at < found.len then "/" else "")
+    end beside
+end Resolver
+
+private resolver(at: Address, pages: Buf[&Placed]) -> Resolver
+    val r = Resolver(at, map(), map(), map())
+
+    r.dirs.put("", "/")
+
+    for p in pages
+        val page = p.parsed.page
+        var dir = parent(page.rel).unwrap_or("")
+
+        r.files.put(page.rel, p.place.url)
+        r.urls.put(bare(p.place.url), p.place.url)
+
+        for i in 0..<page.section.len
+            r.dirs.put(dir, "/" + page.section[0..<page.section.len - i].join("/") + "/")
+            dir = parent(dir).unwrap_or("")
+
+    r
+end resolver
+
+/** A destination without its query and fragment, and those. */
+private divided_link(dest: string) -> (string, string)
+    for i in 0..<dest.len do if dest[i] == u8('#') || dest[i] == u8('?') then return (dest[0..<i], dest[i..<dest.len])
+
+    (dest, "")
+
+/** `place` from the directory `dir`, both under the content directory, which `..` does not leave. */
+private climbed(dir: string, place: string) -> string
+    val out: Buf[string] = buf()
+
+    for part in split(dir, "/") do if part != "" then out.push(part)
+
+    for part in split(place, "/")
+        part match
+            "" | "." -> ()
+            ".." -> _ = out.pop()
+            _ -> out.push(part)
+
+    out.join("/")
+end climbed
+
+private decoded(place: string) -> string =
+    percent_decode_string(place.bytes, Percent.Component).unwrap_or(place)
+
+/** An address without what a server supplies: a last slash, or `index.html`. */
+private[juicer] bare(address: string) -> string
+    val dir = if address.ends_with("/index.html") then address[0..<address.len - 10] else address
+
+    dir.trim_end_matches("/")
+
+/** The pages that link to each page, by number and in order, each once and no page for itself. */
+private[juicer] referrers(links: Buf[SiteLink], pages: Buf[&Placed]) -> Buf[Buf[usize]]
+    val by_address: Map[string, usize] = map()
+    val out: Buf[Buf[usize]] = buf()
+
+    for p in pages
+        by_address.put(bare(p.place.url), p.number)
+        out.push(buf())
+
+    for link in links
+        if link.image then continue
+
+        by_address.get(bare(link.address)) match
+            Some(n) if n != link.from.number ->
+                val to = out[n]
+
+                // One page's links are together.
+                if to.is_empty() || to[to.len() - 1] != link.from.number then to.push(link.from.number)
+            _ -> ()
+
+    out
+end referrers
+
+/** Warn of every link that leads to an address where the site has nothing. `known` holds those where
+ * it has something, as `bare` has them.
+ */
+private[juicer] check_links(links: Buf[SiteLink], known: Set[string], warnings: Buf[string])
+    for link in links
+        if known.has(bare(link.address)) then continue
+
+        val what = if link.image then "the image" else "the link to"
+
+        warnings.push(mistake_at(link.from.parsed.page.path, link.line,
+                                 s"$what '${link.written}' leads to '${link.address}', where the site has nothing").to_string())
+end check_links

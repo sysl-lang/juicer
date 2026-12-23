@@ -314,7 +314,7 @@ rewrites_links()
     for text in places
         val d = read(text)
 
-        rewrite_links(d, dest -> s"/base/$dest")
+        rewrite_links(d, link -> s"/base/${link.written}")
 
         val h = plain().html(d)
 
@@ -324,7 +324,7 @@ rewrites_links()
 rewrites_nested()
     val d = read("[![alt](i.png)](p.md)")
 
-    rewrite_links(d, dest -> s"/$dest")
+    rewrite_links(d, link -> s"/${link.written}")
     assert_eq(plain().html(d), "<p><a href=\"/p.md\"><img src=\"/i.png\" alt=\"alt\" /></a></p>")
 
 @test("a link keeps its title and its words")
@@ -339,10 +339,21 @@ rewrite_sees_destinations()
     val seen: Buf[string] = buf()
     val d = read("[a](../x.md?q#f) [b](#here) https://e.com `[c](no)` [d](/r)\n\n<a href=\"raw\">r</a>\n")
 
-    rewrite_links(d, dest ->
-        seen.push(dest)
-        dest)
+    rewrite_links(d, link ->
+        seen.push(link.written)
+        link.written)
     assert_eq(seen.join(" "), "../x.md?q#f #here https://e.com /r")
+
+@test("a destination says where its link begins, and whether it is an image's")
+rewrite_sees_places()
+    val text = "One [a](x.md).\n\n- ![b](y.png)\n\n| h |\n|---|\n| [c][r] |\n\n[r]: z.md\n"
+    val seen: Buf[string] = buf()
+
+    rewrite_links(read(text), link ->
+        seen.push(s"${text[link.at..<link.at + 4]} ${link.image}")
+        link.written)
+    assert_eq(seen.join(";"), "[a]( false;![b] true;[c][ false")
+end rewrite_sees_places
 
 @test("a footnote's own links are not destinations")
 rewrite_leaves_footnotes()
@@ -398,7 +409,7 @@ summary_more_first() = assert_eq(summary_of("<!--more-->\n\nrest").html, "")
 summary_links()
     val d = read("See [it][r].\n\n<!--more-->\n\n[r]: x.md\n")
 
-    rewrite_links(d, dest -> s"/$dest")
+    rewrite_links(d, link -> s"/${link.written}")
     assert_eq(plain().summary(squiggly.new_obj(), d).html, "<p>See <a href=\"/x.md\">it</a>.</p>")
 
 @test("a summary has no footnote references, whose notes stay on the page")
