@@ -80,6 +80,7 @@ Each is fixed in the repository named, not worked around here.
 | 9 | A parsed TOML or YAML value does not say where it was | `title = 3` parses to `Entry(key: "title", value: Int(3))`, with no position, so a value of the wrong type is reported as `site.toml: 'title' must be a string`, without a line | toml, yaml | the line number in those messages |
 | 10 | YAML numbers lose the text they were written as | `version: 1.10` reads as `1.1` and the key `007` as `7`. The Scala juicer keeps `1.10` | yaml | front matter and data holding unquoted version numbers |
 | 11 | A key given twice in a YAML mapping is accepted | `a: 1`, `a: 2` parses to a map with both entries; YAML 1.2 requires keys to be unique. juicer keeps the last | yaml | nothing |
+| 12 | One grammar cannot include another | `{"scopeName":"text.html","patterns":[{"include":"source.css"}]}` leaves its CSS uncoloured, with no warning. highlighter 0.3.1 lists it as not done | highlighter | colouring in templates and in HTML's `<style>` and `<script>`; one ignored test |
 
 What httpd owes: an importable module; a handler that receives the request (method, path, query) and
 answers a status, headers and body; a handler that may wait, for the long-poll; and an "address in
@@ -344,3 +345,6 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | 15 | Deferred shortcodes are read before Markdown and filled in after it. One written by another shortcode's template is not expanded | Markdown changes the quotes in their arguments, and their line would be lost. No bundled theme writes one | Finding them in the HTML, as the Scala juicer does |
 | 16 | A `layout:` that names a missing layout is an error | The Scala juicer renders `baseof` alone, which looks like an empty page | – |
 | 17 | `relURL` and its kin leave `mailto:`, `tel:` and `//host` addresses alone | The Scala juicer prefixes them, which breaks them | – |
+| 18 | Code is coloured without any `grammars/` in the site, by grammars juicer has. A site's own win, then its themes' | The Scala juicer colours nothing until a site supplies grammars | – |
+| 19 | Only permissively licensed grammars are carried, so Java, HCL and Terraform are not | Theirs are EPL 2.0 and MPL 2.0. A site can add them itself | Carrying every grammar VS Code has |
+| 20 | A grammar that does not load is a warning naming its file | The site still builds, with that language plain | An error |

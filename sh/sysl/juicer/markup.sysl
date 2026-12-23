@@ -1,0 +1,632 @@
+module sh.sysl.juicer
+
+import sh.sysl.highlighter.{Highlighter, from_json, grammar_for_language}
+import sh.sysl.json
+import sh.sysl.markdown.*
+import sh.sysl.markdown.Kind
+import sh.sysl.parsing.source_of
+import sh.sysl.squiggly
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, map}
+import sysl.fs.{entries, is_dir, is_file}
+import sysl.path.{file_name, join}
+import sysl.text.{Search, fields, from_utf8, parse_int, str_builder, to_lower}
+import sysl.unicode.is_space
+
+/** How a site's Markdown is read and written.
+ *
+ * A page is parsed once and its document kept, so that everything a page needs is taken from one
+ * reading of it: its links are rewritten once every page's URL is known, and its contents, its
+ * summary and its HTML are made after that.
+ */
+struct Markup
+    /** How far down a page's headings are moved, where the page does not say. */
+    shift: int
+    grammars: Grammars
+
+    /** How far down a page's headings are moved: its own `headingShift`, a whole number that may be
+     * quoted, else the site's. A value that is not one is a warning and the site's is used, so that
+     * one page's slip does not stop a build.
+     */
+    page_shift(self, front: squiggly.Value, file: string, warnings: Buf[string]) -> int
+        val value = front.get("headingShift") match
+            None | Some(squiggly.Null) -> return self.shift
+            Some(v) -> v
+
+        val own = value match
+            squiggly.Int(n) if n >= -5 && n <= 5 -> Some(int(n))
+            squiggly.Str(s) -> parse_int(s.trim()).ok().filter(n -> n >= -5 && n <= 5)
+            _ -> None
+
+        own match
+            Some(n) -> n
+            None ->
+                val why = "'headingShift' must be a whole number from -5 to 5; the site's is used"
+
+                warnings.push(mistake_in(file, why).to_string())
+                self.shift
+    end page_shift
+
+    /** Read a page: CommonMark with footnotes, tables, strikethrough, bare links, task lists, emoji,
+     * math, alerts, smart punctuation and definition lists. Every heading has the id GitHub gives it,
+     * unique in the page, and is moved down by `shift`, stopping at the levels HTML has.
+     */
+    parse(self, text: string, shift: int) -> Doc
+        val doc = parse_with(text, ParseOptions(extensions()))
+
+        shift_headings(doc, shift)
+        doc
+
+    /** A document as HTML, its code highlighted, with no blank space at either end. */
+    html(self, doc: Doc) -> string
+        var opts = commonmark_html()
+
+        opts.highlight = Some((info, code) -> self.grammars.code_block(info, code))
+        to_html_with(doc, opts).trim()
+
+    /** What a list of pages says about a page.
+     *
+     * The `summary` of its front matter comes first, as it is written. Then what stands before a
+     * `<!--more-->` in the text, as the page shows it. Otherwise the first paragraph that has words
+     * in it, cut to thirty of them, without its markup.
+     */
+    summary(self, front: squiggly.Value, doc: Doc) -> Summary
+        front.get("summary") match
+            Some(squiggly.Str(s)) -> return Summary(s, html_text(s))
+            _ -> ()
+
+        before_more(doc) match
+            Some(d) -> Summary(self.html(d), page_text(d))
+            None ->
+                val text = opening_words(doc)
+
+                Summary(escape_html(text), text)
+    end summary
+end Markup
+
+/** The Markdown settings of a site, with the grammars its code is highlighted by. */
+site_markup(config: Config, grammars: Grammars) -> Markup = Markup(config.heading_shift, grammars)
+
+private extensions() -> Registry
+    val r = registry()
+
+    // Footnotes are first because they are settled before any other extension reads the tree.
+    r.add(footnotes())
+    r.add(tables())
+    r.add(strikethrough())
+    r.add(autolinks())
+    r.add(task_lists())
+    r.add(emoji())
+    r.add(math())
+    r.add(alerts())
+    r.add(smart_punctuation())
+    r.add(definition_lists())
+    r.add(heading_ids())
+    r
+end extensions
+
+// ---- Headings
+
+/** Warn of a page that asks for a `slugStyle` other than GitHub's, the one there is. */
+check_slug_style(front: squiggly.Value, file: string, warnings: Buf[string]) = front.get("slugStyle") match
+    None | Some(squiggly.Null) | Some(squiggly.Str("github")) -> ()
+    Some(_) ->
+        warnings.push(mistake_in(file, "'slugStyle' is ignored: heading anchors follow GitHub").to_string())
+
+private shift_headings(doc: Doc, by: int)
+    if by == 0 then return
+
+    for n in nodes_in(doc)
+        doc.kind(n) match
+            Heading(level, id) -> doc.set_kind(n, Heading(u8(clamped(int(level) + by)), id))
+            _ -> ()
+
+private clamped(level: int) -> int = if level < 1 then 1 else if level > 6 then 6 else level
+
+/** Every node of a document in order. The list is made first, so the document may be changed while
+ * it is gone through.
+ */
+private nodes_in(doc: Doc) -> Buf[NodeId]
+    val out: Buf[NodeId] = buf()
+
+    for (ev, n) in doc.walk() do if ev == Enter then out.push(n)
+
+    out
+
+// ---- Links
+
+/** Put `f` of each link's and image's destination in its place, wherever in the document it is:
+ * lists, tables, alerts, definitions and footnotes included. `f` is given the destination as the
+ * author wrote it, bare links and `#fragments` with the rest. Raw HTML is not looked into.
+ */
+rewrite_links(doc: Doc, f: &Fn(string) -> string)
+    for n in nodes_in(doc)
+        doc.kind(n) match
+            Link(dest, title) -> doc.set_kind(n, Link(f(dest), title))
+            Image(dest, title) -> doc.set_kind(n, Image(f(dest), title))
+            _ -> ()
+
+// ---- The table of contents
+
+/** A heading in a page's table of contents, and the deeper headings that follow it.
+ *
+ * `html` is the heading without the links and footnote references in it, so that it can be put
+ * inside a link of its own; `text` is its words alone. `id` is empty for a heading with nothing in
+ * it to make an anchor from.
+ */
+struct ContentsEntry
+    level: int
+    id: string
+    html: string
+    text: string
+    sub: []ContentsEntry
+
+/** A page's table of contents. A heading holds those after it that are deeper, up to the next that
+ * is not; one that is shallower than the first simply begins an entry of its own.
+ */
+contents(doc: Doc) -> []ContentsEntry
+    val flat: Buf[ContentsEntry] = buf()
+
+    for n in nodes_in(doc)
+        doc.kind(n) match
+            Heading(level, id) ->
+                val label = excerpt(doc, n, label_part)
+
+                flat.push(ContentsEntry(int(level), id.unwrap_or(""), to_html(label).trim(),
+                                        plain_text(label, label.root()), []))
+            _ -> ()
+
+    nested(flat.view())
+end contents
+
+private nested(flat: []const ContentsEntry) -> []ContentsEntry
+    val out: Buf[ContentsEntry] = buf()
+    var i: usize = 0
+
+    while i < flat.len
+        var end_: usize = i + 1
+
+        while end_ < flat.len && flat[end_].level > flat[i].level do end_ += 1
+
+        val e = flat[i]
+
+        out.push(ContentsEntry(e.level, e.id, e.html, e.text, nested(flat[i + 1..<end_])))
+        i = end_
+
+    out.into_view()
+end nested
+
+private label_part(k: Kind) -> Part = k match
+    Link(_, _) -> Contents
+    HtmlInline(tag) if tag_name(tag) == "a" -> Nothing
+    Ext(x) if x.ext == "footnotes" -> Nothing
+    _ -> Whole(k)
+
+// ---- Part of a document
+
+/** What an excerpt takes of a node. */
+private enum Part
+    /** The node as this kind, and what of its children is taken. */
+    Whole(kind: Kind)
+    /** What of its children is taken, without the node. */
+    Contents
+    /** Neither the node nor anything in it. */
+    Nothing
+    /** Nothing of the node, or this in its place, and nothing that comes after it. */
+    Last(kind: Option[Kind])
+
+/** What `part` takes of what is inside `n`, as a document of its own. The original is not changed. */
+private excerpt(doc: Doc, n: NodeId, part: &Fn(Kind) -> Part) -> Doc
+    var out = new_doc(doc.src)
+
+    out.exts = doc.exts
+    out.refs = doc.refs
+
+    // Where the children of each node now open go, the innermost last.
+    val places: Buf[NodeId] = buf()
+    var skipping: Option[NodeId] = None
+
+    places.push(out.root())
+
+    for (ev, m) in doc.walk_from(n)
+        if m.i == n.i then continue
+
+        skipping match
+            Some(s) ->
+                if ev == Exit && s.i == m.i then skipping = None
+                continue
+            None -> ()
+
+        if ev == Exit then
+            _ = places.pop()
+            continue
+
+        val kind = doc.kind(m)
+        val into = places[places.len() - 1]
+
+        part(kind) match
+            Whole(k) ->
+                val made = out.append_child(into, k, doc.span(m))
+
+                if is_container(kind) then places.push(made)
+            Contents -> if is_container(kind) then places.push(into)
+            Nothing -> if is_container(kind) then skipping = Some(m)
+            Last(rest) ->
+                rest match
+                    Some(k) -> _ = out.append_child(into, k, doc.span(m))
+                    None -> ()
+                break
+    end for
+
+    out
+end excerpt
+
+// ---- The summary
+
+/** A page's summary: as HTML, and as the words of it. */
+struct Summary
+    html: string
+    text: string
+
+private val MORE = "<!--more-->"
+private val SUMMARY_WORDS: usize = 30
+
+/** What stands before the first `<!--more-->`, where there is one: one in a code block is code. Its
+ * headings have no ids and it has no footnote references, since it is shown on other pages, several
+ * to a page.
+ */
+private before_more(doc: Doc) -> Option[Doc]
+    for n in nodes_in(doc)
+        val found = doc.kind(n) match
+            HtmlBlock(t) -> t.contains(MORE)
+            HtmlInline(t) -> t == MORE
+            _ -> false
+
+        if found then return Some(excerpt(doc, doc.root(), summary_part))
+
+    None
+end before_more
+
+private summary_part(k: Kind) -> Part = k match
+    HtmlInline(t) if t == MORE -> Last(None)
+    HtmlBlock(t) -> t.index_of(MORE) match
+        Some(0) -> Last(None)
+        Some(at) -> Last(Some(HtmlBlock(t[0..<at])))
+        None -> Whole(k)
+    Heading(level, _) -> Whole(Heading(level, None))
+    Ext(x) if x.ext == "footnotes" -> Nothing
+    _ -> Whole(k)
+
+/** The first paragraph of the page itself that has words, cut to the length of a summary. */
+private opening_words(doc: Doc) -> string
+    var at = doc.first_child(doc.root())
+
+    loop
+        val n = at match
+            Some(n) -> n
+            None -> return ""
+
+        if doc.kind(n) is Paragraph then
+            val words = fields(page_text(excerpt(doc, n, summary_part)))
+
+            if words.len > SUMMARY_WORDS then return words[0..<SUMMARY_WORDS].join(" ") + "…"
+            if words.len > 0 then return words.join(" ")
+
+        at = doc.next_sibling(n)
+end opening_words
+
+// ---- The words of a page
+
+/** The words a reader sees in a document, separated by single spaces: what a search index holds and
+ * what is counted. Code is included, and so is the text inside raw HTML, which is where shortcodes
+ * leave theirs.
+ */
+page_text(doc: Doc) -> string
+    // Plain text leaves raw HTML out, so on a copy its text is put where the HTML was.
+    val copy = Doc(doc.src, doc.nodes.copy(), doc.refs, doc.exts)
+
+    for n in nodes_in(copy)
+        copy.kind(n) match
+            HtmlBlock(t) ->
+                val words = html_text(t)
+
+                if words.len > 0 then
+                    copy.set_kind(n, Paragraph)
+                    _ = copy.append_child(n, Text(words), copy.span(n))
+            HtmlInline(t) -> if separates(tag_name(t)) then copy.set_kind(n, HardBreak)
+            _ -> ()
+
+    single_spaced(plain_text(copy, copy.root()))
+end page_text
+
+/** How many words `page_text` or `html_text` answered. */
+word_count(text: string) -> int = int(fields(text).len)
+
+/** Minutes to read so many words at 200 a minute, rounded up: none only where there are no words. */
+reading_time(words: int) -> int = (words + 199) / 200
+
+/** The words in a piece of HTML, separated by single spaces. Tags and comments are left out, and
+ * scripts and styles with what is in them; character references are decoded. A tag that marks part of
+ * a line, such as `<b>` or `<span>`, does not break a word in two.
+ */
+html_text(html: string) -> string
+    val s = html.bytes
+    var b = str_builder()
+    var i: usize = 0
+
+    while i < s.len
+        if html[i..].starts_with("<!--") then
+            i = after(html, i + 4, "-->")
+        else if s[i] == u8('<') && i + 1 < s.len && opens_tag(s[i + 1]) then
+            val end_ = tag_end(s, i)
+            val name = tag_name(html[i..<end_])
+
+            if separates(name) then b.push(" ")
+
+            i = if (name == "script" || name == "style") && s[i + 1] != u8('/') then closing(html, end_, name) else end_
+        else if s[i] == u8('&') then
+            val end_ = reference_end(s, i)
+
+            b.push(if end_ > i + 1 then decoded(html[i..<end_]) else "&")
+            i = end_
+        else
+            val from = i
+
+            i += 1
+            while i < s.len && s[i] != u8('<') && s[i] != u8('&') do i += 1
+            b.push(html[from..<i])
+    end while
+
+    single_spaced(b.finish())
+end html_text
+
+// The elements that mark part of a line of text.
+private val INLINE = ["a", "abbr", "b", "bdi", "bdo", "cite", "code", "data", "del", "dfn", "em", "font", "i", "ins",
+                      "kbd", "mark", "q", "rp", "rt", "ruby", "s", "samp", "small", "span", "strike", "strong", "sub",
+                      "sup", "time", "tt", "u", "var", "wbr"]
+
+/** Whether the words on either side of a tag are apart. What is not a tag has no name. */
+private separates(name: string) -> bool = name.len > 0 && !INLINE.contains(name)
+
+private is_letter(c: u8) -> bool = (c >= u8('a') && c <= u8('z')) || (c >= u8('A') && c <= u8('Z'))
+
+private is_digit_byte(c: u8) -> bool = c >= u8('0') && c <= u8('9')
+
+private opens_tag(c: u8) -> bool = is_letter(c) || c == u8('/') || c == u8('!') || c == u8('?')
+
+/** The name in an opening or closing tag, in lower case; empty for a comment or a declaration. */
+private tag_name(tag: string) -> string
+    val s = tag.bytes
+    val from: usize = if s.len > 1 && s[1] == u8('/') then 2 else 1
+    var to = from
+
+    while to < s.len && (is_letter(s[to]) || to > from && (is_digit_byte(s[to]) || s[to] == u8('-'))) do to += 1
+
+    if to >= s.len then "" else to_lower(tag[from..<to])
+
+/** Just after the `>` that ends the tag at `at`: one inside a quoted attribute does not. */
+private tag_end(s: []const u8, at: usize) -> usize
+    var i = at
+    var quote: u8 = 0
+
+    while i < s.len
+        val c = s[i]
+
+        if quote != 0 then
+            if c == quote then quote = 0
+        else if c == u8('"') || c == u8('\'') then
+            quote = c
+        else if c == u8('>') then
+            return i + 1
+
+        i += 1
+
+    s.len
+end tag_end
+
+/** Just after the next `mark` from `from` on, or the end. */
+private after(text: string, from: usize, mark: string) -> usize = text[from..].index_of(mark) match
+    Some(k) -> from + k + mark.len
+    None -> text.len
+
+/** Where the tag that closes a script or a style begins, in either case, or the end. */
+private closing(html: string, from: usize, name: string) -> usize
+    var i = from
+
+    loop
+        val at = html[i..].index_of("</") match
+            Some(k) -> i + k
+            None -> return html.len
+
+        if tag_name(html[at..]) == name then return at
+
+        i = at + 2
+
+/** The end of the character reference at `at`, or just after the `&` where it is not one. */
+private reference_end(s: []const u8, at: usize) -> usize
+    var i = at + 1
+
+    while i < s.len && (is_letter(s[i]) || is_digit_byte(s[i]) || s[i] == u8('#')) do i += 1
+
+    if i < s.len && s[i] == u8(';') then i + 1 else at + 1
+
+/** What a character reference stands for, or the reference itself where it stands for nothing. */
+private decoded(reference: string) -> string
+    val d = parse(reference)
+
+    plain_text(d, d.root())
+
+/** `text` with every run of blank space, no-break spaces included, made one space, and none at the
+ * ends.
+ */
+private single_spaced(text: string) -> string
+    var b = str_builder()
+    var gap = false
+    var any = false
+
+    for c in text.chars
+        if is_space(c) then
+            gap = any
+        else
+            if gap then b.push(" ")
+            b.push_char(c)
+            gap = false
+            any = true
+
+    b.finish()
+end single_spaced
+
+// ---- Highlighting
+
+private val GRAMMAR_DIR = "grammars"
+private val GRAMMAR_FILE = ".tmLanguage.json"
+
+// The languages juicer has a grammar for that the highlighter package has none for.
+private val SHIPPED = embed_dir("grammars", glob = "*.tmLanguage.json")
+
+/** The grammars code is highlighted by: one set, holding the site's own, its themes' and the ones
+ * juicer has. Where two are for one language the first added is used, and any added comes before
+ * juicer's own, which are read only when a page has code they are for.
+ */
+struct Grammars
+    private added: Map[string, Highlighter]
+    private shipped: Map[string, Highlighter]
+
+    /** Add the text of a grammar file, for the language the file is named after. What is wrong with it
+     * is in the answer: a file that is not a grammar is not added, and one with a pattern that does
+     * not compile is, without the rule that holds it.
+     */
+    add(self, file: string, text: string) -> []BuildError
+        val base = file_name(file).unwrap_or(file)
+        val name = to_lower(if base.ends_with(GRAMMAR_FILE) then base[0..<base.len - GRAMMAR_FILE.len] else base)
+
+        if self.added.has(name) then return []
+
+        val h = from_json(text) match
+            Ok(h) -> h
+            Err(why) -> return [grammar_mistake(file, text, why)]
+
+        self.added.put(name, h)
+
+        val out: Buf[BuildError] = buf()
+
+        for w in h.load_warnings() do out.push(mistake_in(file, w))
+
+        out.into_view()
+    end add
+
+    /** A code block as HTML, where there is a grammar for the language that the first word after its
+     * fence names, in either case or by a common short name: `js`, `Dockerfile`. `None` otherwise, so
+     * that the block is written as plain, escaped code.
+     */
+    code_block(self, info: string, code: string) -> Option[string]
+        val words = fields(info)
+
+        if words.len == 0 then return None
+
+        val word = if words[0].starts_with("language-") then words[0][9..] else words[0]
+        val h = self.for_language(to_lower(word))?
+
+        Some(s"<pre><code class=\"language-${escape_html(word)}\">${h.highlight(code)}</code></pre>")
+    end code_block
+
+    private for_language(self, name: string) -> Option[Highlighter]
+        self.added.get(name) match
+            Some(h) -> return Some(h)
+            None -> ()
+
+        val full = full_name(name)
+
+        self.added.get(full) match
+            Some(h) -> return Some(h)
+            None -> ()
+
+        self.shipped.get(full) match
+            Some(h) -> return Some(h)
+            None -> ()
+
+        val h = from_json(shipped_grammar(full)?).expect("a grammar juicer carries")
+
+        self.shipped.put(full, h)
+        Some(h)
+    end for_language
+end Grammars
+
+/** The grammars juicer has, and no others yet. */
+new_grammars() -> Grammars = Grammars(map(), map())
+
+/** The grammars for a site: the `*.tmLanguage.json` files in the `grammars` directory of the site and
+ * then of each of its themes, before juicer's own. One that does not load is a warning naming its
+ * file, and the build goes on.
+ */
+read_grammars(config: Config, themes: []const Theme, warnings: Buf[string]) -> Result[Grammars, BuildError]
+    val out = new_grammars()
+    val dirs: Buf[string] = buf()
+
+    dirs.push(join(config.source, GRAMMAR_DIR))
+    for t in themes do dirs.push(join(t.root, GRAMMAR_DIR))
+
+    for dir in dirs
+        if !is_dir(dir) then continue
+
+        val names = entries(dir) match
+            Ok(ns) -> ns
+            Err(e) -> return Err(refused(dir, e))
+
+        names.sort_stable()
+
+        for name in names
+            val file = join(dir, name)
+
+            if !name.ends_with(GRAMMAR_FILE) || !is_file(file) then continue
+
+            read_source(file) match
+                Ok(text) -> for e in out.add(file, text) do warnings.push(e.to_string())
+                Err(e) -> warnings.push(e.to_string())
+    end for
+
+    Ok(out)
+end read_grammars
+
+/** The text of the grammar juicer has for a language, by its full name. */
+private[juicer] shipped_grammar(name: string) -> Option[string] = SHIPPED.find(name + GRAMMAR_FILE) match
+    Some(bytes) -> Some(from_utf8(bytes).expect("a grammar that is UTF-8"))
+    None -> grammar_for_language(name)
+
+/** Why a file is not a grammar: where its JSON is malformed, or else `why`. */
+private grammar_mistake(file: string, text: string, why: string) -> BuildError
+    val src = source_of(file, text)
+
+    json.parse(src) match
+        Ok(_) -> mistake_in(file, why)
+        Err(d) ->
+            val at = src.locate(d.span.start)
+
+            BuildError(d.message, Some(file), Some(at.line), Some(at.col))
+
+/** The language a short name stands for, or the name itself. */
+private full_name(name: string) -> string = name match
+    "js" | "jsx" | "mjs" | "cjs" -> "javascript"
+    "ts" -> "typescript"
+    "sh" | "zsh" | "shell" | "console" -> "bash"
+    "yml" -> "yaml"
+    "tml" -> "toml"
+    "jsonl" -> "json"
+    "json5" -> "jsonc"
+    "py" -> "python"
+    "rb" -> "ruby"
+    "rs" -> "rust"
+    "kt" | "kts" -> "kotlin"
+    "cs" -> "csharp"
+    "cxx" | "cc" | "hpp" -> "cpp"
+    "h" -> "c"
+    "tf" -> "terraform"
+    "hcl2" -> "hcl"
+    "ps1" | "pwsh" -> "powershell"
+    "docker" -> "dockerfile"
+    "make" -> "makefile"
+    "md" -> "markdown"
+    "patch" -> "diff"
+    "gql" -> "graphql"
+    _ -> name
+end full_name

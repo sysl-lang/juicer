@@ -1,0 +1,722 @@
+module sh.sysl.juicer
+@tests
+
+import sh.sysl.markdown.{Doc, github_slug, to_html}
+import sh.sysl.squiggly
+import sysl.buf.{Buf, buf}
+import sysl.text.{Search, repeat, replace_all, str_builder}
+
+private plain() -> Markup = Markup(0, new_grammars())
+
+private html_of(text: string, shift: int = 0) -> string
+    val m = plain()
+
+    m.html(m.parse(text, shift))
+
+private read(text: string) -> Doc = plain().parse(text, 0)
+
+/** Front matter holding one key. */
+private front(key: string, v: squiggly.Value) -> squiggly.Value
+    val o = squiggly.new_obj()
+
+    o.put(key, v)
+    o
+
+private has(text: string, part: string)
+    if !text.contains(part) then panic(s"expected $part in:\n$text")
+
+private lacks(text: string, part: string)
+    if text.contains(part) then panic(s"did not expect $part in:\n$text")
+
+/** A table of contents on one line: `2:id(3:id)`. */
+private outline(entries: []const ContentsEntry) -> string
+    val out: Buf[string] = buf()
+
+    for e in entries
+        out.push(s"${e.level}:${e.id}${if e.sub.len > 0 then s"(${outline(e.sub)})" else ""}")
+
+    out.join(" ")
+
+// ---- One test for each extension, on what plain CommonMark reads otherwise
+
+@test("tables")
+reads_tables()
+    val h = html_of("| a | b |\n|---|--:|\n| 1 | 2 |\n")
+
+    has(h, "<table>")
+    has(h, "<th align=\"right\">b</th>")
+    has(h, "<td>1</td>")
+
+@test("an escaped pipe in a table cell's code is a pipe")
+table_code_pipe()
+    has(html_of("| a |\n|---|\n| `x\\|y` |\n"), "<td><code>x|y</code></td>")
+
+@test("strikethrough")
+reads_strikethrough() = assert_eq(html_of("~~gone~~"), "<p><del>gone</del></p>")
+
+@test("task lists")
+reads_task_lists()
+    val h = html_of("- [ ] to do\n- [x] done\n")
+
+    has(h, "type=\"checkbox\"")
+    has(h, "checked")
+    lacks(h, "[x]")
+
+@test("a bare web address is a link")
+reads_autolinks() =
+    has(html_of("see https://example.com/a now"), "<a href=\"https://example.com/a\">https://example.com/a</a>")
+
+@test("footnotes")
+reads_footnotes()
+    val h = html_of("Text[^a].\n\n[^a]: The note.\n")
+
+    has(h, "class=\"footnotes\"")
+    has(h, "id=\"fn-a\"")
+    has(h, "href=\"#fn-a\"")
+    has(h, "The note.")
+
+@test("emoji")
+reads_emoji() = assert_eq(html_of("a :smile: b"), "<p>a 😄 b</p>")
+
+@test("math")
+reads_math()
+    has(html_of("so $x_1 + x_2$ holds"), "<span class=\"math math-inline\">\\(x_1 + x_2\\)</span>")
+    has(html_of("$$\nx^2\n$$"), "class=\"math math-display\"")
+
+@test("alerts")
+reads_alerts()
+    val h = html_of("> [!NOTE]\n> Mind the step.\n")
+
+    has(h, "class=\"markdown-alert markdown-alert-note\"")
+    has(h, "<p>Mind the step.</p>")
+    lacks(h, "[!NOTE]")
+
+@test("smart punctuation")
+reads_smart_punctuation() =
+    assert_eq(html_of("\"It's\" -- so..."), "<p>“It’s” – so…</p>")
+
+@test("smart punctuation leaves code as it is written")
+smart_leaves_code() = assert_eq(html_of("`\"a\" -- b`"), "<p><code>&quot;a&quot; -- b</code></p>")
+
+@test("definition lists")
+reads_definition_lists()
+    val h = html_of("Apple\n: A round fruit.\n: A company.\n")
+
+    has(h, "<dt>Apple</dt>")
+    has(h, "<dd>A round fruit.</dd>")
+    has(h, "<dd>A company.</dd>")
+
+@test("a definition goes on over the next line")
+definition_continues()
+    val h = html_of("Apple\n: A round\n  fruit.\n\nAfter.\n")
+
+    has(h, "<dd>A round\nfruit.</dd>")
+    has(h, "<p>After.</p>")
+
+@test("raw HTML is passed through")
+passes_html() = assert_eq(html_of("<div class=\"x\">\n<b>y</b>\n</div>"), "<div class=\"x\">\n<b>y</b>\n</div>")
+
+@test("attributes are text, as on GitHub")
+attributes_are_text() = has(html_of("## Hello {#own .big}"), ">Hello {#own .big}</h2>")
+
+@test("a mermaid block is code, which a theme's script draws")
+mermaid_is_code() = has(html_of("```mermaid\ngraph TD\n```"), "<code class=\"language-mermaid\">graph TD")
+
+@test("an empty page is empty")
+empty_page()
+    assert_eq(html_of(""), "")
+    assert_eq(html_of("\n\n"), "")
+
+// ---- Heading levels
+
+@test("headings are moved down by the shift")
+shifts_headings()
+    val h = html_of("## Functions\n\n### push\n", 2)
+
+    has(h, "<h4 id=\"functions\">")
+    has(h, "<h5 id=\"push\">")
+
+@test("no shift leaves headings where they are")
+shifts_nothing() = has(html_of("## Functions\n\n### push\n"), "<h2 id=\"functions\">Functions</h2>\n<h3 id=\"push\">")
+
+@test("a heading is never moved past the levels there are")
+shift_stops()
+    has(html_of("##### a", 3), "<h6")
+    has(html_of("## a", -5), "<h1")
+
+@test("headings inside quotes, lists and alerts are moved too")
+shifts_nested_headings()
+    has(html_of("> ## a", 1), "<h3")
+    has(html_of("- ## a", 1), "<h3")
+    has(html_of("> [!TIP]\n> ## a", 1), "<h3")
+
+private shift_for(v: squiggly.Value) -> (int, string)
+    val warnings: Buf[string] = buf()
+    val got = Markup(2, new_grammars()).page_shift(front("headingShift", v), "a.md", warnings)
+
+    (got, warnings.join("|"))
+
+private val BAD_SHIFT = "a.md: 'headingShift' must be a whole number from -5 to 5; the site's is used"
+
+@test("a page's headingShift replaces the site's, up or down")
+page_shift_wins()
+    assert_eq(shift_for(squiggly.Int(0)), (0, ""))
+    assert_eq(shift_for(squiggly.Int(3)), (3, ""))
+    assert_eq(shift_for(squiggly.Int(-1)), (-1, ""))
+
+@test("a page's headingShift may be quoted")
+page_shift_quoted()
+    assert_eq(shift_for(squiggly.Str("0")), (0, ""))
+    assert_eq(shift_for(squiggly.Str(" 1 ")), (1, ""))
+
+@test("a headingShift that is not a small whole number is a warning, and the site's is used")
+page_shift_mistyped()
+    for v in [squiggly.Bool(true), squiggly.Str("two"), squiggly.Real(1.5), squiggly.Int(6), squiggly.Str("-6")]
+        assert_eq(shift_for(v), (2, BAD_SHIFT))
+
+@test("a page that says nothing of headingShift has the site's")
+page_shift_absent()
+    val warnings: Buf[string] = buf()
+
+    assert_eq(Markup(2, new_grammars()).page_shift(squiggly.new_obj(), "a.md", warnings), 2)
+    assert_eq(shift_for(squiggly.Null), (2, ""))
+    assert_eq(warnings.len(), 0)
+
+@test("the site's headingShift comes from its configuration")
+site_shift()
+    val f = fixture("headingShift = 1\n")
+
+    defer f.remove()
+
+    assert_eq(site_markup(f.config().expect("a configuration"), new_grammars()).shift, 1)
+
+// ---- Heading ids
+
+private ids(text: string) -> string = outline(contents(read(text)))
+
+@test("a repeated heading's id is numbered")
+numbers_repeated_ids()
+    assert_eq(ids("## buf\n\n## buf\n"), "2:buf 2:buf-1")
+    assert_eq(ids("## buf\n\n## buf\n\n## buf\n"), "2:buf 2:buf-1 2:buf-2")
+
+@test("headings that differ have the ids of their words")
+distinct_ids() = assert_eq(ids("## one\n\n## two\n"), "2:one 2:two")
+
+@test("a number another heading already has is passed over")
+skips_taken_ids()
+    assert_eq(ids("## buf\n\n## buf-1\n\n## buf\n"), "2:buf 2:buf-1 2:buf-2")
+
+@test("ids that differ only in case are one id")
+ids_fold_case()
+    assert_eq(ids("## Functions\n\n### buf\n\n## Types\n\n### Buf\n"), "2:functions(3:buf) 2:types(3:buf-1)")
+
+@test("ids are unique within a page and begin again on the next")
+ids_begin_again()
+    val m = plain()
+
+    assert_eq(outline(contents(m.parse("## buf", 0))), "2:buf")
+    assert_eq(outline(contents(m.parse("## buf", 0))), "2:buf")
+
+@test("a heading's id is the one in the HTML and in the contents")
+ids_agree()
+    val d = read("## buf\n\n## buf\n")
+    val h = plain().html(d)
+
+    for e in contents(d) do has(h, s"<h2 id=\"${e.id}\">")
+
+@test("GitHub's ids keep underscores and hyphens and drop other punctuation")
+github_ids()
+    assert_eq(ids("## starts_with"), "2:starts_with")
+    assert_eq(ids("## Buf[T]"), "2:buft")
+    assert_eq(ids("## sysl.text"), "2:sysltext")
+    assert_eq(ids("## Reading These Pages"), "2:reading-these-pages")
+    assert_eq(ids("## with_capacity-ish"), "2:with_capacity-ish")
+    assert_eq(ids("## Hello, World & More_stuff: A/B"), "2:hello-world--more_stuff-ab")
+    assert_eq(github_slug("a  b"), "a--b")
+    assert_eq(github_slug("!!!"), "")
+
+@test("a link written for GitHub finds its heading")
+github_link_lands()
+    val h = html_of("[`split_once`](#split_once)\n\n## split_once\n\nSplits.\n")
+
+    has(h, "href=\"#split_once\"")
+    has(h, "id=\"split_once\"")
+
+@test("a heading of nothing but punctuation has no id")
+heading_without_id()
+    lacks(html_of("## !!!"), "id=")
+    assert_eq(ids("## !!!"), "2:")
+
+private slug_warning(v: squiggly.Value) -> string
+    val warnings: Buf[string] = buf()
+
+    check_slug_style(front("slugStyle", v), "a.md", warnings)
+    warnings.join("|")
+
+@test("a page asking for another slugStyle is warned that anchors follow GitHub")
+page_slug_style()
+    val want = "a.md: 'slugStyle' is ignored: heading anchors follow GitHub"
+
+    assert_eq(slug_warning(squiggly.Str("juicer")), want)
+    assert_eq(slug_warning(squiggly.Str("klingon")), want)
+    assert_eq(slug_warning(squiggly.Int(3)), want)
+    assert_eq(slug_warning(squiggly.Str("github")), "")
+    assert_eq(slug_warning(squiggly.Null), "")
+
+@test("a page that says nothing of slugStyle is not warned")
+page_slug_style_absent()
+    val warnings: Buf[string] = buf()
+
+    check_slug_style(squiggly.new_obj(), "a.md", warnings)
+    assert_eq(warnings.len(), 0)
+
+// ---- The table of contents
+
+@test("the contents hold deeper headings inside shallower ones")
+nests_contents()
+    assert_eq(ids("# a\n\n## b\n\n### c\n\n## d\n\n# e\n"), "1:a(2:b(3:c) 2:d) 1:e")
+
+@test("a level left out does not matter")
+nests_over_a_gap() = assert_eq(ids("## a\n\n#### b\n\n### c\n"), "2:a(4:b 3:c)")
+
+@test("a heading deeper than those after it is kept")
+keeps_a_deep_first_heading() = assert_eq(ids("### a\n\n## b\n\n### c\n"), "3:a 2:b(3:c)")
+
+@test("a page without headings has no contents")
+no_contents() = assert_eq(contents(read("words")).len, 0)
+
+@test("contents have the shifted levels")
+contents_are_shifted() = assert_eq(outline(contents(plain().parse("## a\n\n### b\n", 2))), "4:a(5:b)")
+
+@test("a contents entry keeps markup but not links, anchors or footnotes")
+contents_labels()
+    val e = contents(read("## The *new* [`buf`](/x) <a id=\"z\"></a>call[^n] & more\n\n[^n]: note\n"))[0]
+
+    assert_eq(e.html, "The <em>new</em> <code>buf</code> call &amp; more")
+    assert_eq(e.text, "The new buf call & more")
+
+@test("making the contents does not change the page")
+contents_leave_the_page()
+    val d = read("## a [b](/c)[^n]\n\n[^n]: note\n")
+    val before = plain().html(d)
+
+    _ = contents(d)
+    assert_eq(plain().html(d), before)
+
+// ---- Links
+
+@test("every kind of link and image is rewritten, wherever it is")
+rewrites_links()
+    val places = ["[t](a)", "[t][r]\n\n[r]: a", "![t](a)", "# [t](a)", "- [t](a)", "> [t](a)", "> [!NOTE]\n> [t](a)",
+                  "| [t](a) |\n|---|\n| x |", "| x |\n|---|\n| [t](a) |", "term [t](a)\n: d", "term\n: [t](a)",
+                  "x[^n]\n\n[^n]: [t](a)", "*[t](a)*", "**[t](a)**", "~~[t](a)~~", "\"[t](a)\"", "- [ ] [t](a)"]
+
+    for text in places
+        val d = read(text)
+
+        rewrite_links(d, dest -> s"/base/$dest")
+
+        val h = plain().html(d)
+
+        if !h.contains("=\"/base/a\"") then panic(s"not rewritten in $text:\n$h")
+
+@test("an image inside a link is rewritten, and so is the link")
+rewrites_nested()
+    val d = read("[![alt](i.png)](p.md)")
+
+    rewrite_links(d, dest -> s"/$dest")
+    assert_eq(plain().html(d), "<p><a href=\"/p.md\"><img src=\"/i.png\" alt=\"alt\" /></a></p>")
+
+@test("a link keeps its title and its words")
+rewrite_keeps_title()
+    val d = read("[t](a \"T\")")
+
+    rewrite_links(d, _ -> "b")
+    assert_eq(plain().html(d), "<p><a href=\"b\" title=\"T\">t</a></p>")
+
+@test("a destination is given as it is written, once each, in order")
+rewrite_sees_destinations()
+    val seen: Buf[string] = buf()
+    val d = read("[a](../x.md?q#f) [b](#here) https://e.com `[c](no)` [d](/r)\n\n<a href=\"raw\">r</a>\n")
+
+    rewrite_links(d, dest ->
+        seen.push(dest)
+        dest)
+    assert_eq(seen.join(" "), "../x.md?q#f #here https://e.com /r")
+
+@test("a footnote's own links are not destinations")
+rewrite_leaves_footnotes()
+    val d = read("x[^n]\n\n[^n]: note\n")
+
+    rewrite_links(d, _ -> panic("there is no link"))
+    has(plain().html(d), "href=\"#fn-n\"")
+
+// ---- The summary
+
+private summary_of(text: string) -> Summary = plain().summary(squiggly.new_obj(), read(text))
+
+@test("the front matter's summary is taken as it is written")
+summary_from_front()
+    val s = plain().summary(front("summary", squiggly.Str("My <em>own</em> &amp; words")), read("Not this."))
+
+    assert_eq(s.html, "My <em>own</em> &amp; words")
+    assert_eq(s.text, "My own & words")
+
+@test("a summary that is not text is passed over")
+summary_not_text()
+    assert_eq(plain().summary(front("summary", squiggly.Int(3)), read("This.")).html, "This.")
+
+@test("the summary is what stands before <!--more-->, as the page shows it")
+summary_before_more()
+    val s = summary_of("# Title\n\nIntro *here*.\n\n<!--more-->\n\nThe rest.\n")
+
+    assert_eq(s.html, "<h1>Title</h1>\n<p>Intro <em>here</em>.</p>")
+    assert_eq(s.text, "Title Intro here.")
+
+@test("<!--more--> may stand inside a paragraph")
+summary_more_in_paragraph()
+    val s = summary_of("Shown *a* <!--more-->*b* hidden\n\nAlso hidden\n")
+
+    has(s.html, "<p>Shown <em>a</em>")
+    has(s.html, "</p>")
+    lacks(s.html, "b")
+    assert_eq(s.text, "Shown a")
+
+@test("<!--more--> may stand inside a block of HTML")
+summary_more_in_html()
+    assert_eq(summary_of("<p>shown</p>\n<!--more-->\n\nrest").html, "<p>shown</p>")
+    assert_eq(summary_of("<div>shown\n<!--more-->\nhidden</div>").text, "shown")
+
+@test("<!--more--> in code is code")
+summary_more_in_code()
+    assert_eq(summary_of("First.\n\n`<!--more-->`\n\n```\n<!--more-->\n```\n").html, "First.")
+
+@test("nothing before <!--more--> is an empty summary")
+summary_more_first() = assert_eq(summary_of("<!--more-->\n\nrest").html, "")
+
+@test("a summary has the rewritten links, and those defined after it")
+summary_links()
+    val d = read("See [it][r].\n\n<!--more-->\n\n[r]: x.md\n")
+
+    rewrite_links(d, dest -> s"/$dest")
+    assert_eq(plain().summary(squiggly.new_obj(), d).html, "<p>See <a href=\"/x.md\">it</a>.</p>")
+
+@test("a summary has no footnote references, whose notes stay on the page")
+summary_without_footnotes()
+    assert_eq(summary_of("One[^n].\n\n<!--more-->\n\n[^n]: note\n").html, "<p>One.</p>")
+    assert_eq(summary_of("One[^n].\n\n[^n]: note\n").html, "One.")
+
+@test("without a mark the summary is the first paragraph that has words")
+summary_first_paragraph()
+    assert_eq(summary_of("# Title\n\n![](i.png)\n\nThe *first*\nparagraph.\n\nThe second.\n").html, "The first paragraph.")
+    assert_eq(summary_of("# Title\n").html, "")
+    assert_eq(summary_of("").html, "")
+
+@test("a first paragraph's words are escaped as HTML, not as text")
+summary_is_escaped()
+    val s = summary_of("If a < b & c\n")
+
+    assert_eq(s.html, "If a &lt; b &amp; c")
+    assert_eq(s.text, "If a < b & c")
+
+@test("a summary has at most thirty words")
+summary_is_cut()
+    assert_eq(summary_of(repeat("w ", 30)).html, repeat("w ", 30).trim())
+    assert_eq(summary_of(repeat("w ", 31)).html, repeat("w ", 30).trim() + "…")
+
+@test("making the summary does not change the page")
+summary_leaves_the_page()
+    val d = read("# a\n\none[^n] x<br>y\n\n<!--more-->\n\n<div>two</div>\n\n[^n]: note\n")
+    val before = plain().html(d)
+
+    _ = plain().summary(squiggly.new_obj(), d)
+    _ = page_text(d)
+    assert_eq(plain().html(d), before)
+
+// ---- The words of a page
+
+@test("words are counted, and reading time is rounded up")
+counts_words()
+    var b = str_builder()
+
+    for i in 1..250 do b.push(s"word$i ")
+
+    val n = word_count(page_text(read(b.finish())))
+
+    assert_eq(n, 250)
+    assert_eq(reading_time(n), 2)
+    assert_eq(word_count(page_text(read("Just three words."))), 3)
+
+@test("reading time is a minute at least, and none for an empty page")
+reading_times()
+    assert_eq(reading_time(0), 0)
+    assert_eq(reading_time(1), 1)
+    assert_eq(reading_time(200), 1)
+    assert_eq(reading_time(201), 2)
+    assert_eq(word_count(page_text(read(""))), 0)
+
+@test("the text of a page has the words of every block, and no markup")
+text_of_blocks()
+    assert_eq(page_text(read("# T\n\na *b* [c](/d)\n\n- e\n- f\n\n| g | h |\n|---|---|\n| i | j |\n\n> [!TIP]\n> k\n")),
+              "T a b c e f g h i j Tip k")
+    assert_eq(page_text(read("Apple\n: red\n: round\n")), "Apple red round")
+    assert_eq(page_text(read("```sh\necho hi\n```\n\n`x < y`")), "echo hi x < y")
+
+@test("the text of a page has the words inside raw HTML")
+text_of_html()
+    assert_eq(page_text(read("<div class=\"card\">\n<b>Raw</b> words\n</div>\n\nafter")), "Raw words after")
+    assert_eq(page_text(read("- a\n\n  <div>in a list</div>\n")), "a in a list")
+    assert_eq(page_text(read("one<br>two <kbd>Ctrl</kbd>+<kbd>C</kbd><!-- no -->")), "one two Ctrl+C")
+
+@test("highlighting does not change a page's words")
+text_is_not_highlighted()
+    val d = read("```js\nlet x = f(1);\n```")
+
+    has(plain().html(d), "hl-")
+    assert_eq(page_text(d), "let x = f(1);")
+    assert_eq(html_text(plain().html(d)), "let x = f(1);")
+
+@test("the text of HTML has no tags, comments, scripts or styles")
+text_strips_html()
+    assert_eq(html_text("<p>a</p><p>b</p>"), "a b")
+    assert_eq(html_text("w<b>or</b>d"), "word")
+    assert_eq(html_text("a<br/>b<!-- <p>no</p> -->c"), "a bc")
+    assert_eq(html_text("a<script>if (x < 1) { '</p>' }</SCRIPT>b<style>p{}</style>c"), "a b c")
+    assert_eq(html_text("<a title=\"a > b\">t</a>"), "t")
+    assert_eq(html_text("<!DOCTYPE html><h1>t</h1>"), "t")
+
+@test("the text of HTML has its character references decoded")
+text_decodes()
+    assert_eq(html_text("a&nbsp;&amp;&lt;b&gt; &mdash; &#65;&#x42; &quot;q&quot;"), "a &<b> — AB \"q\"")
+    assert_eq(html_text("AT&T & &nosuch; &"), "AT&T & &nosuch; &")
+
+@test("HTML that is cut short is read to its end")
+text_of_broken_html()
+    assert_eq(html_text("a <"), "a <")
+    assert_eq(html_text("a < b"), "a < b")
+    assert_eq(html_text("a <b"), "a")
+    assert_eq(html_text("a <!-- b"), "a")
+    assert_eq(html_text("a <script>b"), "a")
+    assert_eq(html_text("a <a title=\"b"), "a")
+    assert_eq(html_text(""), "")
+
+// ---- Highlighting
+
+private val SCALA = raw"""
+    { "scopeName": "source.scala", "patterns": [
+      { "match": "\\b(val|def|class)\\b", "name": "keyword.control.scala" },
+      { "match": "\\b\\d+\\b", "name": "constant.numeric.scala" },
+      { "begin": "\"", "end": "\"", "name": "string.quoted.double.scala",
+        "beginCaptures": { "0": { "name": "punctuation.definition.string.begin.scala" } },
+        "endCaptures": { "0": { "name": "punctuation.definition.string.end.scala" } } }
+    ] }
+    """
+
+/** A grammar that makes `word` a keyword and knows nothing else. */
+private only(word: string) -> string =
+    s"{ \"scopeName\": \"source.x\", \"patterns\": [ { \"match\": \"$word\", \"name\": \"keyword.x\" } ] }"
+
+private highlighted(g: Grammars, text: string) -> string
+    val m = Markup(0, g)
+
+    m.html(m.parse(text, 0))
+
+/** A site's grammars and what reading them warns of, with files named from the site. */
+private grammars_of(f: Fixture) -> (Grammars, string)
+    val site = f.site()
+    val warnings: Buf[string] = buf()
+    val g = read_grammars(site.config, site.themes, warnings).expect("the grammars")
+
+    (g, replace_all(warnings.join("|"), site.config.source + "/", ""))
+
+@test("code is highlighted by a grammar the site has")
+highlights_with_site_grammar()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("grammars/scala.tmLanguage.json", SCALA)
+
+    val (g, warnings) = grammars_of(f)
+    val h = highlighted(g, "```scala\nval x = 42\n```\n")
+
+    assert_eq(h, "<pre><code class=\"language-scala\"><span class=\"hl-keyword\">val</span> x = " +
+                 "<span class=\"hl-number\">42</span>\n</code></pre>")
+    assert_eq(warnings, "")
+
+@test("a string's quotes are coloured as the string")
+highlights_quotes()
+    val g = new_grammars()
+
+    assert_eq(g.add("scala.tmLanguage.json", SCALA).len, 0)
+
+    val h = highlighted(g, "```scala\nval s = \"hi\"\n```")
+
+    has(h, "hl-string")
+    lacks(h, "hl-punctuation")
+
+@test("an accented word is one word to a grammar")
+highlights_unicode()
+    val g = new_grammars()
+
+    assert_eq(g.add("x.tmLanguage.json", only("\\\\w+")).len, 0)
+    has(highlighted(g, "```x\nnaïve\n```"), "<span class=\"hl-keyword\">naïve</span>")
+
+@test("code in a language without a grammar is plain and escaped")
+plain_without_grammar()
+    assert_eq(html_of("```klingon\na < b\n```"), "<pre><code class=\"language-klingon\">a &lt; b\n</code></pre>")
+    assert_eq(html_of("```\na < b\n```"), "<pre><code>a &lt; b\n</code></pre>")
+    assert_eq(html_of("    a < b\n"), "<pre><code>a &lt; b\n</code></pre>")
+
+@test("highlighted code is escaped")
+highlighted_is_escaped()
+    val h = html_of("```js\nif (a < b && c) \"</code>\"\n```")
+
+    has(h, "hl-keyword")
+    has(h, "&lt;")
+    lacks(h, "a < b")
+    assert(h.index_of("</code>") == h.last_index_of("</code>"))
+
+@test("a language is named by the first word after the fence, in either case")
+names_languages()
+    has(html_of("```js {1,3} title=\"x\"\nlet a\n```"), "<code class=\"language-js\"><span class=\"hl-keyword\">let</span>")
+    has(html_of("```JavaScript\nlet a\n```"), "<code class=\"language-JavaScript\"><span")
+    has(html_of("```language-js\nlet a\n```"), "<code class=\"language-js\"><span")
+
+@test("a short name finds its language's grammar")
+short_names()
+    val names = ["js", "jsx", "mjs", "cjs", "ts", "sh", "zsh", "shell", "console", "yml", "tml", "jsonl", "json5", "py",
+                 "rb", "rs", "kt", "kts", "cxx", "cc", "h", "hpp", "ps1", "pwsh", "docker", "Dockerfile",
+                 "make", "Makefile", "md", "patch", "gql"]
+
+    for name in names
+        if new_grammars().code_block(name, "x").is_none() then panic(s"no grammar for $name")
+
+@test("every grammar juicer carries loads whole")
+carried_grammars_load()
+    val names = ["bash", "c", "cpp", "css", "diff", "dockerfile", "fish", "go", "graphql", "html",
+                 "javascript", "json", "jsonc", "kotlin", "less", "makefile", "markdown", "php", "powershell", "python",
+                 "ruby", "rust", "scala", "scss", "sql", "squiggly", "swift", "toml", "tsx", "typescript",
+                 "vue", "xml", "yaml", "sysl", "avin", "hocon"]
+
+    for name in names
+        val text = shipped_grammar(name).expect(name)
+        val g = new_grammars()
+
+        assert_eq(g.add(name, text).len, 0)
+        assert(g.code_block(name, "x").is_some())
+
+@test("a site's grammar is used before the one juicer carries, for its short names too")
+site_grammar_wins()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("grammars/javascript.tmLanguage.json", only("zog"))
+
+    val (g, _) = grammars_of(f)
+
+    for name in ["javascript", "js", "jsx"]
+        assert_eq(g.code_block(name, "let zog").expect(name),
+                  s"<pre><code class=\"language-$name\">let <span class=\"hl-keyword\">zog</span></code></pre>")
+
+@test("a grammar for a short name itself is used for that name alone")
+grammar_for_a_short_name()
+    val g = new_grammars()
+
+    assert_eq(g.add("sh.tmLanguage.json", only("zog")).len, 0)
+    has(g.code_block("sh", "zog").expect("sh"), "hl-keyword")
+    lacks(g.code_block("bash", "zog").expect("bash"), "hl-keyword\">zog")
+
+@test("a site's grammar is used before its theme's, and the first theme's before the next")
+grammar_layers()
+    val f = fixture("theme = [\"one\", \"two\"]\n")
+
+    defer f.remove()
+
+    f.write("grammars/a.tmLanguage.json", only("site"))
+    f.write("themes/one/grammars/a.tmLanguage.json", only("one"))
+    f.write("themes/one/grammars/b.tmLanguage.json", only("one"))
+    f.write("themes/two/grammars/b.tmLanguage.json", only("two"))
+    f.write("themes/two/grammars/c.tmLanguage.json", only("two"))
+
+    val (g, warnings) = grammars_of(f)
+
+    has(g.code_block("a", "site one two").expect("a"), "\">site<")
+    has(g.code_block("b", "site one two").expect("b"), "\">one<")
+    has(g.code_block("c", "site one two").expect("c"), "\">two<")
+    assert_eq(warnings, "")
+
+@test("a grammar that is not JSON is a warning at its line, and the others are used")
+malformed_grammar()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("grammars/broken.tmLanguage.json", "{\n  this is not json")
+    f.write("grammars/scala.tmLanguage.json", SCALA)
+
+    val (g, warnings) = grammars_of(f)
+
+    assert(warnings.starts_with("grammars/broken.tmLanguage.json:2: "))
+    has(highlighted(g, "```scala\nval x\n```"), "hl-keyword")
+    assert(g.code_block("broken", "x").is_none())
+
+@test("a file that is JSON and no grammar is a warning naming it")
+not_a_grammar()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("grammars/x.tmLanguage.json", "{}")
+    assert_eq(grammars_of(f).1, "grammars/x.tmLanguage.json: the grammar has no 'scopeName'")
+
+@test("a pattern that does not compile is a warning, and the rest of its grammar is used")
+bad_pattern()
+    val f = fixture()
+
+    defer f.remove()
+
+    f.write("grammars/x.tmLanguage.json",
+            "{\"scopeName\":\"source.x\",\"patterns\":[{\"match\":\"(\",\"name\":\"string\"},{\"match\":\"ok\",\"name\":\"keyword\"}]}")
+
+    val (g, warnings) = grammars_of(f)
+
+    assert(warnings.starts_with("grammars/x.tmLanguage.json: "))
+    has(g.code_block("x", "ok").expect("x"), "hl-keyword")
+
+@test("a theme's grammar stands in for a site's that does not load")
+broken_grammar_is_not_added()
+    val f = fixture("theme = \"one\"\n")
+
+    defer f.remove()
+
+    f.write("grammars/a.tmLanguage.json", "{}")
+    f.write("themes/one/grammars/a.tmLanguage.json", only("one"))
+    has(grammars_of(f).0.code_block("a", "one").expect("a"), "hl-keyword")
+
+@test("a site without grammars has juicer's, and other files among them are not read")
+no_grammar_directory()
+    val f = fixture()
+
+    defer f.remove()
+
+    assert_eq(grammars_of(f).1, "")
+    f.write("grammars/README.md", "not a grammar")
+    f.write("grammars/old.json", "{}")
+
+    val (g, warnings) = grammars_of(f)
+
+    assert_eq(warnings, "")
+    assert(g.code_block("old", "x").is_none())
+    assert(g.code_block("js", "x").is_some())
+
+// TODO: un-ignore when highlighter resolves an `include` of another grammar's scope.
+@test("a grammar includes another by its scope", ignore: "highlighter drops an include of another grammar")
+grammars_include_each_other()
+    val g = new_grammars()
+
+    assert_eq(g.add("inner.tmLanguage.json", only("red")).len, 0)
+    assert_eq(g.add("outer.tmLanguage.json",
+                    "{\"scopeName\":\"source.outer\",\"patterns\":[{\"include\":\"source.x\"}]}").len, 0)
+    has(g.code_block("outer", "red").expect("outer"), "<span class=\"hl-keyword\">red</span>")

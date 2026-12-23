@@ -1,4 +1,7 @@
+github.com/sysl-lang/highlighter v0.3.1 sha256:a31588673152c13d5559cce92d3c11a0d9228ec4ac315915439a177972c41af5
 github.com/sysl-lang/json v0.5.0 sha256:baef206d0a740543aa06ef3a0ba4bdbbdc2a6689191b261294f95a75e6c62622
+github.com/sysl-lang/markdown v0.5.4 sha256:e70b5b2f23eddd7743f6a3122d9b066559201b826ba2d591d6e75d478da7c5c8
+github.com/sysl-lang/oniguruma v0.1.6 sha256:444521d28ab7d470ab3d7fb754c656ca5d896a42c452412ba75cf067a7d894f4
 github.com/sysl-lang/parsing v0.15.6 sha256:0ddb872299597d3744be8013595a48c32ccabc3939bf9f94183759c1361c067b
 github.com/sysl-lang/regex v0.2.0 sha256:31ba94f7c08ead2643b04554735296b3a201777759764a60c76a374d310c7625
 github.com/sysl-lang/squiggly v0.2.0 sha256:54e6e8465ec1f39df2ef9906c2329704e6dcccc2114dbef004de81d0019c8979
