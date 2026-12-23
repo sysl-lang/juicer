@@ -18,7 +18,7 @@
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "{{ jsonStr .site.title }}",
-  "url": "{{ relURL '/' }}"{{ if .site.description }},
+  "url": "{{ absURL '/' }}"{{ if .site.description }},
   "description": "{{ jsonStr .site.description }}"{{ end }}
 }
 </script>
@@ -28,8 +28,8 @@
   "@context": "https://schema.org",
   "@type": "Organization",
   "name": "{{ if .site.organization.name }}{{ jsonStr .site.organization.name }}{{ else }}{{ jsonStr .site.title }}{{ end }}",
-  "url": "{{ relURL '/' }}"{{ if .site.organization.logo }},
-  "logo": "{{ jsonStr .site.organization.logo }}"{{ end }}{{ if .site.organization.email }},
+  "url": "{{ absURL '/' }}"{{ if .site.organization.logo }},
+  "logo": "{{ jsonStr (absURL .site.organization.logo) }}"{{ end }}{{ if .site.organization.email }},
   "email": "{{ jsonStr .site.organization.email }}"{{ end }}{{ if .site.organization.sameAs }},
   "sameAs": [{{ for url, i <- .site.organization.sameAs }}{{ if i }},{{ end }}"{{ jsonStr url }}"{{ end }}]{{ end }}
 }

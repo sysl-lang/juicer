@@ -38,7 +38,7 @@
           {{ for feat <- p.features }}<li>{{ feat }}</li>{{ end }}
         </ul>
         {{ end }}
-        {{ if p.cta }}<a class="juicerlanding-btn{{ if p.featured }} juicerlanding-btn--primary{{ else }} juicerlanding-btn--secondary{{ end }}" href="{{ p.cta.url }}">{{ p.cta.label }}</a>{{ end }}
+        {{ if p.cta }}<a class="juicerlanding-btn{{ if p.featured }} juicerlanding-btn--primary{{ else }} juicerlanding-btn--secondary{{ end }}" href="{{ if startsWith '#' p.cta.url then p.cta.url else relURL p.cta.url }}">{{ p.cta.label }}</a>{{ end }}
       </li>
       {{ end }}
     </ul>

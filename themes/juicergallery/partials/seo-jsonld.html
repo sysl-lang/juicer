@@ -9,7 +9,7 @@
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "{{ jsonStr .site.title }}",
-  "url": "{{ relURL '/' }}"{{ if .site.description }},
+  "url": "{{ absURL '/' }}"{{ if .site.description }},
   "description": "{{ jsonStr .site.description }}"{{ end }}
 }
 </script>
@@ -23,8 +23,8 @@
   "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.dateISO }},
   "dateCreated": "{{ jsonStr .page.dateISO }}"{{ end }},
   "associatedMedia": [
-    {{ for p, i <- .page.photos }}{{ if i }},
-    {{ end }}{ "@type": "ImageObject", "contentUrl": "{{ if p.src }}{{ jsonStr p.src }}{{ else }}{{ jsonStr p }}{{ end }}"{{ if p.caption }}, "caption": "{{ jsonStr p.caption }}"{{ end }} }{{ end }}
+    {{ for e, i <- .page.photos }}{{ p := if e = (toString e) then {src: e} else e }}{{ if i }},
+    {{ end }}{ "@type": "ImageObject", "contentUrl": "{{ jsonStr (absURL p.src) }}"{{ if p.caption }}, "caption": "{{ jsonStr p.caption }}"{{ end }} }{{ end }}
   ]
 }
 </script>

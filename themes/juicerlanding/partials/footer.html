@@ -6,7 +6,7 @@
 <footer class="juicerlanding-footer">
   <div class="juicerlanding-footer-inner">
     <div class="juicerlanding-footer-brand">
-      <a class="juicerlanding-brand" href="{{ relURL '/' }}">
+      <a class="juicerlanding-brand" href="{{ relLangURL '/' }}">
         {{ if .site.juicerlanding.logo }}<img class="juicerlanding-brand-logo" src="{{ relURL .site.juicerlanding.logo }}" alt="">{{ end }}
         <span class="juicerlanding-brand-name">{{ .site.title }}</span>
       </a>
@@ -19,7 +19,7 @@
       {{ if col.title }}<h3>{{ col.title }}</h3>{{ end }}
       {{ if col.links }}
       <ul>
-        {{ for l <- col.links }}<li><a href="{{ relURL l.url }}">{{ l.label }}</a></li>{{ end }}
+        {{ for l <- col.links }}<li><a href="{{ if startsWith '#' l.url then relLangURL l.url else relURL l.url }}">{{ l.label }}</a></li>{{ end }}
       </ul>
       {{ end }}
     </div>

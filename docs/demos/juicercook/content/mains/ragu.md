@@ -10,6 +10,7 @@ imageAlt: A spoonful of slow-cooked ragù
 summary: The Sunday-afternoon ragù. Brown the meat hard, build flavour with soffritto, then walk away for three hours.
 category: Main
 cuisine: Italian
+aliases: [/ragu/]
 tags: [pasta, slow-cook, sunday]
 ingredients:
   - 500 g ground beef (80/20)

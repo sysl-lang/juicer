@@ -65,12 +65,12 @@
     <section class="juicercook-step-photos" aria-label="Process photos">
       <h2 class="juicercook-section-h">In the kitchen</h2>
       <div class="juicercook-step-photos-grid">
-        {{ for p <- .page.photos }}
-          {{ pSrc := if p.src then p.src else p }}
+        {{ for e <- .page.photos }}
+          {{ p := if e = (toString e) then {src: e} else e }}
           {{ pAlt := if p.alt then p.alt else (if p.caption then p.caption else '') }}
-          {{ pv := imageVariants pSrc }}
-          {{ pwebp := srcset pSrc 'webp' }}
-          {{ porig := srcset pSrc 'original' }}
+          {{ pv := imageVariants p.src }}
+          {{ pwebp := srcset p.src 'webp' }}
+          {{ porig := srcset p.src 'original' }}
           <figure class="juicercook-step-photo">
             {{ if pv.variants }}
             <picture>
@@ -82,7 +82,7 @@
                    loading="lazy" decoding="async" />
             </picture>
             {{ else }}
-            <img src="{{ relURL pSrc }}" alt="{{ pAlt }}" loading="lazy" decoding="async">
+            <img src="{{ relURL p.src }}" alt="{{ pAlt }}" loading="lazy" decoding="async">
             {{ end }}
             {{ if p.caption }}<figcaption>{{ p.caption }}</figcaption>{{ end }}
           </figure>

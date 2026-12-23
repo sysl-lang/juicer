@@ -54,7 +54,7 @@ url   = "#pricing"
 
 [[topnav]]
 label = "Docs"
-url   = "/docs/"
+url   = "https://docs.tally.example/"
 
 # ============================================================
 # Hero — single [hero] block. The home layout silently omits the
@@ -201,7 +201,7 @@ features = [
   "Community support on GitHub",
 ]
 featured = false
-cta      = { label = "Get the source", url = "/docs/install/" }
+cta      = { label = "Get the source", url = "https://docs.tally.example/install/" }
 
 [[pricing]]
 tier     = "Cloud"
@@ -216,7 +216,7 @@ features = [
   "Daily off-site backups",
 ]
 featured = true
-cta      = { label = "Start free 14-day trial", url = "/signup/" }
+cta      = { label = "Start free 14-day trial", url = "https://app.tally.example/signup" }
 
 [[pricing]]
 tier     = "Agency"
@@ -231,7 +231,7 @@ features = [
   "Priority support, 4h response",
 ]
 featured = false
-cta      = { label = "Talk to sales", url = "/contact/" }
+cta      = { label = "Talk to sales", url = "mailto:hi@tally.dev" }
 
 # ============================================================
 # Testimonials — three quotes. Avatars are small SVGs in
@@ -314,7 +314,7 @@ url   = "#pricing"
 
 [finalCta.secondaryCta]
 label = "Read the docs"
-url   = "/docs/"
+url   = "https://docs.tally.example/"
 
 # ============================================================
 # Footer — four-column layout: brand blurb (auto) + three link
@@ -340,7 +340,7 @@ title = "Resources"
 
 [[footerColumns.links]]
 label = "Docs"
-url   = "/docs/"
+url   = "https://docs.tally.example/"
 
 [[footerColumns.links]]
 label = "GitHub"
