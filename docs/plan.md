@@ -75,9 +75,11 @@ Each is fixed in the repository named, not worked around here.
 | 4 | No attribute syntax in markdown | `## Hello {#own .big}` renders as `<h2 id="hello-own-big">Hello {#own .big}</h2>`, and `{width=30}` after an image stays as text | markdown | nothing (decision 1) |
 | 5 | squiggly 0.1.5 does not build with json 0.5.0 | `enum 'Json' has no variant 'Real'` at `convert.sysl:53`. It builds with json 0.2.6 | squiggly | nothing: fixed in squiggly 0.2.0, which juicer uses |
 | 6 | No Linux x86-64 build of sysl | The 0.23.0 release has `darwin-arm64` and `linux-arm64` archives only, and the docs workflows run on `ubuntu-latest`, which is x86-64 | sysl | cut-over in CI |
-| 7 | A parsed TOML or YAML value does not say where it was | `title = 3` parses to `Entry(key: "title", value: Int(3))`, with no position, so a value of the wrong type is reported as `site.toml: 'title' must be a string`, without a line | toml, yaml | the line number in those messages |
-| 8 | YAML numbers lose the text they were written as | `version: 1.10` reads as `1.1` and the key `007` as `7`. The Scala juicer keeps `1.10` | yaml | front matter and data holding unquoted version numbers |
-| 9 | A key given twice in a YAML mapping is accepted | `a: 1`, `a: 2` parses to a map with both entries; YAML 1.2 requires keys to be unique. juicer keeps the last | yaml | nothing |
+| 7 | Code spans after an unmatched run of backticks are lost | ``` A `` b `c` d `e` f ``` leaves `` `e` `` as text; the spec makes it code. `closing_ticks` in `inlines.sysl` goes on recording runs once a search has reached the end, so an earlier run replaces the last one | markdown | nothing; section 3, row 7 |
+| 8 | A quotation mark after `(` or `[` can close instead of open | `("+0")` prints `(”+0”)`, and cmark 0.31.2 `--smart` prints `(“+0”)`. The `open` test in `smart_punctuation.sysl` lacks cmark's exception for a quote after `(` or `[` | markdown | nothing; section 3, row 8 |
+| 9 | A parsed TOML or YAML value does not say where it was | `title = 3` parses to `Entry(key: "title", value: Int(3))`, with no position, so a value of the wrong type is reported as `site.toml: 'title' must be a string`, without a line | toml, yaml | the line number in those messages |
+| 10 | YAML numbers lose the text they were written as | `version: 1.10` reads as `1.1` and the key `007` as `7`. The Scala juicer keeps `1.10` | yaml | front matter and data holding unquoted version numbers |
+| 11 | A key given twice in a YAML mapping is accepted | `a: 1`, `a: 2` parses to a map with both entries; YAML 1.2 requires keys to be unique. juicer keeps the last | yaml | nothing |
 
 What httpd owes: an importable module; a handler that receives the request (method, path, query) and
 answers a status, headers and body; a handler that may wait, for the long-poll; and an "address in
@@ -94,78 +96,123 @@ Areas looked at and found not to be gaps:
 
 ## 3. Markdown differences
 
+On the maintainer's docs, sysl's markdown is right almost everywhere it differs from the Scala juicer.
+Two kinds of difference are bugs in it (gaps 7 and 8), two are cmark's own quote rules printing the
+wrong quote, and three are markup or class names that a theme may see.
+
 ### Method
 
-The Scala side is the installed juicer 0.4.8 building each site's `content/` with a layout that
-prints only `{{ .content }}`, GitHub slugs and no heading shift. The sysl side is markdown 0.5.4 with
-footnotes, tables, strikethrough, autolinks, task lists, emoji, math, alerts, smart punctuation,
-definition lists and heading ids. The comparison ignores spacing around block tags, `<br />` against
-`<br>`, quote entities, and the values of `href` and `src`. **Link destinations are therefore not
-compared**, and neither is highlighted code, since no grammars were loaded. Pages with shortcodes are
-skipped, because the sysl side has no shortcode pass yet.
+The Scala side is the installed juicer 0.4.8 building each site's `content/` with a layout that prints
+only `{{ .content }}`, GitHub slugs, no heading shift and no grammars. The sysl side is markdown 0.5.4
+with footnotes, tables, strikethrough, autolinks, task lists, emoji, math, alerts, smart punctuation,
+definition lists and heading ids.
 
-| Docs | Pages | State |
+Both outputs are read as HTML and compared tag by tag, attribute by attribute and word by word. Only
+these are ignored: the order of attributes, `<br />` against `<br>`, how a character is escaped,
+whitespace beside a block tag, and which whitespace separates two words. Inside `<pre>` every
+character counts. A *place* is one run of tokens that differs.
+
+- **The comparison can fail.** Eleven alterations to a rendered page were each reported: a letter, a
+  heading id, a link, code indentation, a blank line ending a code block, a missing space between words
+  or before a code span, a character escaped twice, a missing `<p>`, a language class, a `<td>` made `<th>`.
+- **Every page was also compared with cmark-gfm 0.29.0.gfm.13**, with `--smart`. On 285 of the 286 pages
+  without shortcodes, sysl's output is the same, heading ids aside. The other page is the math row below.
+- **Each kind was reduced to a minimal input**, run through both juicer 0.4.8 and sysl's markdown.
+
+Highlighted code is not compared: no grammars were loaded.
+
+| Docs | Pages | Compared | The same | Different | Places |
+|---|---|---|---|---|---|
+| texish (the Scala version's docs; the rewrite has no docs site) | 38 | 38 | 22 | 16 | 99 |
+| juicer | 87 | 56 | 51 | 5 | 19 |
+| fettle | 16 | 16 | 8 | 8 | 40 |
+| sysl | 179 | 179 | 71 | 108 | 596 |
+
+The 31 juicer pages not compared are the ones that call shortcodes; see below.
+
+### Every difference
+
+The columns count places. "cmark" is 0.31.2.
+
+| # | Difference | Input | Scala | sysl | texish | juicer | fettle | sysl docs | Verdict |
+|---|---|---|---|---|---|---|---|---|---|
+| 1 | `'` straight after a code span, link or emphasis | `` `box`'s `` | `‘s` | `’s` | 11 | 1 | 33 | 550 | sysl is right, as cmark |
+| 2 | `"` closing after a code span or an HTML tag | `` "on `T`" x `` | `“` | `”` | 1 | 1 | 0 | 4 | sysl is right, as cmark |
+| 3 | `"` opening after a slash | `"a"/"b"` | `“a”/”b”` | `“a”/“b”` | 0 | 1 | 0 | 0 | sysl is right, as cmark |
+| 4 | An escaped pipe in a code span in a table cell | `` `x\\|y` `` | `x\\|y` | `x\|y` | 58 | 0 | 3 | 21 | sysl is right, as cmark-gfm |
+| 5 | A tab inside a code block | a fenced line starting with a tab | four spaces | the tab | 0 | 0 | 0 | 8 | sysl is right, as cmark. A theme that wants four columns sets `tab-size: 4` |
+| 6 | A heading on the line after a list item | `- item`, then `## Heading` | the heading is inside the `<li>` | the list ends first | 0 | 0 | 0 | 2 | sysl is right, as cmark |
+| 7 | Code spans after an unmatched run of backticks | ``` A `` b `c` d `e` f ``` | `c` and `e` are code | `c` is code, `e` is text | 28 | 0 | 4 | 0 | **sysl is wrong** (gap 7) |
+| 8 | `"` after `(` or `[`, before punctuation | `("+0")` | `“+0”` | `”+0”` | 1 | 0 | 0 | 1 | **sysl is wrong** (gap 8); cmark prints `“+0”` |
+| 9 | `'s` after a symbol, with another `'` later in the paragraph | `C#'s x and Go's y` | `C#’s` | `C#‘s` | 0 | 0 | 0 | 4 | source; cmark prints the same as sysl |
+| 10 | Quotation marks at the start of emphasis, before punctuation | `*"'N' stands for"*` | `“’N’` | `”‘N’` | 0 | 0 | 0 | 5 | source; cmark prints the same as sysl, and Scala's is wrong too |
+| 11 | Inline math | `$x$` | `class="math inline"` | `class="math math-inline"` | 0 | 0 | 0 | 1 | port, and source |
+| 12 | Alerts | `> [!NOTE]` | `callout callout-note`, with inner `div`s | `markdown-alert markdown-alert-note`, with `<p class="markdown-alert-title">` | 0 | 10 | 0 | 0 | port: the CSS of juicerdocs, juicerapi and juicerstudy |
+| 13 | Footnotes | `x[^a]` | classes and ids only | the same, plus `data-footnote-*` and an `aria-label` | 0 | 6 | 0 | 0 | sysl is right, as cmark-gfm. CSS by class still applies |
+
+What the rows that need work ask for:
+
+- **7.** The CommonMark spec makes `` `e` `` a code span, and commonmark.js and markdown-it both do.
+  cmark and cmark-gfm have the same bug as sysl, so comparing against them does not show it. Apart from
+  the bug, two sources do not say what they mean, in either juicer: the texish pages that write
+  ```` `` `` `` ```` to show two backticks, and fettle's `reference/language.md`, where a single-backtick span
+  holds `` `(string, int)` ``. Each needs a longer fence.
+- **8.** The markdown package says its quote rules are those of cmark's `--smart`, so cmark 0.31.2 decides
+  this one. cmark-gfm 0.29.0.gfm.13 is older and prints what sysl prints.
+- **9 and 10.** Write the curly quote itself in those nine places in the sysl docs. Row 9 is in
+  `getting-started/performance`, `library/complex`, `reference/statements` and `reference/traits`; row 10
+  is in `reference/generics`, `reference/modules` and `reference/lexical`.
+- **11.** `api/sysl-term` holds a line of sysl, `println(f"${…}…${…}")`, outside a code block, and both
+  versions read it as math. The doc comment in sysl's `sysl.term` needs a code block there. Where
+  math is meant, both versions write the same `\(…\)` for KaTeX to find; CSS written for `.math.inline`
+  must name `.math-inline`.
+
+### Link destinations
+
+juicer rewrites a relative destination to the page's URL after parsing, so the raw destinations cannot
+be read from its output. The comparison applies juicer's own resolving rules to sysl's destinations
+and compares the results. **All 4,520 destinations agree**: 83 in texish, 161 in juicer, 155 in fettle
+and 4,121 in sysl. Of them 119 are relative and were resolved; the rest are absolute, site-rooted or
+fragments, and are compared as written.
+
+The port keeps those rules: a relative link is resolved against the source file's directory, not the
+page's URL. Seventeen relative links are written for the other reading, and lead to no page in either
+version. They are for the sources to fix, and they fail S7's link check until then:
+
+| Docs | Links | Example |
 |---|---|---|
-| texish (the Scala version's docs; the rewrite has no docs site) | 38 | compared: 22 the same, 16 different in 47 places |
-| sysl | 179 | **pending** |
-| juicer | 87, of which 34 use `[= =]` shortcodes | **pending** |
-| fettle | 16 | **pending** |
+| texish | 5, in `guide/hyphenation` and `reference/commands` | `../cjk/` in `guide/hyphenation.md` gives `/cjk` |
+| juicer | 9, between a theme's `demo` and `configuration` pages | `../configuration/` in `themes/juicerblog/demo.md` gives `/en/themes/configuration` |
+| sysl | 3, in `reference/declarations` and `reference/modules` | `../patterns/` in `reference/declarations.md` gives `/patterns` |
 
-### Results so far
+### Pages with shortcodes
 
-42 of the 47 differences in the texish docs were read. Those whose cause was visible in the
-comparison's excerpts are of three kinds. In each, a minimal case was given to cmark or cmark-gfm,
-which agrees with sysl. The remaining differences have not been classified.
+Of the 34 juicer pages that contain `[=`, three only show the syntax, escaped as `\[=`. They were
+compared with the backslash removed. The other **31 call shortcodes and are skipped**: juicer
+expands a shortcode before Markdown is parsed, and the result is Markdown or HTML that the parser then
+reads. Without that pass sysl's side holds the call itself, so a comparison would show only that.
 
-| Difference | Scala | sysl | Action |
+To render them the port needs:
+
+- the pass over the source before parsing, which also reaches into code blocks, and `\[=` for a literal `[=`;
+- shortcodes with a body, nested ones included, and `markdownify` inside their templates;
+- the 14 shortcodes these pages call: `badge`, `button`, `buttons`, `collapse`, `danger`, `filetree`,
+  `github`, `kbd`, `note`, `steps`, `tab`, `tabs`, `tip` and `warning`.
+
+The second pass, `[~ ~]`, which runs after the site is assembled, is described in these docs but never
+called, so its tests are the only check on it. The 31 pages are compared in S7.
+
+### Differences these docs do not show
+
+The first three were reproduced with minimal inputs. The front matter row comes from parsing the four docs trees.
+
+| Difference | Scala | sysl | Effect |
 |---|---|---|---|
-| `\|` in a code span in a table cell | keeps the backslash | `\|` becomes a pipe, as cmark-gfm does | none; sysl is right |
-| A quote straight after a code span or link (`` `box`'s ``) | an opening quote, `‘s` | an apostrophe, `’s` | none; sysl is right |
-| Unbalanced backticks (`` `` `` `` ``) | later code spans pair up | they do not, as in cmark | fix the source: that page needs a longer fence |
-
-Differences known from the sources and probes, which the texish docs do not show:
-
-| Difference | Effect |
-|---|---|
-| Alerts: `callout callout-note` with inner `div`s becomes `markdown-alert markdown-alert-note` with a `<p class="markdown-alert-title">` | CSS in juicerdocs, juicerapi and juicerstudy |
-| The Scala default slug joins words differently from GitHub's | anchors move on pages not already using `slugStyle = "github"` |
-| Attributes `{#id .class}` are not read | a search for `{#name` and `{.name` in the four docs trees found no use as an attribute |
-| libyaml refuses a plain value that starts with a backtick | three sysl reference pages (`ffi`, `attributes`, `vectors`) have such a `summary:`; quote it in the sysl repository |
-
-Reported from other work and **not reproduced here**:
-
-- The Scala juicer ends a definition-list item at its first line break. sysl markdown has a test for
-  lazy continuation there, so the port needs a test that juicer turns `definition_lists()` on.
-- Long inline code in table cells overflows in juicerdocs. The Scala repository's `theme-polish`
-  branch is meant to fix it, so the themes are copied after that branch lands.
-
-### Finishing the comparison
-
-`$WORK` holds `<site>/` (the content, `site.toml`, layouts, and for juicer its shortcodes), `mdprobe`
-(a small program that renders a tree with the options above) and `cmp.py` (the comparison). For each
-of `sysl`, `juicer` and `fettle`:
-
-```
-juicer build -s $WORK/<site> -d $WORK/out-<site>
-$WORK/p1/mdprobe $WORK/<site>/content $WORK/new-<site>
-python3 $WORK/cmp.py $WORK <site> 40
-```
-
-The last argument is how many kinds of difference to print. `$WORK/<site>/site.toml` is:
-
-```toml
-title="t"
-baseURL="http://x.test/"
-slugStyle="github"
-headingShift=0
-htmlDir=""
-feeds=false
-themeDir="none"
-stripPrefix=false
-```
-
-`layouts/_default/` needs `file.html`, `folder.html` and one file for each `layout:` named in the
-front matter, all holding `{{ .content }}`.
+| The default slug of `Hello, World & More_stuff: A/B` | `hello-world-more-stuff-a-b` | `hello-world--more_stuff-ab`, as GitHub | anchors move on pages not already using `slugStyle = "github"` |
+| A definition whose text continues on the next line | the second line falls out of the list | it stays in the definition | sysl is right; the port tests that `definition_lists()` is on |
+| A definition of one line | its text is wrapped in `<p>` | no `<p>` | CSS that relies on `dd p` |
+| A front matter value that starts with a backtick | read | libyaml refuses it, as YAML reserves the character | quote `summary:` in three sysl reference pages: `ffi`, `attributes` and `vectors` |
+| Attributes, `{#id .class}` | read | left as text (gap 4) | none: a search of the four docs trees found no use of them |
 
 ## 4. Layout and data
 
@@ -242,7 +289,10 @@ extension that juicer turns it on.
 
 ### S7: the cut-over check
 
-Themes are copied after `theme-polish` lands. The alert CSS is then changed, with before and after
+Themes are copied from the Scala repository at `464dbd7` or later, where juicerdocs has folding sidebar
+sections, `nav` and `editURL` in `site.toml`, section card icons, heading permalinks, a print stylesheet
+and its script's words in the language files. `JuicerdocsThemeSpec` lists the markup those templates
+write and is ported with them. The alert CSS is then changed, with before and after
 screenshots of the same pages in light and dark.
 
 Build the sysl, texish and fettle docs with the released Scala juicer and with this one, from the
