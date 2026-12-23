@@ -1,6 +1,6 @@
 # juicerwiki
 
-Backlink-driven knowledge-base / Zettelkasten theme for [juicer](https://github.com/edadma/juicer). Built around the `.page.backlinks` feature: every page surfaces every other page that links *to* it, so the connective tissue of a personal wiki is always visible.
+Backlink-driven knowledge-base / Zettelkasten theme for [juicer](https://github.com/sysl-lang/juicer). Built around the `.page.backlinks` feature: every page surfaces every other page that links *to* it, so the connective tissue of a personal wiki is always visible.
 
 ## Shape
 
