@@ -471,10 +471,12 @@ blockquote {
 .juicerblog-series-badge-sep { color: color-mix(in srgb, var(--brand) 40%, transparent); }
 .juicerblog-series-badge-pos { font-variant-numeric: tabular-nums; }
 
-[data-theme="dark"] .juicerblog-series-badge {
-  /* The amber-soft token is already a low-alpha overlay in dark mode;
-     just bump the brand-strong text color so it sits above it cleanly. */
-  color: var(--brand-strong);
+@media screen {
+  [data-theme="dark"] .juicerblog-series-badge {
+    /* The amber-soft token is already a low-alpha overlay in dark mode;
+       just bump the brand-strong text color so it sits above it cleanly. */
+    color: var(--brand-strong);
+  }
 }
 
 /* ============================================================
