@@ -228,7 +228,7 @@ The first three were reproduced with minimal inputs. The front matter row comes 
 | A definition whose text continues on the next line | the second line falls out of the list | it stays in the definition | sysl is right; the port tests that `definition_lists()` is on |
 | A definition of one line | its text is wrapped in `<p>` | no `<p>` | CSS that relies on `dd p` |
 | A front matter value that starts with a backtick | read | libyaml refuses it, as YAML reserves the character | quote `summary:` in three sysl reference pages: `ffi`, `attributes` and `vectors` |
-| Attributes, `{#id .class}` | read | left as text (gap 4) | none: a search of the four docs trees found no use of them |
+| Attributes, `{#id .class}` | read | `{#id}` alone, at the end of a heading, is read (D1); the rest is left as text (gap 4) | none in the five sites that use juicer today: fettle's 293 are all an id on a heading |
 
 ## 4. Layout and data
 
@@ -506,3 +506,6 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | T7 | A `button` whose address begins with `/` is given the site's base path | It led out of a site that is not at the top of its host | – |
 | T8 | A theme links to tags with `relLangURL` and `slugify`, in `juicerblog`, `juicercook`, `juicerpodcast` and `juicerwiki` | Each language has its own tags (C13) | – |
 | T9 | The search of `juicerdocs` shows the pages of the reader's language and those in none | – | Pages of every language, the reader's first |
+
+<!-- docs-compare -->
+| D1 | A heading that ends with `{#id}` has that id, in any page, and a slug is numbered past it. This replaces the part of decision 1 that is about ids; classes and `key=value` stay dropped | fettle's documentation came to have 293 of them after decision 1 was made, one for each error code among them, which links from elsewhere name. Without this each showed its braces and lost its address | Raw `<a id="…">` before 293 headings, which the table of contents and the search would not lead to; waiting for an extension in the markdown package, where this can move |

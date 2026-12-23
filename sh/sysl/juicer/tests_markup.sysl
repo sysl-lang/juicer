@@ -247,6 +247,47 @@ heading_without_id()
     lacks(html_of("## !!!"), "id=")
     assert_eq(ids("## !!!"), "2:")
 
+// ---- A heading's own id
+
+@test("a heading that ends with an id in braces has that id, and does not show it")
+heading_with_own_id()
+    val h = html_of("## Reaching a host {#reaching}\n\n### `unreachable` {#e0101}\n\nTitle {#a--b_c}\n---\n")
+
+    has(h, "<h2 id=\"reaching\">Reaching a host</h2>")
+    has(h, "<h3 id=\"e0101\"><code>unreachable</code></h3>")
+    has(h, "<h2 id=\"a--b_c\">Title</h2>")
+
+@test("a heading's own id is the one in the contents, without its braces")
+own_id_in_contents()
+    val c = contents(read("## Options {#run-options}\n"))
+
+    assert_eq(c[0].id, "run-options")
+    assert_eq(c[0].text, "Options")
+    assert_eq(c[0].html, "Options")
+
+@test("a slug is numbered past an own id anywhere in the page, and not for a heading that has one")
+own_ids_and_slugs()
+    assert_eq(ids("## Facts\n\n## More {#facts}\n"), "2:facts-1 2:facts")
+    assert_eq(ids("## Options {#run-options}\n\n## Options\n"), "2:run-options 2:options")
+
+@test("an own id may stand before a heading's closing marks, and alone")
+own_id_forms()
+    has(html_of("## A {#b} ##\n"), "<h2 id=\"b\">A</h2>")
+    has(html_of("## {#b}\n"), "<h2 id=\"b\"></h2>")
+
+@test("braces that are no id at the end of a heading are text")
+own_id_elsewhere()
+    has(html_of("Words {#a}\n"), "<p>Words {#a}</p>")
+    has(html_of("## A {#b} c\n"), ">A {#b} c</h2>")
+    has(html_of("## A {#b .c}\n"), ">A {#b .c}</h2>")
+    has(html_of("## A {#}\n"), ">A {#}</h2>")
+    has(html_of("## A \\{#b}\n"), ">A {#b}</h2>")
+    has(html_of("## A `{#b}`\n"), "<code>{#b}</code></h2>")
+    has(html_of("## [A {#b}](/c/)\n"), ">A {#b}</a></h2>")
+
+@test("the first words of a page keep braces")
+own_id_in_summary() = assert_eq(summary_of("Set it to {#fff}\n").text, "Set it to {#fff}")
+
 private slug_warning(v: squiggly.Value) -> string
     val warnings: Buf[string] = buf()
 

@@ -133,6 +133,16 @@ Every `<hN>` gets an `id` derived from its plain-text content. The TOC reads thi
 
 becomes `<h2 id="hello-world">Hello, world!</h2>` — see your URL bar's hash if you click any heading on this page.
 
+The `id` changes when the words do, and links from elsewhere then miss it. A heading
+that ends with an `id` in braces has that one, whatever its words become:
+
+```markdown
+## Reaching a host {#reaching}
+```
+
+becomes `<h2 id="reaching">Reaching a host</h2>`. GitHub does not read this, and shows
+the braces. An `id` has no spaces, and nothing but the `id` may be in the braces.
+
 ## Definition lists
 
 ```markdown
