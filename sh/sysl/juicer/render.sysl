@@ -44,7 +44,8 @@ enum Made
  */
 render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Result[[]Output, BuildError]
     val config = site.config
-    val markup = site_markup(config, read_grammars(config, site.themes, warnings)?)
+    val grammars = read_grammars(config, site.themes, warnings)?
+    val markup = site_markup(config, grammars)
     val host = host_for(site, site_markdown(config, markup))?
     val placed = place_pages(config, parse_pages(host, markup, future, now, warnings)?, warnings)?
     val bundles = place_assets(config, site.assets, placed)?
@@ -102,6 +103,10 @@ render_site(site: Site, future: bool, now: Instant, warnings: Buf[string]) -> Re
     for url in generated do _ = known.add(bare(url))
 
     check_links(links, known, warnings)
+
+    // Every code block has been highlighted by now.
+    for e in grammars.warnings() do warnings.push(warning(e))
+
     Ok(out.files.into_view())
 end render_site
 

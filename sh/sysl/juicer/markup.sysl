@@ -1,6 +1,6 @@
 module sh.sysl.juicer
 
-import sh.sysl.highlighter.{Highlighter, Registry as GrammarSet, carried, grammar_from_json, scope_for_language}
+import sh.sysl.highlighter.{Highlighter, Mistake, Registry as GrammarSet, carried, grammar_from_json, language_name, scope_for_language}
 import sh.sysl.json
 import sh.sysl.markdown.*
 import sh.sysl.markdown.Kind
@@ -493,10 +493,7 @@ end single_spaced
 private val GRAMMAR_DIR = "grammars"
 private val GRAMMAR_FILE = ".tmLanguage.json"
 
-// The one grammar juicer has of its own, which takes the place of the one the highlighter carries.
-private val SQUIGGLY = embed("grammars/squiggly.tmLanguage.json")
-
-/** The grammars code is highlighted by: the highlighter's and juicer's own, and over them the ones
+/** The grammars code is highlighted by: the highlighter's, and over them the ones
  * added from a site and its themes. It is one set, so a grammar that includes another finds the one
  * that the other's language would be highlighted by.
  *
@@ -546,20 +543,53 @@ struct Grammars
         None
     end add
 
-    /** What is wrong inside the grammars added, naming each one's file: a pattern that does not
-     * compile, whose rule is left out, and an include of a grammar that there is none of. An include
-     * may name a grammar added later, so this is asked once all of them are.
+    /** The mistakes that highlighting has run into in the grammars added, naming each one's file: a
+     * pattern that does not compile, whose rule is left out, and an include of a rule that is not there.
+     * Only what text has reached is in it, so this is asked once the pages are made.
      */
     warnings(self) -> []BuildError
-        val out: Buf[BuildError] = buf()
+        val found: Buf[string] = buf()
+        val files: Map[string, BuildError] = map()
 
         for name in self.order
             val added = self.files.get(name).expect("a grammar that was added")
 
-            for w in self.of_file(added).load_warnings() do out.push(mistake_in(added.file, w))
+            // A file whose scope another holds has a highlighter of its own, and its mistakes are its.
+            self.by_name.get(name) match
+                Some(h) -> self.note(h, Some(added), found, files)
+                None -> ()
+        end for
+
+        for (_, h) in self.by_scope.walk()
+            self.note(h, None, found, files)
+
+        found.sort_stable()
+
+        val out: Buf[BuildError] = buf()
+
+        for key in found do out.push(files.get(key).expect("a mistake that was found"))
 
         out.into_view()
     end warnings
+
+    // Those of `h`'s mistakes that are in an added grammar: `own` is the file `h` was made for, where its
+    // scope is held by another. A grammar juicer carries has no file to name.
+    private note(self, h: Highlighter, own: Option[Added], found: Buf[string], files: Map[string, BuildError])
+        for m in h.mistakes_met()
+            val mine = own.filter((a) -> a.scope == m.scope)
+
+            val added = (if mine.is_some() then mine else self.claimed.get(m.scope)) match
+                Some(a) -> a
+                None -> continue
+
+            val key = s"${added.file}: ${m.message}"
+
+            if files.has(key) then continue
+
+            found.push(key)
+            files.put(key, mistake_in(added.file, m.message))
+        end for
+    end note
 
     /** A code block as HTML, where there is a grammar for the language that the first word after its
      * fence names, in either case or by a common short name: `js`, `Dockerfile`. `None` otherwise, so
@@ -604,7 +634,7 @@ struct Grammars
             None -> ()
 
         // Another file holds this one's scope name, so it is given a set of its own to stand in.
-        val own = base_registry()
+        val own = carried()
 
         for name in self.order
             val other = self.files.get(name).expect("a grammar that was added")
@@ -637,19 +667,12 @@ private struct Added
     text: string
     scope: string
 
-// The grammars the highlighter carries, with juicer's own over them.
-private base_registry() -> GrammarSet
-    val out = carried()
-
-    out.add_json(from_utf8(SQUIGGLY).expect("a grammar that is UTF-8")).expect("juicer's own grammar")
-    out
-
 /** The grammars juicer has, and no others yet. */
-new_grammars() -> Grammars = Grammars(base_registry(), map(), buf(), map(), map(), map())
+new_grammars() -> Grammars = Grammars(carried(), map(), buf(), map(), map(), map())
 
 /** The grammars for a site: the `*.tmLanguage.json` files in the `grammars` directory of the site and
- * then of each of its themes, before juicer's own. One that does not load is a warning naming its
- * file, as is anything wrong inside one that does, and the build goes on.
+ * then of each of its themes, before the carried ones. One that does not load is a warning naming its
+ * file, and the build goes on. What is wrong inside one that does is told by `Grammars.warnings`.
  */
 read_grammars(config: Config, themes: []const Theme, warnings: Buf[string]) -> Result[Grammars, BuildError]
     val out = new_grammars()
@@ -680,8 +703,6 @@ read_grammars(config: Config, themes: []const Theme, warnings: Buf[string]) -> R
                 Err(e) -> warnings.push(warning(e))
     end for
 
-    for e in out.warnings() do warnings.push(warning(e))
-
     Ok(out)
 end read_grammars
 
@@ -696,33 +717,11 @@ private grammar_mistake(file: string, text: string, why: string) -> BuildError
 
             BuildError(d.message, Some(file), Some(at.line), Some(at.col))
 
-/** The language a short name stands for, or the name itself. A grammar file is found by the name of
- * its language whichever of these a fence writes, even where its scope name is not the usual one; the
- * highlighter answers a short name only with the scope name of a grammar it carries, and does not know
- * `console`, `tml` or a file's extension as a name at all.
+/** The language a short name stands for, or the name itself: the highlighter's short names, and two
+ * it does not have. A grammar file is found by the name of its language whichever of these a fence
+ * writes, even where its scope name is not the usual one.
  */
 private full_name(name: string) -> string = name match
-    "js" | "jsx" | "mjs" | "cjs" -> "javascript"
-    "ts" -> "typescript"
-    "sh" | "zsh" | "shell" | "console" -> "bash"
-    "yml" -> "yaml"
     "tml" -> "toml"
-    "jsonl" -> "json"
-    "json5" -> "jsonc"
-    "py" -> "python"
-    "rb" -> "ruby"
-    "rs" -> "rust"
-    "kt" | "kts" -> "kotlin"
-    "cs" -> "csharp"
-    "cxx" | "cc" | "hpp" -> "cpp"
-    "h" -> "c"
-    "tf" -> "terraform"
     "hcl2" -> "hcl"
-    "ps1" | "pwsh" -> "powershell"
-    "docker" -> "dockerfile"
-    "make" -> "makefile"
-    "md" -> "markdown"
-    "patch" -> "diff"
-    "gql" -> "graphql"
-    _ -> name
-end full_name
+    _ -> language_name(name)
