@@ -13,12 +13,14 @@
 
       <div class="juicerpodcast-episode-intro">
         <h1 class="juicerpodcast-episode-title">{{ .page.title }}</h1>
-        {{ if .page.summary }}<p class="juicerpodcast-episode-summary">{{ inlinify .page.summary }}</p>{{ end }}
+        {{ if .page.summaryGiven }}<p class="juicerpodcast-episode-summary">{{ inlinify .page.summary }}</p>{{ end }}
+        {{ if .page.dateLong or .page.duration or .page.guest }}
         <p class="juicerpodcast-episode-meta">
           {{ if .page.dateLong }}<time datetime="{{ .page.dateISO }}">{{ .page.dateLong }}</time>{{ end }}
-          {{ if .page.duration }}{{ if .page.dateLong }} · {{ end }}<span class="juicerpodcast-episode-duration">{{ .page.duration }}</span>{{ end }}
+          {{ if .page.duration }}{{ if .page.dateLong }} · {{ end }}<span class="juicerpodcast-episode-duration">{{ durationLong .page.duration }}</span>{{ end }}
           {{ if .page.guest }}{{ if .page.dateLong or .page.duration }} · {{ end }}<span>with {{ .page.guest }}</span>{{ end }}
         </p>
+        {{ end }}
         {{ if .page.audio }}
         <audio class="juicerpodcast-episode-player" controls preload="metadata" src="{{ relURL .page.audio }}">
           Your browser doesn't support the audio element. <a href="{{ relURL .page.audio }}">Download the episode</a>.

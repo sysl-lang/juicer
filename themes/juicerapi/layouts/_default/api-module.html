@@ -29,7 +29,7 @@
       <code>{{ if .page.module then .page.module else .page.title }}</code>
     </h1>
 
-    {{ if .page.summary }}
+    {{ if .page.summaryGiven }}
     <div class="juicerapi-lead">{{ markdownify .page.summary }}</div>
     {{ end }}
 

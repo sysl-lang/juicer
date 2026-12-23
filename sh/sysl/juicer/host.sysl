@@ -321,6 +321,9 @@ private define_functions(e: squiggly.Engine, config: Config, strings: squiggly.V
 
     e.define("emojify", 1, 1, (_, a) -> Ok(squiggly.Str(emojified(text_arg(a[0])?))))
 
+    e.define("durationLong", 1, 1, (_, a) -> Ok(squiggly.Str(long_duration(length_arg(a[0])?))))
+    e.define("durationISO", 1, 1, (_, a) -> Ok(squiggly.Str(iso_duration(length_arg(a[0])?))))
+
     e.define("i18n", 1, 2, (_, a) ->
         val (language, key) = in_page(a)?
 
@@ -409,6 +412,11 @@ private define_asset(e: squiggly.Engine, urls: Map[string, string]) =
 private[juicer] text_arg(v: squiggly.Value) -> Result[string, squiggly.Fail] = v match
     squiggly.Str(s) -> Ok(s)
     _ -> Err(squiggly.Message(s"expected a string, but got ${v.kind()}"))
+
+// A length of time, which front matter may hold as a number of seconds.
+private length_arg(v: squiggly.Value) -> Result[string, squiggly.Fail] = v match
+    squiggly.Int(_, _) | squiggly.Real(_, _) -> Ok(squiggly.text_of(v))
+    _ -> text_arg(v)
 
 // A language, which a page of a site with one language does not have.
 private language_arg(v: squiggly.Value, default: string) -> Result[string, squiggly.Fail] = v match

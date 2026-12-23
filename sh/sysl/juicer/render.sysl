@@ -408,6 +408,7 @@ private describe_pages(config: Config, markup: Markup, placed: Buf[&Placed], bod
         val words = if body.text.is_deferred() then html_text(body.text.without_calls(escape_html(text))?) else text
 
         set_words(record, body.text.without_calls(summary.html)?.trim(), words)
+        record.put("summaryGiven", squiggly.Bool(summary_given(p.front)))
         out.push(Described(p, place, body, contents(body.doc), summary, record, squiggly.new_obj(), buf()))
     end for
 
@@ -499,7 +500,7 @@ end set_backlinks
 // ## The site
 
 /** What a template sees as `.site`: the settings, the data files and the words, and with them the
- * pages in the order they were read, the same by address, the home page as `root`, the navigation and the
+ * pages in reading order, as `prev` and `next` go through them, the same by address, the home page as `root`, the navigation and the
  * time of the build. In a site with several languages it has the pages of them all, and the home page
  * of the default one unless there is one above them. `feedURL` is the address of the site's feed for
  * `relURL`, and is absent where feeds are off; `podcastURL` is that of the podcast feed, where there is one.
@@ -510,9 +511,9 @@ private site_record(host: Host, graph: Graph, pages: Buf[&Described], shows: Buf
     val all = squiggly.new_list()
     val by_path = squiggly.new_obj()
 
-    for p in pages
-        all.push(p.full)
-        by_path.put(squiggly.text_of(p.full.get("url").expect("a page's address")), p.full)
+    for placed in graph.order do all.push(pages[placed.number].full)
+
+    for p in pages do by_path.put(squiggly.text_of(p.full.get("url").expect("a page's address")), p.full)
 
     val time = squiggly.new_obj()
 

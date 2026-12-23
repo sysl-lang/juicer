@@ -1,9 +1,9 @@
-# Example blog site — exercises the juicerblog theme along with the engine's
-# Phase 1 features (tags, pagination, parsed dates, reading time) AND the
-# Phase 2 features (authors, series, date archives, aliases, permalinks,
-# atom feeds, OG tags). It's the canonical "what does juicerblog actually
-# look like with realistic content" demo, and the iteration target while
-# polishing the theme.
+# Example blog site — exercises the juicerblog theme along with what the
+# engine does for a blog: tags, pagination, dates, reading time, authors,
+# series, date archives, aliases, permalinks, Atom feeds and OpenGraph
+# tags. It's the canonical "what does juicerblog actually look like with
+# realistic content" demo, and the iteration target while polishing the
+# theme.
 #
 # Local preview:
 #   juicer serve -s docs/demos/juicerblog
@@ -23,22 +23,25 @@ description = "A demo blog rendered with the juicerblog theme. Frontmatter-drive
 themeDir = "../../../themes"
 theme    = "juicerblog"
 
-# Blog defaults: smaller paginate size, sort by date.
+# The list at /posts/: four posts to a page, the newest first.
 htmlDir  = ""
 paginate = 4
 sortBy   = "date"
 
-# Phase 2.4 — emit `/<year>/` and `/<year>/<month>/` archives. Renders only
-# if the theme provides `date-year.html` / `date-month.html` layouts.
+# A page for each year and month that has posts, `/<year>/` and
+# `/<year>/<month>/`, by the theme's layouts `date-year.html` and
+# `date-month.html`.
 dateArchives = true
 
-# Phase 2.6 — pretty per-section URLs. The default (without [permalinks])
-# is `/<slug>/`; here we make posts live under their year+month so the URL
-# survives a re-tagging or a series rename.
+# The addresses of the pages in content/posts/, by the year and month of
+# their `date`: content/posts/coffee-rituals.md is at
+# /2024/08/coffee-rituals/, and would be at /posts/coffee-rituals/ without
+# this. The key is the name of the folder, so a page at the top of
+# content/, such as about.md, keeps its own address.
 [permalinks]
 posts = ":year/:month/:slug/"
 
-# Phase 2.3 — author registry. `id` is the stable handle referenced from
+# The authors. `id` is the stable handle referenced from
 # post frontmatter (`author: ed`, or `authors: [ed, alice]`). Everything
 # else (name, bio, avatar, links) flows through to `.page.author` and the
 # generated `/authors/<id>/` archive page.

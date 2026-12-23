@@ -28,7 +28,9 @@
       <article class="juicerpodcast-section">
         <header class="juicerpodcast-section-head">
           <h1 class="juicerpodcast-section-title">#{{ .term.name }}</h1>
-          <p class="juicerpodcast-section-summary">{{ if .term.count = 1 }}1 episode{{ else }}{{ .term.count }} episodes{{ end }}</p>
+          {{ // A page without `audio` is no episode, and a tag may be on one. }}
+          {{ kind := if (length (.term.pages | filter `.audio`)) = .term.count then 'episode' else 'page' }}
+          <p class="juicerpodcast-section-summary">{{ .term.count }} {{ kind }}{{ if .term.count != 1 }}s{{ end }}</p>
         </header>
         {{ if .term.pages }}
         <section class="juicerpodcast-episodes">
@@ -40,7 +42,7 @@
             <div class="juicerpodcast-card-body">
               <h2 class="juicerpodcast-card-title"><a href="{{ p.url }}">{{ if p.title }}{{ p.title }}{{ else }}Untitled{{ end }}</a></h2>
               {{ if p.summary }}<p class="juicerpodcast-card-summary">{{ inlinify p.summary }}</p>{{ end }}
-              <p class="juicerpodcast-card-meta">{{ if p.dateLong }}<time datetime="{{ p.dateISO }}">{{ p.dateLong }}</time>{{ end }}{{ if p.duration }}{{ if p.dateLong }} · {{ end }}<span>{{ p.duration }}</span>{{ end }}</p>
+              <p class="juicerpodcast-card-meta">{{ if p.dateLong }}<time datetime="{{ p.dateISO }}">{{ p.dateLong }}</time>{{ end }}{{ if p.duration }}{{ if p.dateLong }} · {{ end }}<span>{{ durationLong p.duration }}</span>{{ end }}</p>
             </div>
           </article>
           {{ end }}

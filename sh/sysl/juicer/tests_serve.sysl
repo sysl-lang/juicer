@@ -214,6 +214,14 @@ types()
     assert_eq(content_type("logo.svg"), "image/svg+xml")
     assert_eq(content_type("photo.jpg"), "image/jpeg")
     assert_eq(content_type("photo.JPEG"), "image/jpeg")
+    for (name, kind) in [("ep.mp3", "audio/mpeg"), ("ep.m4a", "audio/mp4"), ("ep.M4B", "audio/mp4"), ("ep.aac", "audio/aac"),
+                         ("ep.ogg", "audio/ogg"), ("ep.opus", "audio/ogg"), ("ep.wav", "audio/wav"), ("ep.flac", "audio/flac"),
+                         ("ep.mp4", "video/mp4"), ("ep.m4v", "video/mp4"), ("ep.mov", "video/quicktime"),
+                         ("ep.en.vtt", "text/vtt; charset=utf-8"), ("ep.srt", "application/x-subrip; charset=utf-8"),
+                         ("days.ics", "text/calendar; charset=utf-8"), ("book.epub", "application/epub+zip"),
+                         ("table.csv", "text/csv; charset=utf-8"), ("all.zip", "application/zip")]
+        assert_eq(content_type(name), kind)
+
     assert_eq(content_type("README"), "application/octet-stream")
     assert_eq(content_type("file.unknown"), "application/octet-stream")
 

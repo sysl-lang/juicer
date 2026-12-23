@@ -1,5 +1,5 @@
 <!-- Podcast home: hero block (show name + tagline + cover) + subscribe
-     strip + episode list. -->
+     strip + episode list: the dated pages with `audio`, newest first. -->
 {{ define content }}
   <section class="juicerpodcast-hero">
     <div class="juicerpodcast-hero-inner">
@@ -17,10 +17,11 @@
     </div>
   </section>
 
-  {{ if .site.posts }}
+  {{ episodes := .site.posts | filter `.audio` }}
+  {{ if episodes }}
   <section class="juicerpodcast-episodes" aria-label="Episodes">
     <h2 class="juicerpodcast-section-h">Recent episodes</h2>
-    {{ for p <- .site.posts }}{{ partial 'episode-card' p }}{{ end }}
+    {{ for p <- episodes }}{{ partial 'episode-card' p }}{{ end }}
   </section>
   {{ end }}
 {{ end }}

@@ -9,12 +9,12 @@
   <article class="juicercook-recipe">
     <header class="juicercook-recipe-head">
       <h1 class="juicercook-recipe-title">{{ .page.title }}</h1>
-      {{ if .page.summary }}<p class="juicercook-recipe-summary">{{ inlinify .page.summary }}</p>{{ end }}
+      {{ if .page.summaryGiven }}<p class="juicercook-recipe-summary">{{ inlinify .page.summary }}</p>{{ end }}
       <dl class="juicercook-recipe-meta">
         {{ if .page.servings }}<div class="juicercook-recipe-meta-row"><dt>Servings</dt><dd>{{ .page.servings }}</dd></div>{{ end }}
-        {{ if .page.prepTime }}<div class="juicercook-recipe-meta-row"><dt>Prep</dt><dd>{{ .page.prepTime }}</dd></div>{{ end }}
-        {{ if .page.cookTime }}<div class="juicercook-recipe-meta-row"><dt>Cook</dt><dd>{{ .page.cookTime }}</dd></div>{{ end }}
-        {{ if .page.totalTime }}<div class="juicercook-recipe-meta-row"><dt>Total</dt><dd>{{ .page.totalTime }}</dd></div>{{ end }}
+        {{ if .page.prepTime }}<div class="juicercook-recipe-meta-row"><dt>Prep</dt><dd>{{ durationLong .page.prepTime }}</dd></div>{{ end }}
+        {{ if .page.cookTime }}<div class="juicercook-recipe-meta-row"><dt>Cook</dt><dd>{{ durationLong .page.cookTime }}</dd></div>{{ end }}
+        {{ if .page.totalTime }}<div class="juicercook-recipe-meta-row"><dt>Total</dt><dd>{{ durationLong .page.totalTime }}</dd></div>{{ end }}
         {{ if .page.category }}<div class="juicercook-recipe-meta-row"><dt>Category</dt><dd>{{ .page.category }}</dd></div>{{ end }}
         {{ if .page.cuisine }}<div class="juicercook-recipe-meta-row"><dt>Cuisine</dt><dd>{{ .page.cuisine }}</dd></div>{{ end }}
       </dl>

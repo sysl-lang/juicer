@@ -344,7 +344,7 @@ private[juicer] struct Sites
     seen_in(self, language: string) -> squiggly.Value = self.by_name.get(language).unwrap_or(self.whole)
 
 /** The site for each language, from the whole of it. It has the settings that the language has of its
- * own over the site's, a table being merged with the site's a key at a time. `pages` and `toc` are of
+ * own over the site's, a table being merged with the site's a key at a time. `pages`, in reading order, and `toc` are of
  * that language, `root` is its home page, `feedURL` its feed or else the site's, and `podcastURL` its podcast feed or else the site's. `pagesByPath` has every page, since an address is of
  * one language already.
  */
@@ -359,10 +359,9 @@ private[juicer] sites_by_language(config: Config, graph: Graph, pages: Buf[&Desc
         val mine: Buf[&Described] = buf()
         val listed = squiggly.new_list()
 
-        for p in pages
-            if p.parsed.page.language == l then
-                mine.push(p)
-                listed.push(p.full)
+        for p in pages do if p.parsed.page.language == l then mine.push(p)
+
+        for placed in graph.order do if placed.parsed.page.language == l then listed.push(pages[placed.number].full)
 
         // Over any setting of the same name, as for the whole site.
         for key in ["pagesByPath", "now", "data", "i18n"] do site.put(key, whole.get(key).unwrap_or(squiggly.Null))

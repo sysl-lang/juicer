@@ -54,7 +54,7 @@ since: "0.1.0"
 | `layout` | yes | must be `api-module` |
 | `title` | yes | the browser title and the sidebar entry |
 | `module` | no | the dotted module path — sets the big mono heading and the **Import** line, `import` and the path, which one click selects |
-| `summary` | no | the lead paragraph, run through markdown. Without it the lead is the beginning of the body |
+| `summary` | no | the lead paragraph, run through markdown. Without it there is no lead |
 | `package` | no | the package a module outside the standard library came from |
 | `coordinate` | no | that package's dependency coordinate |
 | `requires` | no | the capability clause, shown in the metadata strip |

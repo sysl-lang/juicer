@@ -30,6 +30,8 @@ Call them as expressions:
 | `{{ unlink html }}`         | Replace each link in HTML with its text, for a card that is itself a link |
 | `{{ plainify s }}`          | The words of a markdown string, without its markup; `htmlEscape` them in HTML |
 | `{{ emojify s }}`           | Replace `:smile:` etc. with Unicode emoji |
+| `{{ durationLong s }}`      | A length of time for readers, from `PT1H5M30S`, `1:05:30` or seconds: `1 h 5 min`, `42 min`, or `30 s` if it is under a minute. Any other text stays as it is |
+| `{{ durationISO s }}`       | The same length in ISO 8601, such as `PT1H5M30S`, for structured data; empty for any other text |
 | `{{ i18n lang 'key' }}`     | Look up an i18n string (falls back to default lang then literal key) |
 | `{{ ogTags .page }}`        | Emit OpenGraph + Twitter card `<meta>` tags for a page record |
 | `{{ imageDims '/path' }}`   | Read pixel dimensions of an on-disk image; returns `{width, height}` or empty map (see below) |
@@ -158,7 +160,7 @@ sane on photo-heavy sites and preserves source bytes exactly.
 ## Conditionals
 
 ```squiggly
-{{ if .page.summary }}
+{{ if .page.summaryGiven }}
   <p class="lead">{{ inlinify .page.summary }}</p>
 {{ end }}
 

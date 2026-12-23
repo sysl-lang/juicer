@@ -27,8 +27,8 @@
   "url": "{{ jsonStr .page.permalink }}"{{ if .page.summary }},
   "description": "{{ jsonStr (plainify .page.summary) }}"{{ end }}{{ if .page.image }},
   "image": "{{ jsonStr (absURL .page.image) }}"{{ end }}{{ if .page.dateISO }},
-  "datePublished": "{{ jsonStr .page.dateISO }}"{{ end }}{{ if .page.duration }},
-  "duration": "{{ jsonStr .page.duration }}"{{ end }},
+  "datePublished": "{{ jsonStr .page.dateISO }}"{{ end }}{{ if .page.duration and (durationISO .page.duration) }},
+  "duration": "{{ durationISO .page.duration }}"{{ end }},
   "associatedMedia": {
     "@type": "MediaObject",
     "contentUrl": "{{ jsonStr (absURL .page.audio) }}"{{ if .page.audioType }},
@@ -43,17 +43,6 @@
 </script>
 {{ end }}{{ end }}
 
-{{ if .page.ancestors }}
-<script type="application/ld+json">
-{
-  "@context": "https://schema.org",
-  "@type": "BreadcrumbList",
-  "itemListElement": [
-    {{ for a, i <- .page.ancestors }}{ "@type": "ListItem", "position": {{ i + 1 }}, "name": "{{ jsonStr a.title }}", "item": "{{ jsonStr a.permalink }}" },
-    {{ end }}{ "@type": "ListItem", "position": {{ (.page.ancestors | length) + 1 }}, "name": "{{ jsonStr .page.title }}", "item": "{{ jsonStr .page.permalink }}" }
-  ]
-}
-</script>
-{{ end }}
+{{ partial 'breadcrumbs-jsonld' . }}
 
 {{ end }}

@@ -17,7 +17,7 @@ La configuration de site fusionnée (`site.toml` superposé sur la base) plus qu
 | `.site.feedURL`  | `String?`           | Adresse du flux pour la langue de la page, pour `relURL` ; absente avec `feeds = false` |
 | `.site.podcastURL` | `String?`         | Adresse du [flux du balado](/reference/config/) pour la langue de la page ou sinon celui du site, pour `relURL` ; absente sans `[podcast]` |
 | `.site.start`    | `String?`           | URL de la page d'accueil conventionnelle |
-| `.site.pages`    | `List[Map]`         | L'enregistrement enrichi de chaque page |
+| `.site.pages`    | `List[Map]`         | L'enregistrement enrichi de chaque page, dans l'ordre de lecture : celui dans lequel `.page.next` les parcourt |
 | `.site.pagesByPath` | `Map[String, Map]`  | Mêmes enregistrements, indexés par `relPermalink` |
 | `.site.posts`    | `List[Map]`         | Pages datées, non-section, non-`static`, plus récent d'abord (voir ci-dessous) |
 | `.site.pagesByYear` | `List[Map]`      | Mêmes articles groupés par année, année décroissante (voir ci-dessous) |
@@ -313,6 +313,7 @@ L'enregistrement enrichi de la page courante :
 |------------------------|-----------|------|
 | `.page.title`          | `String`  | Titre du frontmatter |
 | `.page.summary`        | `String`  | Résumé résolu (frontmatter / `<!--more-->` / repli), en markdown : écrivez-le avec [`inlinify` ou `markdownify`](/fr/reference/template-syntax/#inlinify-unlink-et-plainify) |
+| `.page.summaryGiven`   | `Boolean` | `true` si le frontmatter de la page a un `summary`, le sien ou un dont elle hérite, et `false` s'il est vide ou si le résumé est tiré du texte de la page. Une mise en page qui montre le résumé au-dessus du texte le demande, car un tel résumé y serait deux fois |
 | `.page.url`            | `String`  | URL relative au site |
 | `.page.relPermalink`   | `String`  | Identique à `url`, nommé pour la parité Hugo |
 | `.page.permalink`      | `String`  | URL absolue (baseURL + url) |

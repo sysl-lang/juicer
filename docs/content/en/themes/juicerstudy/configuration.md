@@ -127,7 +127,7 @@ Keys juicerstudy reads from each page's frontmatter:
 | Key       | Type   | Default | What |
 |-----------|--------|---------|------|
 | `title`   | string | (none)  | Rendered as the page's `<h1>` and the `<title>` element, and as its name in the sidebar and in lists. Give every page one: without it they are empty |
-| `summary` | string | the first paragraph | Rendered as the `juicerstudy-lead` line under the title and used as `<meta name=description>`. Set `summary: ""` to have none |
+| `summary` | string | (none)  | Rendered as the `juicerstudy-lead` line under the title, and used in lists and as `<meta name=description>`. Without one there is no lead, and the others have the first paragraph of the page. Set `summary: ""` to have none there either |
 | `toc`     | bool   | `false` | When true, the right-side "On this page" rail is emitted for the page (heading IDs are auto-generated from the markdown body). Off by default — most prose doesn't want it, but reference-style notes do. |
 | `author`  | string | (none)  | The `id` of one of the `[[authors]]` in `site.toml`, whose name goes into `<meta name=author>` and the structured data. The page doesn't show it |
 | `minutes` | int    | (none)  | Read-time hint, shown beside the page's name in the sidebar and by the `section-list` shortcode |

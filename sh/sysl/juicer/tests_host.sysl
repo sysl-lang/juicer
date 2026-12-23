@@ -411,6 +411,15 @@ plainify_and_unlink()
     assert_eq(evaluate("", "unlink .missing"),
               "layouts/_default/probe.html:1: `unlink`: expected a string, but got null")
 
+@test("durationLong and durationISO take a text or a number of seconds")
+durations()
+    assert_eq(evaluate("", "durationLong 'PT1H5M30S'"), "1 h 5 min")
+    assert_eq(evaluate("", "durationLong 2550"), "42 min")
+    assert_eq(evaluate("", "durationISO 2550"), "PT42M30S")
+    assert_eq(evaluate("", "durationISO 'an hour'"), "")
+    assert_eq(evaluate("", "durationLong .missing"),
+              "layouts/_default/probe.html:1: `durationLong`: expected a string, but got null")
+
 @test("a word is the language's, then the default language's, then its own key")
 i18n_fallback()
     val f = fixture("languages = [\"en\", \"fr\"]\n")
@@ -619,7 +628,7 @@ private unknown_in(host: Host, t: squiggly.Template) -> Buf[string]
 
 @test("the themes' templates are all there")
 themes_complete()
-    assert_eq(theme_templates().len(), 209usize)
+    assert_eq(theme_templates().len(), 210usize)
 
 @test("a name that nothing defines is found wherever it is in a template")
 unknown_names()

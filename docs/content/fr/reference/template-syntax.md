@@ -30,6 +30,8 @@ squiggly. Appelez-les comme des expressions :
 | `{{ unlink html }}`         | Remplace chaque lien d'un HTML par son texte, pour une carte qui est elle-même un lien |
 | `{{ plainify s }}`          | Les mots d'une chaîne markdown, sans son balisage ; passez-les par `htmlEscape` dans du HTML |
 | `{{ emojify s }}`           | Remplace `:smile:` etc. par l'émoji Unicode |
+| `{{ durationLong s }}`      | Une durée pour les lecteurs, à partir de `PT1H5M30S`, de `1:05:30` ou de secondes : `1 h 5 min`, `42 min`, ou `30 s` si elle est de moins d'une minute. Tout autre texte reste tel quel |
+| `{{ durationISO s }}`       | La même durée en ISO 8601, comme `PT1H5M30S`, pour les données structurées ; vide pour tout autre texte |
 | `{{ i18n lang 'key' }}`     | Recherche une chaîne i18n (retombe sur la langue par défaut puis sur la clé littérale) |
 | `{{ ogTags .page }}`        | Émet les balises `<meta>` de carte OpenGraph + Twitter pour un enregistrement de page |
 | `{{ imageDims '/path' }}`   | Lit les dimensions en pixels d'une image sur le disque ; renvoie `{width, height}` ou une carte vide (voir ci-dessous) |
@@ -160,7 +162,7 @@ photos et préserve les octets source exactement.
 ## Conditions
 
 ```squiggly
-{{ if .page.summary }}
+{{ if .page.summaryGiven }}
   <p class="lead">{{ inlinify .page.summary }}</p>
 {{ end }}
 

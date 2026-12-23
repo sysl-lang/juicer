@@ -9,7 +9,7 @@
     <header class="juicerchurch-ministry-header">
       <div class="juicerchurch-ministry-headline">
         <h1 class="juicerchurch-ministry-title">{{ .page.title }}</h1>
-        {{ if .page.summary }}<p class="juicerchurch-ministry-tagline">{{ inlinify .page.summary }}</p>{{ end }}
+        {{ if .page.summaryGiven }}<p class="juicerchurch-ministry-tagline">{{ inlinify .page.summary }}</p>{{ end }}
         <ul class="juicerchurch-ministry-facts">
           {{ if .page.meets }}
           <li>

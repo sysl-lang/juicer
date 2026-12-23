@@ -19,7 +19,7 @@ To be listed in Apple Podcasts, Spotify and the other directories, add a [`[podc
 
 ## What's in the box
 
-An episode is a single markdown file with an `audio:` path in frontmatter. The home page, a root `_index.md` with `layout: home`, is a vertical list of cards, one for every page with a `date:`, newest first (artwork on the left, title + summary + inline audio player on the right). Subscribe buttons sit above the list; an RSS icon sits in the topbar.
+An episode is a single markdown file with an `audio:` path in frontmatter. The home page, a root `_index.md` with `layout: home`, is a vertical list of cards, one for every page with `audio:` and a `date:`, newest first (artwork on the left, title + summary + inline audio player on the right). Subscribe buttons sit above the list; an RSS icon sits in the topbar.
 
 - **Audio-first home page** — every episode card has an inline `<audio>` player so listeners can sample without leaving the index.
 - **Native HTML5 audio** — no JS framework, no third-party player. Works in every browser, on every device.
@@ -38,7 +38,7 @@ title: Talking to Claude
 episode: 12
 date: 2024-04-01
 audio: /audio/ep12.mp3
-duration: PT42M30S           # ISO 8601 — shown next to the date, as written
+duration: PT42M30S           # or 42:30 — "42 min" next to the date
 guest: Alice Author
 image: /img/ep12-art.jpg
 summary: A conversation about writing with an AI partner.

@@ -17,7 +17,7 @@ The merged site config (`site.toml` overlaid on the baseline) plus a few compute
 | `.site.feedURL`  | `String?`           | Address of the feed for the page's language, for `relURL`; absent with `feeds = false` |
 | `.site.podcastURL` | `String?`         | Address of the [podcast feed](/reference/config/) for the page's language or else the site's, for `relURL`; absent without `[podcast]` |
 | `.site.start`    | `String?`           | URL of the conventional landing page |
-| `.site.pages`    | `List[Map]`         | Every page's enriched record |
+| `.site.pages`    | `List[Map]`         | Every page's enriched record, in reading order: the order that `.page.next` goes through them |
 | `.site.pagesByPath` | `Map[String, Map]`  | Same records, keyed by `relPermalink` |
 | `.site.posts`    | `List[Map]`         | Dated, non-section, non-`static` pages, newest first (see below) |
 | `.site.pagesByYear` | `List[Map]`      | Same posts grouped by year, year descending (see below) |
@@ -312,6 +312,7 @@ The current page's enriched record:
 |------------------------|-----------|------|
 | `.page.title`          | `String`  | Frontmatter title |
 | `.page.summary`        | `String`  | Resolved summary (frontmatter / `<!--more-->` / fallback), as markdown: write it with [`inlinify` or `markdownify`](/reference/template-syntax/#inlinify-unlink-and-plainify) |
+| `.page.summaryGiven`   | `Boolean` | `true` if the page has a `summary` in its frontmatter, its own or one that it inherits, and `false` if it is empty or the summary is taken from the page's text. A layout that shows the summary above the text asks for it, since such a summary would be there twice |
 | `.page.url`            | `String`  | Site-relative URL |
 | `.page.relPermalink`   | `String`  | Same as `url`, named for Hugo parity |
 | `.page.permalink`      | `String`  | Absolute URL (baseURL + url) |
