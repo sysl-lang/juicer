@@ -1,0 +1,115 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.fs.read_text
+
+// The themes juicerstudy and juicerwiki: what they tell their searches, which is where the index is and
+// which language the reader is in, and rules of their style sheets that the markup needs. What the scripts
+// and style sheets then do in a browser is not covered here.
+
+/** A site under `/sub/` with a page in each of two languages, and a tag on it, and then built. */
+private two_languages(theme: string) -> Fixture
+    val f = empty_fixture()
+
+    f.write("site.toml", s"title = \"S\"\nbaseURL = \"http://x.org/sub/\"\nthemeDir = \"${repository("themes")}\"\n" +
+                         s"theme = \"$theme\"\nlanguages = [\"en\", \"fr\"]\ndefaultLanguage = \"en\"\n" +
+                         "defaultLanguageInRoot = true\n")
+
+    for l in ["en", "fr"]
+        f.write(s"content/$l/_index.md", s"---\ntitle: Home $l\n---\n\nBody\n")
+        f.write(s"content/$l/a.md", s"---\ntitle: Page $l\ntags: [Wine]\n---\n\nBody\n")
+
+    assert_eq(f.build(), "built")
+    f
+end two_languages
+
+private has(f: Fixture, file: string, part: string)
+    val text = f.out(file)
+
+    assert(text.contains(part), s"'$part' is not in $file: $text")
+
+@test("the juicerstudy search is told where the index is, and shows the pages of the reader's language")
+study_search()
+    val f = two_languages("juicerstudy")
+
+    defer f.remove()
+
+    for (file, l) in [("a/index.html", "en"), ("fr/a/index.html", "fr"), ("fr/index.html", "fr"), ("404.html", "en")]
+        has(f, file, s"<html lang=\"$l\">")
+
+    for file in ["a/index.html", "fr/a/index.html"]
+        has(f, file, "src=\"/sub/juicerstudy.js\" data-search-index=\"/sub/search.json\"")
+
+    val script = read_text(repository("themes/juicerstudy/static/juicerstudy.js")).expect("the theme's script")
+
+    assert(script.contains("fetch(searchIndex)"))
+    assert(script.contains("!r.lang || r.lang === here"))
+end study_search
+
+@test("the name of a juicerstudy site leads to the home page of the reader's language")
+study_brand()
+    val f = two_languages("juicerstudy")
+
+    defer f.remove()
+
+    has(f, "a/index.html", "<a href=\"/sub/\" class=\"juicerstudy-brand\">")
+    has(f, "fr/a/index.html", "<a href=\"/sub/fr/\" class=\"juicerstudy-brand\">")
+end study_brand
+
+@test("the juicerwiki search is told where the index is, and shows the notes of the reader's language")
+wiki_search()
+    val f = two_languages("juicerwiki")
+
+    defer f.remove()
+
+    for (file, l) in [("a/index.html", "en"), ("fr/a/index.html", "fr"), ("404.html", "en"), ("tags/index.html", "en"),
+                      ("fr/tags/index.html", "fr"), ("fr/tags/wine/index.html", "fr")]
+        has(f, file, s"<html lang=\"$l\">")
+        has(f, file, "fetch('/sub/search.json'")
+        has(f, file, "!e.lang || e.lang === here")
+end wiki_search
+
+@test("the name of a juicerwiki site leads to the home page of the reader's language")
+wiki_brand()
+    val f = two_languages("juicerwiki")
+
+    defer f.remove()
+
+    for file in ["fr/a/index.html", "fr/tags/index.html", "fr/tags/wine/index.html"]
+        has(f, file, "class=\"juicerwiki-brand\" href=\"/sub/fr/\"")
+
+    has(f, "a/index.html", "class=\"juicerwiki-brand\" href=\"/sub/\"")
+end wiki_brand
+
+@test("juicerstudy's hero image keeps its shape, and juicerwiki sets definitions apart")
+book_styles()
+    for (theme, rule) in [("juicerstudy", ".juicerstudy-hero-figure img { height: auto; }"),
+                          ("juicerwiki", ".juicerwiki-note-body dd { margin-bottom: 1em; }")]
+        val css = read_text(repository(s"themes/$theme/static/$theme.css")).expect("the theme's style sheet")
+
+        assert(css.contains(rule), s"$theme: $rule")
+end book_styles
+
+@test("each of GitHub's alerts has a style in juicerwiki")
+wiki_alert_styles()
+    val css = read_text(repository("themes/juicerwiki/static/juicerwiki.css")).expect("the theme's style sheet")
+
+    // A note has the colour that the others replace.
+    for kind in ["", "-tip", "-important", "-warning", "-caution"]
+        assert(css.contains(s"\n.markdown-alert$kind "), kind)
+        assert(css.contains(s"\n[data-theme=\"dark\"] .markdown-alert$kind "), kind)
+end wiki_alert_styles
+
+@test("the addresses that juicerstudy and juicerwiki give to search engines are whole ones")
+book_addresses()
+    for theme in ["juicerstudy", "juicerwiki"]
+        val f = two_languages(theme)
+
+        defer f.remove()
+
+        f.write("content/en/b.md", "---\ntitle: B\nimage: /img/b.jpg\n---\n\nBody\n")
+        assert_eq(f.build(), "built")
+        has(f, "index.html", "\"url\": \"http://x.org/sub/\"")
+
+        if theme == "juicerstudy" then has(f, "b/index.html", "\"image\": \"http://x.org/sub/img/b.jpg\"")
+end book_addresses

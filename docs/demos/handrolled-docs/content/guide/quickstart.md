@@ -47,7 +47,7 @@ title: Home
 ## 5. Build
 
 ```
-sbt 'juicerJVM/run build --source mysite'
+juicer build --source mysite
 ```
 
 Output lands in `mysite/public/index.html`.

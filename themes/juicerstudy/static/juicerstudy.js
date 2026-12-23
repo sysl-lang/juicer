@@ -5,7 +5,7 @@
  *   - "Copy" buttons + language badges on every <pre> code block.
  *   - Mark active sidebar link based on current URL.
  *   - Tabs widget (synthesizes button bar from panels).
- *   - Client-side search via /search.json.
+ *   - Client-side search via search.json, in the language of the page.
  *   - "On this page" right-rail active-heading highlight via
  *     IntersectionObserver.
  *
@@ -18,6 +18,12 @@
 
 (function () {
   "use strict";
+
+  // The address of the search index, with the site's base path, which
+  // baseof.html hands over on the <script> tag. What is here covers a site at
+  // the top of its host with its own baseof.html that does not pass it.
+  const { searchIndex = "/search.json" } =
+    document.currentScript ? document.currentScript.dataset : {};
 
   // ===== Mobile sidebar overlay =====
   // Toggles `body[data-sidebar-open="true"]`, which the CSS uses to slide
@@ -201,8 +207,11 @@
     async function ensureIndex() {
       if (index) return index;
       try {
-        const res = await fetch("/search.json");
-        index = await res.json();
+        const res = await fetch(searchIndex);
+        // A page in another language than the reader's is left out. Pages of a
+        // site with one language say none, and neither do those outside them all.
+        const here = document.documentElement.lang;
+        index = (await res.json()).filter((r) => !r.lang || r.lang === here);
       } catch (e) {
         index = [];
       }

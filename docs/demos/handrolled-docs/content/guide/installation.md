@@ -4,21 +4,25 @@ title: Installation
 
 # Installation
 
-Add juicer to your `build.sbt`:
+Install juicer with [Homebrew](https://brew.sh):
 
-```scala
-libraryDependencies += "io.github.edadma" %% "juicer" % "0.1.0"
+```bash
+brew tap edadma/tap
+brew trust edadma/tap
+brew install edadma/tap/juicer
 ```
 
-Or run via sbt directly without an install:
+Or build it from its source:
 
-```
-sbt 'juicerJVM/run build --source ./mysite'
+```bash
+git clone https://github.com/sysl-lang/juicer.git
+cd juicer
+sysl build .
 ```
 
 ## Requirements
 
-- Scala 3.8.3 or later
-- sbt 1.12+ for building from source
-- Node.js (only if you build for Scala.js — the JS target is mostly for
-  testing parity, not for running the SSG itself)
+- macOS on Apple silicon, or Linux on x86_64 or arm64
+- [sysl](https://sysl.sh) 0.22.0 or later, for building from source
+- `sass` and `esbuild`, only for a site that has juicer build its style
+  sheets and scripts
