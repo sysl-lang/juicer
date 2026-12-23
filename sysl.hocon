@@ -30,6 +30,6 @@ dependencies {
   markdown    { git = "github.com/sysl-lang/markdown",    version = "0.5.4" }
   parsing     { git = "github.com/sysl-lang/parsing",     version = "0.15.6" }
   squiggly    { git = "github.com/sysl-lang/squiggly",    version = "0.2.0" }
-  toml        { git = "github.com/sysl-lang/toml",        version = "0.1.6" }
-  yaml        { git = "github.com/sysl-lang/yaml",        version = "0.1.6" }
+  toml        { git = "github.com/sysl-lang/toml",        version = "0.2.0" }
+  yaml        { git = "github.com/sysl-lang/yaml",        version = "0.2.0" }
 }

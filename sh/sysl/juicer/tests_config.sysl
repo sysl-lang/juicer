@@ -104,7 +104,7 @@ names_as_a_string()
     assert_eq(c.exclude_dirs[1], "b/c")
     assert_eq(c.default_language, "fr", "the first language is the default one")
 
-@test("a setting of the wrong type names its key and the file that set it")
+@test("a setting of the wrong type names its key and the line that set it")
 wrong_types()
     for (setting, message) in [("title = 3", "'title' must be a string"),
                                ("stripPrefix = \"yes\"", "'stripPrefix' must be true or false"),
@@ -117,8 +117,64 @@ wrong_types()
         defer f.remove()
 
         f.write("a.toml", "author = \"A\"\n")
-        f.write("site.toml", setting + "\n")
-        assert_eq(complaint_of(f), s"site.toml: $message")
+        f.write("site.toml", "# settings\n\n" + setting + "\n")
+        assert_eq(complaint_of(f), s"site.toml:3: $message")
+
+@test("a wrong element of a list is reported at its own line")
+wrong_element()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "excludeDirs = [\n  \"a\",\n  \"b\",\n  3,\n]\n")
+    assert_eq(complaint_of(f), "site.toml:4: 'excludeDirs' must be a string or an array of strings")
+
+@test("a value is reported where the winning one is written")
+wrong_value_that_wins()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    // The file read last has the say, whether its value is the wrong one or not.
+    f.write("a.toml", "title = 1\n")
+    f.write("b.toml", "author = \"B\"\n\n\ntitle = 2\n")
+    assert_eq(complaint_of(f), "b.toml:4: 'title' must be a string")
+    f.write("b.toml", "title = \"B\"\n")
+    assert_eq(complaint_of(f), "nothing")
+
+    // Setting one key leaves the places of the others alone.
+    f.write("a.toml", "title = \"A\"\nauthor = 3\n")
+    assert_eq(complaint_of(f), "a.toml:2: 'author' must be a string")
+
+@test("a value given on the command line is reported by its option, and hides a wrong one")
+wrong_option()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "baseURL = 3\n")
+    assert_eq(complaint_of(f), "site.toml:1: 'baseURL' must be a string")
+
+    val s = load_config(f.dir, "standard", Some("x")).expect("a configuration").settings
+
+    assert_eq(s.wrong("baseURL", "this is no address").to_string(), "--baseurl: this is no address")
+    assert(s.node("baseURL").is_none())
+    assert_eq(s.names("baseURL").expect("names")[0], "x")
+
+@test("a part of a setting is reported at its own line")
+wrong_part()
+    val f = empty_fixture()
+
+    defer f.remove()
+
+    f.write("site.toml", "[assets]\ncss = true\njs = 3\n")
+
+    val s = f.config().expect("a configuration").settings
+    val js = s.node("assets").and_then(n -> n.get("js")).expect("a setting")
+
+    assert_eq(s.wrong("assets", "m").line, Some(1))
+    assert_eq(s.wrong_at("assets", js, "m").line, Some(3))
+    assert_eq(s.wrong("absent", "m").to_string(), "m")
 
 @test("TOML that does not parse is reported at its line and column")
 malformed_toml()
@@ -157,7 +213,12 @@ slug_style()
 
         defer f.remove()
 
-        assert_eq(f.config().expect("a configuration").warnings.len, warnings, setting)
+        val got = f.config().expect("a configuration").warnings
+
+        assert_eq(got.len, warnings, setting)
+
+        if got.len > 0 then
+            assert(got[0].ends_with("site.toml:3: 'slugStyle' is ignored: heading anchors follow GitHub"), got[0])
 
 @test("the config command shows every setting in key order, written as TOML")
 description()

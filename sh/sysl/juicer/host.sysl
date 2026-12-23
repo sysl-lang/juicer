@@ -72,7 +72,7 @@ struct Host
         val named = front.get("layout").unwrap_or(squiggly.Null) match
             squiggly.Null -> None
             squiggly.Str(s) -> Some(s)
-            v -> return Err(mistake_in(page.path, s"'layout' must be a string, and this is ${v.kind()}"))
+            v -> return Err(page.places.wrong("layout", s"'layout' must be a string, and this is ${v.kind()}"))
         val usual = if page.is_index then config.folder_layout else config.file_layout
         val name = named.unwrap_or(usual)
         val own = self.layout(page.section, name)?
@@ -83,8 +83,11 @@ struct Host
 
             for p in self.places(page.section, name) do looked.push(s"'$p'")
 
-            return Err(mistake_in(page.path, s"there is no layout '$name' for this page: looked in " +
-                s"'${config.layout_dir}' of the site and its themes for ${looked.join(", ")}"))
+            val why = s"there is no layout '$name' for this page: looked in '${config.layout_dir}' of the site " +
+                      s"and its themes for ${looked.join(", ")}"
+
+            // The usual layout is nobody's setting, so only a named one has a line.
+            return Err(if named.is_some() then page.places.wrong("layout", why) else mistake_in(page.path, why))
 
         Ok(PageLayout(own, base))
     end page_layout
@@ -212,10 +215,12 @@ private add_strings(out: squiggly.Value, root: string) -> Result[unit, BuildErro
         val language = stem(name).unwrap_or(name)
         val table = out.get(language).unwrap_or(squiggly.new_obj())
 
-        for e in read_toml(file, read_source(file)?)?
-            e.value match
-                toml.Str(s) -> if table.get(e.key).is_none() then table.put(e.key, squiggly.Str(s))
-                _ -> return Err(mistake_in(file, s"'${e.key}' must be a string"))
+        val words = read_toml(file, read_source(file)?)?
+
+        for f in words.root.fields
+            f.node.value match
+                toml.Str(s) -> if table.get(f.key).is_none() then table.put(f.key, squiggly.Str(s))
+                _ -> return Err(words.wrong(f.node, s"'${f.key}' must be a string"))
 
         out.put(language, table)
 

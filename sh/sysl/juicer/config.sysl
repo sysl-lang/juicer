@@ -4,24 +4,45 @@ import sh.sysl.parsing.{Source, source_of}
 import sh.sysl.squiggly
 import sh.sysl.toml
 import sysl.buf.{Buf, buf}
-import sysl.container.{Map, map}
 import sysl.fs.{current_dir, entries, is_dir, is_file}
 import sysl.path.{extension, join, normalize}
 import sysl.text.{Search, from_utf8, str_builder}
 
+/** What gave a setting its value. */
+private enum SetBy
+    /** A TOML file, and the value as it is written there. */
+    InFile(src: Source, node: toml.Node)
+
+    /** An option on the command line, by the name a person would look for: `--baseurl`. */
+    ByOption(name: string)
+
 /** The site's settings by key: a baseline, and over it every `*.toml` file at the top of the site.
  *
- * Each key remembers the file that set it, so a value of the wrong type is reported against that
- * file. A question about a key answers its default where the key is absent.
+ * Each key remembers where its value was written, so a wrong one is reported at that line, or
+ * against the option that gave it. A question about a key answers its default where the key is
+ * absent.
  */
 struct Settings
     private table: Buf[toml.Entry]
-    private origins: Map[string, string]
 
-    find(self, key: string) -> Option[toml.Value]
-        for e in self.table do if e.key == key then return Some(e.value)
+    // What set each entry of `table`, in the same order.
+    private setters: Buf[SetBy]
+
+    private place(self, key: string) -> Option[usize]
+        for i in 0..<self.table.len() do if self.table[i].key == key then return Some(i)
 
         None
+
+    find(self, key: string) -> Option[toml.Value] = self.place(key).map(i -> self.table[i].value)
+
+    /** A key's value with the place of every part of it, for `wrong_at`. `None` where the key is
+     * absent, and where an option on the command line set it.
+     */
+    node(self, key: string) -> Option[toml.Node] = self.place(key) match
+        Some(i) -> self.setters[i] match
+            InFile(_, n) -> Some(n)
+            ByOption(_) -> None
+        None -> None
 
     text(self, key: string, default: string = "") -> Result[string, BuildError] = self.find(key) match
         None -> Ok(default)
@@ -39,15 +60,24 @@ struct Settings
         Some(_) -> Err(self.mistyped(key, "a whole number"))
 
     /** A list of names, which a site may also write as one string. Absent is no names. */
-    names(self, key: string) -> Result[[]string, BuildError] = self.find(key) match
-        None -> Ok([])
-        Some(v) -> strings_in(v) match
-            Some(names) -> Ok(names)
-            None -> Err(self.mistyped(key, "a string or an array of strings"))
+    names(self, key: string) -> Result[[]string, BuildError] = self.node(key) match
+        Some(n) -> strings_in(n).map_err(part -> self.wrong_at(key, part, s"'$key' must be $STRINGS"))
+        None -> self.find(key) match
+            Some(_) -> self.text(key).map(s -> [s])
+            None -> Ok([])
 
-    /** An error about a key's value, naming the file that set it. */
-    wrong(self, key: string, message: string) -> BuildError = self.origins.get(key) match
-        Some(file) -> mistake_in(file, message)
+    /** An error about a key's value, at the line it is written on, or naming the option that set it. */
+    wrong(self, key: string, message: string) -> BuildError = self.place(key) match
+        Some(i) -> self.setters[i] match
+            InFile(src, n) -> mistake_on(src, n.span, message)
+            ByOption(name) -> mistake(s"$name: $message")
+        None -> mistake(message)
+
+    /** An error about one part of a key's value, at that part's own line. `part` is from `node(key)`. */
+    wrong_at(self, key: string, part: toml.Node, message: string) -> BuildError = self.place(key) match
+        Some(i) -> self.setters[i] match
+            InFile(src, _) -> mistake_on(src, part.span, message)
+            ByOption(_) -> self.wrong(key, message)
         None -> mistake(message)
 
     private mistyped(self, key: string, want: string) -> BuildError = self.wrong(key, s"'$key' must be $want")
@@ -56,20 +86,17 @@ struct Settings
     all(self) -> []const toml.Entry = self.table.view()
 
     /** Set a key, replacing its value whole: a table is not merged with the one it replaces. */
-    private set(self, key: string, value: toml.Value, origin: Option[string])
-        val table = self.table
+    private set(self, key: string, value: toml.Value, by: SetBy) = self.place(key) match
+        Some(i) ->
+            self.table[i] = toml.Entry(key, value)
+            self.setters[i] = by
+        None ->
+            self.table.push(toml.Entry(key, value))
+            self.setters.push(by)
 
-        origin match
-            Some(file) -> self.origins.put(key, file)
-            None -> _ = self.origins.remove(key)
-
-        for i in 0..<table.len()
-            if table[i].key == key then
-                table[i] = toml.Entry(key, value)
-                return
-
-        table.push(toml.Entry(key, value))
-    end set
+    /** Set every key at the top of a file. */
+    private set_all(self, file: TomlFile) =
+        for f in file.root.fields do self.set(f.key, f.node.value, InFile(file.src, f.node))
 end Settings
 
 /** A site's configuration. The fields are the settings that say where things are and what they are
@@ -141,9 +168,9 @@ load_config(source: string, base: string = "standard", base_url: Option[string] 
         Some(bytes) -> from_utf8(bytes).expect("a baseline that is UTF-8")
         None -> return Err(mistake(s"unknown base configuration '$base'; choose one of ${baseline_names().join(", ")}"))
 
-    val settings = Settings(buf(), map())
+    val settings = Settings(buf(), buf())
 
-    for e in read_toml(s"$base baseline", start)? do settings.set(e.key, e.value, None)
+    settings.set_all(read_toml(s"$base baseline", start)?)
 
     val names = entries(root) match
         Ok(ns) -> ns
@@ -155,10 +182,10 @@ load_config(source: string, base: string = "standard", base_url: Option[string] 
         val file = join(root, name)
 
         if extension(name) == Some("toml") && is_file(file) then
-            for e in read_toml(file, read_source(file)?)? do settings.set(e.key, e.value, Some(file))
+            settings.set_all(read_toml(file, read_source(file)?)?)
 
     base_url match
-        Some(url) -> settings.set("baseURL", toml.Str(url), None)
+        Some(url) -> settings.set("baseURL", toml.Str(url), ByOption("--baseurl"))
         None -> ()
 
     typed(root, settings)
@@ -168,7 +195,7 @@ private typed(root: string, s: Settings) -> Result[Config, BuildError]
     val warnings: Buf[string] = buf()
 
     if s.text("slugStyle", "github")? != "github" then
-        warnings.push("'slugStyle' is ignored: heading anchors follow GitHub")
+        warnings.push(s.wrong("slugStyle", "'slugStyle' is ignored: heading anchors follow GitHub").to_string())
 
     val shift = s.number("headingShift")?
 
@@ -214,24 +241,44 @@ absolute(p: string) -> Result[string, BuildError] = current_dir() match
     Ok(here) -> Ok(normalize(join(here, p)))
     Err(e) -> Err(refused(".", e))
 
-/** The keys at the top of a TOML document. */
-private[juicer] read_toml(file: string, text: string) -> Result[Buf[toml.Entry], BuildError]
+/** A TOML file that has been read, with the place of everything in it. */
+private[juicer] struct TomlFile
+    src: Source
+    root: toml.Node
+
+    /** An error about a part of the file, at the line that part is written on. */
+    wrong(self, part: toml.Node, message: string) -> BuildError = mistake_on(self.src, part.span, message)
+
+private[juicer] read_toml(file: string, text: string) -> Result[TomlFile, BuildError]
     val src = source_of(file, text)
 
-    toml.parse(src) match
-        Ok(v) -> Ok(v.as_table().expect("a TOML document, which is a table"))
-        Err(d) -> Err(toml_mistake(src, d))
+    toml.parse_located(src) match
+        Ok(root) -> Ok(TomlFile(src, root))
+        Err(d) -> Err(parse_mistake(src, d))
 
-/** The strings of one string or an array of nothing else. */
-private[juicer] strings_in(v: toml.Value) -> Option[[]string] = v match
-    toml.Str(s) -> Some([s])
-    toml.Arr(items) ->
+/** What `strings_in` takes, as a message says it. */
+private[juicer] const STRINGS = "a string or an array of strings"
+
+/** The strings of one string or an array of nothing else, or else the part that is neither. */
+private[juicer] strings_in(n: toml.Node) -> Result[[]string, toml.Node] = n.value match
+    toml.Str(s) -> Ok([s])
+    toml.Arr(_) ->
         val out: Buf[string] = buf()
 
-        for x in items do out.push(x.as_str()?)
+        for x in n.items
+            x.value match
+                toml.Str(s) -> out.push(s)
+                _ -> return Err(x)
 
-        Some(out.into_view())
-    _ -> None
+        Ok(out.into_view())
+    _ -> Err(n)
+end strings_in
+
+/** The part of a list of names that is `name`, or the whole of it where none is. */
+private[juicer] part_named(names: toml.Node, name: string) -> toml.Node
+    for x in names.items do if x.value.as_str() == Some(name) then return x
+
+    names
 
 /** What `juicer config` prints: every setting in key order, its value written as TOML. */
 describe_config(c: Config) -> string

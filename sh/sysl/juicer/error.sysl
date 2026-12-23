@@ -1,6 +1,6 @@
 module sh.sysl.juicer
 
-import sh.sysl.parsing.{Diagnostic, Source}
+import sh.sysl.parsing.{Diagnostic, Source, Span}
 import sysl.fs.{IoError, read_bytes}
 import sysl.path.relative_to
 import sysl.text.from_utf8
@@ -51,11 +51,15 @@ path_from(dir: string, file: string) -> string = relative_to(file, dir) match
 /** The error for a file the operating system would not read or list. */
 private[juicer] refused(file: string, e: IoError) -> BuildError = mistake_in(file, e.message())
 
-/** The error for TOML that does not parse, at the place the parser stopped. */
-private[juicer] toml_mistake(src: Source, d: Diagnostic) -> BuildError
-    val at = src.locate(d.span.start)
+/** A mistake about a part of a file, at the place that part begins. */
+private[juicer] mistake_on(src: Source, part: Span, message: string) -> BuildError
+    val at = src.locate(part.start)
 
-    BuildError(d.message, Some(src.name), Some(at.line), Some(at.col))
+    BuildError(message, Some(src.name), Some(at.line), Some(at.col))
+
+/** What a parser of TOML or YAML found wrong, at the place it names and with its note. */
+private[juicer] parse_mistake(src: Source, d: Diagnostic) -> BuildError =
+    mistake_on(src, d.span, if d.note == "" then d.message else s"${d.message} (${d.note})")
 
 /** A file's text. Bytes that are not UTF-8 are an error at the line that holds the first of them. */
 private[juicer] read_source(file: string) -> Result[string, BuildError]

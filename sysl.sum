@@ -5,5 +5,5 @@ github.com/sysl-lang/oniguruma v0.1.6 sha256:444521d28ab7d470ab3d7fb754c656ca5d8
 github.com/sysl-lang/parsing v0.15.6 sha256:0ddb872299597d3744be8013595a48c32ccabc3939bf9f94183759c1361c067b
 github.com/sysl-lang/regex v0.2.0 sha256:31ba94f7c08ead2643b04554735296b3a201777759764a60c76a374d310c7625
 github.com/sysl-lang/squiggly v0.2.0 sha256:54e6e8465ec1f39df2ef9906c2329704e6dcccc2114dbef004de81d0019c8979
-github.com/sysl-lang/toml v0.1.6 sha256:595e3811bb96904c8f3496a14c4afc175cea6e28810dfb983bb6df6f49ba0728
-github.com/sysl-lang/yaml v0.1.6 sha256:b6c0442b0c6e4719479b2cd536b6bf32e9335757ab7b9bb05c118d0c84e46a18
+github.com/sysl-lang/toml v0.2.0 sha256:e2bc15d451b92845a8feb8285c421dd50261c034d2b23e1aa3e511d73f567579
+github.com/sysl-lang/yaml v0.2.0 sha256:a0b57377af6c6ea7ac09a0d05a26de7e40cc6f5ba44b615ead6e11748089ed72
