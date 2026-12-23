@@ -4,6 +4,7 @@ import sh.sysl.squiggly
 import sh.sysl.toml
 import sysl.buf.{Buf, buf}
 import sysl.container.{Map, map}
+import sysl.path.{join, normalize}
 import sysl.text.{Search, split, to_lower}
 import sysl.time.{Date, Instant, Offset, Weekday, at_offset, day_of, days_in_month, month_name, month_of, weekday, weekday_name, year_of}
 
@@ -15,8 +16,58 @@ import sysl.time.{Date, Instant, Offset, Weekday, at_offset, day_of, days_in_mon
 // Every list is in an order that the content alone decides. A page that says no date has its file's,
 // which differs from one copy of a site to another, so such pages are after those that say one and in
 // the order of their paths.
+//
+// Each language has its own of all this, from its own pages, at addresses under its name. What is in
+// no language goes with the default one, whose collections the whole of the site shows.
+
+/** The configuration as a language has it: `[languageSettings.<code>]` over the rest. */
+private struct Local
+    config: Config
+
+    /** "" for a site with one language. */
+    language: string
+
+    node(self, key: string) -> Option[toml.Node]
+        val (_, n) = setting_in(self.config, self.language, key)
+
+        n
+
+    /** An error about a setting, or about a part of it, where that is written. */
+    wrong(self, key: string, message: string) -> BuildError = self.node(key) match
+        Some(n) -> self.wrong_at(key, n, message)
+        None -> self.config.settings.wrong(key, message)
+
+    wrong_at(self, key: string, part: toml.Node, message: string) -> BuildError
+        val (top, _) = setting_in(self.config, self.language, key)
+
+        self.config.settings.wrong_at(top, part, message)
+
+    text(self, key: string, default: string) -> Result[string, BuildError] = self.node(key).map(_.value) match
+        None -> Ok(default)
+        Some(toml.Str(s)) -> Ok(s)
+        Some(_) -> Err(self.wrong(key, s"'$key' must be a string"))
+
+    /** A count, which is not less than 0. */
+    count(self, key: string, default: long) -> Result[long, BuildError] = self.node(key).map(_.value) match
+        None -> Ok(default)
+        Some(toml.Int(n)) if n >= 0 -> Ok(n)
+        Some(toml.Int(_)) -> Err(self.wrong(key, s"'$key' cannot be less than 0"))
+        Some(_) -> Err(self.wrong(key, s"'$key' must be a whole number"))
+
+    truth(self, key: string) -> Result[bool, BuildError] = self.node(key).map(_.value) match
+        None -> Ok(false)
+        Some(toml.Bool(b)) -> Ok(b)
+        Some(_) -> Err(self.wrong(key, s"'$key' must be true or false"))
+
+    /** An address as this language's pages have it. */
+    url(self, url: string) -> string = in_language(self.config, self.language, url)
+
+    /** The same as a link. */
+    link(self, url: string) -> string = address(self.config.base_url).path_to(self.url(url))
+end Local
 
 private[juicer] struct Collections
+    private at: Local
     private taxonomies: Buf[&Taxonomy]
     private registry: Registry
 
@@ -32,13 +83,13 @@ private[juicer] struct Collections
     photos: squiggly.Value
 
     /** Put the collections in `.site`. A taxonomy of the site's own may not hide what is there. */
-    add_to(self, site: squiggly.Value, config: Config) -> Result[unit, BuildError]
+    private add_to(self, site: squiggly.Value) -> Result[unit, BuildError]
         site.put("posts", self.posts)
         site.put("pagesByYear", list_of_years(self.years))
         site.put("events", self.events)
         site.put("calendar", self.calendar)
         site.put("photos", self.photos)
-        site.put("authorsPath", squiggly.Str(self.registry.dir))
+        site.put("authorsPath", squiggly.Str(self.at.url(self.registry.dir)))
 
         val everyone = squiggly.new_list()
 
@@ -54,36 +105,44 @@ private[juicer] struct Collections
 
         for t in self.taxonomies
             if t.setting.is_some() && site.get(t.plural).is_some() then
-                return Err(t.wrong(config, s"cannot be '${t.plural}': '.site.${t.plural}' is something else already"))
+                return Err(t.wrong(self.at.config, s"cannot be '${t.plural}': '.site.${t.plural}' is something else already"))
 
             site.put(t.plural, t.data())
 
         Ok(())
     end add_to
 
-    /** Make the pages that the collections have of their own, those that there is a layout for. */
-    make_pages(self, host: Host, site: squiggly.Value, out: Outputs) -> Result[unit, BuildError]
-        val w = Writer(host, site, out)
+    /** Add to `out` the pages that the collections have of their own, those that there is a layout for. */
+    private pages(self, host: Host, out: Buf[&ListPage]) -> Result[unit, BuildError]
+        val w = Lister(host, self.at, out)
+        val none: Buf[&Described] = buf()
 
         for t in self.taxonomies
             if t.terms.is_empty() then continue
 
-            w.write(s"/${t.plural}/", s"${t.name}-list", s"the list of ${t.plural}",
-                    [("kind", squiggly.Str(s"${t.name}-list")), ("terms", t.data())])?
+            w.add(t.plural, s"/${t.plural}/", s"${t.name}-list", t.plural, s"the list of ${t.plural}",
+                  [("kind", squiggly.Str(s"${t.name}-list")), ("terms", t.data())], none)?
 
             for term in t.terms
-                w.write(s"/${t.plural}/${term.slug}/", s"${t.name}-page", s"the page of the ${t.name} '${term.name}'",
-                        [("kind", squiggly.Str(t.name)), ("term", term.data)])?
+                w.add(s"${t.plural}/${term.slug}", s"/${t.plural}/${term.slug}/", s"${t.name}-page", term.name,
+                      s"the page of the ${t.name} '${term.name}'", [("kind", squiggly.Str(t.name)), ("term", term.data)],
+                      term.pages)?
         end for
 
         // Whoever is in the registry is listed, for a page of a site's staff, but only those who wrote
         // something have a page.
         if self.registry.records.len() > 0 then
-            w.write(self.registry.dir, "author-list", "the list of authors",
-                    [("authors", site.get("authors").unwrap_or(squiggly.Null))])?
+            val writing = squiggly.new_list()
+
+            for (_, record) in self.authors do writing.push(record)
+
+            w.add("authors", self.registry.dir, "author-list", "authors", "the list of authors", [("authors", writing)], none)?
 
         for (id, record) in self.authors
-            w.write(s"${self.registry.dir}$id/", "author-page", s"the page of the author '$id'", [("author", record)])?
+            val name = first_text(record, ["name", "id"])
+
+            w.add(s"authors/$id", s"${self.registry.dir}$id/", "author-page", name, s"the page of the author '$id'",
+                  [("author", record)], none)?
 
         if !self.date_archives then return Ok(())
 
@@ -93,82 +152,199 @@ private[juicer] struct Collections
 
             for m in y.months do months.push(m.data)
 
-            w.write(s"/${digits(y.year, 4)}/", "date-year", s"the page of the year ${y.year}",
-                    [("year", year), ("pages", y.pages), ("months", months)])?
+            w.add(s"years/${y.year}", s"/${digits(y.year, 4)}/", "date-year", s"${y.year}", s"the page of the year ${y.year}",
+                  [("year", year), ("pages", y.pages), ("months", months)], none)?
 
             for m in y.months
                 val name = month_name(m.month)
 
-                w.write(m.url, "date-month", s"the page of $name ${y.year}",
-                        [("year", year), ("month", squiggly.Int(m.month)), ("monthName", squiggly.Str(name)),
-                         ("pages", m.pages)])?
+                w.add(s"years/${y.year}/${m.month}", m.url, "date-month", s"$name ${y.year}", s"the page of $name ${y.year}",
+                      [("year", year), ("month", squiggly.Int(m.month)), ("monthName", squiggly.Str(name)), ("pages", m.pages)],
+                      none)?
         end for
 
         Ok(())
-    end make_pages
+    end pages
 end Collections
 
-/** What writes a collection's pages. */
-private struct Writer
-    host: Host
-    site: squiggly.Value
-    out: Outputs
+/** A page that a collection has, such as that of a tag. */
+private[juicer] struct ListPage
+    language: string
 
-    /** Write the page at `url` by `layout`, if there is one, which is the whole of the page: the base
-     * layout is not put around it. It sees `.site` and `data`. `what` is the page as an error names it.
-     */
-    write(self, url: string, layout: string, what: string,
-          data: []const (string, squiggly.Value)) -> Result[unit, BuildError]
-        val t = self.host.layout([], layout)? match
+    /** What it is of, the same in every language: `tags/scala`. */
+    private key: string
+
+    /** Its file in the destination, and its address. */
+    rel: string
+    url: string
+    title: string
+
+    /** The page as an error names it. */
+    private what: string
+    private layout: squiggly.Template
+    private data: []const (string, squiggly.Value)
+
+    /** The pages that are in its feed, none if it does not have one. */
+    feed: Buf[&Described]
+
+    /** What a template sees as `.page`, but for the languages. */
+    private record: squiggly.Value
+
+    /** Its addresses in each language it is in, `(language, address)`, its own first; none if that is all. */
+    versions(self, lists: Buf[&ListPage]) -> Buf[(string, string)]
+        val out: Buf[(string, string)] = buf()
+
+        out.push((self.language, self.url))
+
+        for other in self.translations(lists) do out.push((other.language, other.url))
+
+        if out.len() > 1 then out else buf()
+
+    private translations(self, lists: Buf[&ListPage]) -> Buf[&ListPage]
+        val out: Buf[&ListPage] = buf()
+
+        for l in lists do if l.key == self.key && l.language != self.language then out.push(l)
+
+        out
+end ListPage
+
+/** What makes a language's list pages. */
+private struct Lister
+    host: Host
+    at: Local
+    out: Buf[&ListPage]
+
+    /** Add the page at `url`, which is without the language, if there is a layout for it. */
+    add(self, key: string, url: string, layout: string, title: string, what: string,
+        data: []const (string, squiggly.Value), feed: Buf[&Described]) -> Result[unit, BuildError]
+        val config = self.at.config
+        val language = self.at.language
+        val folders: []string = if language == "" then [] else [language]
+        val t = self.host.layout(folders, layout)? match
             Some(t) -> t
             None -> return Ok(())
+        val whole = self.at.url(url)
+        val site = address(config.base_url)
+        val record = squiggly.new_obj()
+        val link = squiggly.Str(site.path_to(whole))
+
+        record.put("title", squiggly.Str(title))
+        record.put("url", link)
+        record.put("relPermalink", link)
+        record.put("permalink", squiggly.Str(site.url_of(whole)))
+        record.put("lang", squiggly.Str(if language == "" then config.default_language else language))
+
+        // With the pages of its language, which are under `htmlDir`.
+        val file = whole[1..] + "index.html"
+        val rel = if whole == url then file else normalize(join(config.html_dir, file))
+
+        self.out.push(ListPage(language, key, rel, whole, title, what, t, data, feed, record))
+        Ok(())
+    end add
+end Lister
+
+/** The pages that the collections of each language have, those that there is a layout for. */
+private[juicer] list_pages(host: Host, collections: Buf[&Collections]) -> Result[Buf[&ListPage], BuildError]
+    val out: Buf[&ListPage] = buf()
+
+    for c in collections do c.pages(host, out)?
+
+    Ok(out)
+
+/** Lay out each of `lists` by its layout, which is the whole of the page: the base layout is not put
+ * around it. It sees its collection's data and the `.site` of its language, and as `.page` its `title`,
+ * its addresses, its `lang`, and the same page in other languages as `translations` and `languages`.
+ */
+private[juicer] lay_out_lists(host: Host, graph: Graph, pages: Buf[&Described], sites: Sites, lists: Buf[&ListPage],
+                              out: Outputs) -> Result[unit, BuildError]
+    val config = host.site.config
+
+    for l in lists
+        val others: Buf[(string, squiggly.Value)] = buf()
+        val page = squiggly.new_obj()
         val seen = squiggly.new_obj()
 
-        seen.put("site", self.site)
+        for t in l.translations(lists) do others.push((t.language, t.record))
 
-        for (key, v) in data do seen.put(key, v)
+        l.record match
+            squiggly.Obj(entries) -> for e in entries do page.put(e.key, e.value)
+            _ -> ()
 
-        self.out.add_generated(url, self.host.render(t, seen)?, what)
-    end write
-end Writer
+        put_languages(page, config, graph, pages, l.language, l.record.get("url").unwrap_or(squiggly.Null), others)
+        seen.put("__lang", squiggly.Str(l.language))
+        seen.put("__bundleSrc", squiggly.Str(""))
+        seen.put("site", sites.seen_in(l.language))
+        seen.put("page", page)
 
-/** Collect from the pages of a site, putting in the pages' own records their authors and series. */
-private[juicer] collect(config: Config, pages: Buf[&Described], now: Instant,
-                        warnings: Buf[string]) -> Result[Collections, BuildError]
-    val s = config.settings
-    val at = address(config.base_url)
-    val registry = read_registry(config)?
+        for (key, v) in l.data do seen.put(key, v)
+
+        out.add_list(l.rel, l.url, host.render(l.layout, seen)?, l.what)?
+    end for
+
+    Ok(())
+end lay_out_lists
+
+/** Collect from the pages of each language, putting what comes of it in that language's `.site`, and the
+ * default language's in the whole of the site.
+ */
+private[juicer] collect_by_language(config: Config, pages: Buf[&Described], sites: Sites, now: Instant,
+                                    warnings: Buf[string]) -> Result[Buf[&Collections], BuildError]
+    val out: Buf[&Collections] = buf()
+
+    if config.languages.len == 0 then
+        val c = collect(Local(config, ""), pages, now, warnings)?
+
+        c.add_to(sites.whole)?
+        out.push(c)
+
+    for l in config.languages
+        val is_default = l == config.default_language
+        val own = chosen(pages, p -> p.parsed.page.language == l || is_default && p.parsed.page.language == "")
+        val c = collect(Local(config, l), own, now, warnings)?
+
+        c.add_to(sites.seen_in(l))?
+
+        if is_default then c.add_to(sites.whole)?
+
+        out.push(c)
+    end for
+
+    Ok(out)
+end collect_by_language
+
+/** Collect from the pages of a language, putting in the pages' own records their authors and series. */
+private collect(at: Local, pages: Buf[&Described], now: Instant, warnings: Buf[string]) -> Result[&Collections, BuildError]
+    val registry = read_registry(at)?
 
     set_authors(registry, pages, warnings)
     set_series(pages, warnings)
 
     val newest = in_order(pages, true)
-    val taxonomies = read_taxonomies(config)?
+    val taxonomies = read_taxonomies(at.config)?
 
     for t in taxonomies do collect_terms(*t, newest, at, warnings)
 
     val posts = chosen(newest, p -> p.parsed.date.given && !p.parsed.page.is_index && !is_static(p.parsed.front))
-    val section = s.text("eventsSection", "events")?
+    val section = at.config.settings.text("eventsSection", "events")?
     val events = chosen(in_order(pages, false), p ->
         p.parsed.date.given && !p.parsed.page.is_index && in_section(*p.parsed.page, section))
-    val months = s.number("calendarMonths", 12)?
-
-    if months < 0 then return Err(s.wrong("calendarMonths", "'calendarMonths' cannot be less than 0"))
+    val months = at.count("calendarMonths", 12)?
 
     Ok(Collections(
+        at = at,
         taxonomies = taxonomies,
         registry = registry,
         authors = authors_with_pages(registry, newest, at),
         years = by_year(posts, at),
-        date_archives = s.truth("dateArchives")?,
+        date_archives = at.truth("dateArchives")?,
         posts = records(posts),
         events = records(events),
         calendar = calendar(events, at_offset(now, Offset(0)).date, months, warnings),
         photos = photos(newest, warnings)))
 end collect
 
-/** Whether a page is in the section called `name` at the top of the site, or in one under it. */
-private[juicer] in_section(page: Page, name: string) -> bool = page.section.len > 0 && page.section[0] == name
+/** Whether a page is in the section called `name` at the top of the site or of its language, or in one under it. */
+private[juicer] in_section(page: Page, name: string) -> bool = page.folders().len > 0 && page.folders()[0] == name
 
 private is_static(front: squiggly.Value) -> bool = front.get("static") match
     Some(squiggly.Bool(b)) -> b
@@ -328,7 +504,7 @@ private is_plain_name(s: string) -> bool
  * capitals before small letters. It is a warning where they differ in more than their capitals, as
  * `C++` and `C#` do.
  */
-private collect_terms(t: Taxonomy, pages: Buf[&Described], at: Address, warnings: Buf[string])
+private collect_terms(t: Taxonomy, pages: Buf[&Described], at: Local, warnings: Buf[string])
     val by_slug: Map[string, &Term] = map()
 
     for p in pages
@@ -358,11 +534,11 @@ private collect_terms(t: Taxonomy, pages: Buf[&Described], at: Address, warnings
     end for
 
     for term in t.terms
-        settle_name(term, t, warnings)
+        settle_name(term, t, at, warnings)
 
         term.data.put("name", squiggly.Str(term.name))
         term.data.put("slug", squiggly.Str(term.slug))
-        term.data.put("url", squiggly.Str(at.path_to(s"/${t.plural}/${term.slug}/")))
+        term.data.put("url", squiggly.Str(at.link(s"/${t.plural}/${term.slug}/")))
         term.data.put("count", squiggly.Int(long(term.pages.len())))
         term.data.put("pages", records(term.pages))
 
@@ -378,7 +554,7 @@ private add_spelling(term: Term, text: string, p: &Described)
 
     term.spellings.push(Spelling(text, p, 1))
 
-private settle_name(term: &Term, t: Taxonomy, warnings: Buf[string])
+private settle_name(term: &Term, t: Taxonomy, at: Local, warnings: Buf[string])
     val all = term.spellings
 
     all.sort_stable_by((a, b) -> if a.count != b.count then a.count > b.count else a.text < b.text)
@@ -389,7 +565,7 @@ private settle_name(term: &Term, t: Taxonomy, warnings: Buf[string])
 
         if to_lower(s.text) != to_lower(term.name) then
             warn(*s.first, t.plural, s"the ${t.name} '${s.text}' has the address of '${term.name}', " +
-                                     s"/${t.plural}/${term.slug}/, so the two are one ${t.name}", warnings)
+                                     s"${at.url(s"/${t.plural}/${term.slug}/")}, so the two are one ${t.name}", warnings)
 end settle_name
 
 // ## Authors
@@ -398,7 +574,7 @@ end settle_name
 private struct Registry
     records: Buf[(string, squiggly.Value)]
 
-    /** From the top of the site, with a slash at both ends. */
+    /** From the top of the site or of its language, with a slash at both ends. */
     dir: string
 
     find(self, id: string) -> Option[squiggly.Value]
@@ -407,9 +583,8 @@ private struct Registry
         None
 end Registry
 
-private read_registry(config: Config) -> Result[Registry, BuildError]
-    val s = config.settings
-    val out = Registry(buf(), read_authors_path(config)?)
+private read_registry(s: Local) -> Result[Registry, BuildError]
+    val out = Registry(buf(), read_authors_path(s)?)
     val list = s.node("authors") match
         None -> return Ok(out)
         Some(n) -> n
@@ -445,12 +620,12 @@ private has_any(s: string, bytes: string) -> bool
     false
 
 /** `authorsPath`, which may be written without its slashes: `team` is `/team/`. */
-private read_authors_path(config: Config) -> Result[string, BuildError]
+private read_authors_path(s: Local) -> Result[string, BuildError]
     val parts: Buf[string] = buf()
 
-    for part in split(config.settings.text("authorsPath", "/authors/")?.trim(), "/")
+    for part in split(s.text("authorsPath", "/authors/")?.trim(), "/")
         if part == "." || part == ".." then
-            return Err(config.settings.wrong("authorsPath", s"'authorsPath' cannot hold '$part'"))
+            return Err(s.wrong("authorsPath", s"'authorsPath' cannot hold '$part'"))
 
         if part != "" then parts.push(part)
 
@@ -494,7 +669,7 @@ private author_ids(p: Described, warnings: Buf[string]) -> Buf[string]
 
     out
 
-private authors_with_pages(registry: Registry, newest: Buf[&Described], at: Address) -> Buf[(string, squiggly.Value)]
+private authors_with_pages(registry: Registry, newest: Buf[&Described], at: Local) -> Buf[(string, squiggly.Value)]
     val unheard: Buf[string] = buf()
     val out: Buf[(string, squiggly.Value)] = buf()
 
@@ -510,7 +685,7 @@ private authors_with_pages(registry: Registry, newest: Buf[&Described], at: Addr
             squiggly.Obj(entries) -> for e in entries do author.put(e.key, e.value)
             _ -> ()
 
-        author.put("url", squiggly.Str(at.path_to(s"${registry.dir}$id/")))
+        author.put("url", squiggly.Str(at.link(s"${registry.dir}$id/")))
         author.put("count", squiggly.Int(long(own.len())))
         author.put("pages", records(own))
         out.push((id, author))
@@ -610,7 +785,7 @@ private struct Month
 private day_written(p: Described) -> Date = at_offset(p.parsed.date.at, p.parsed.date.offset).date
 
 /** Posts by the year they are dated, the latest first. */
-private by_year(posts: Buf[&Described], at: Address) -> Buf[Year]
+private by_year(posts: Buf[&Described], at: Local) -> Buf[Year]
     val years: Buf[int] = buf()
 
     for p in posts
@@ -636,7 +811,7 @@ private by_year(posts: Buf[&Described], at: Address) -> Buf[Year]
 
             data.put("month", squiggly.Int(m))
             data.put("monthName", squiggly.Str(month_name(m)))
-            data.put("url", squiggly.Str(at.path_to(url)))
+            data.put("url", squiggly.Str(at.link(url)))
             data.put("count", squiggly.Int(long(own.len())))
             data.put("pages", records(own))
             months.push(Month(m, url, records(own), data))
@@ -826,7 +1001,7 @@ private struct Slice
  */
 private[juicer] lay_out_section(host: Host, p: Described, f: Finished, section: Section, pages: Buf[&Described],
                                 site: squiggly.Value, out: Outputs) -> Result[unit, BuildError]
-    val slices = section_slices(host.site.config, p, section, pages, out.warnings)?
+    val slices = section_slices(Local(host.site.config, p.parsed.page.language), p, section, pages, out.warnings)?
     val first = lay_out(host, p, f, slices[0].section, site)?
 
     out.add_page(p.place.file, first, p.parsed.page.path)?
@@ -850,10 +1025,10 @@ end lay_out_section
 private[juicer] unpaginated(section: squiggly.Value, url: squiggly.Value) -> squiggly.Value =
     with_paginator(section, squiggly.new_list(), 1, 1, n -> squiggly.text_of(url))
 
-private section_slices(config: Config, p: Described, section: Section, pages: Buf[&Described],
+private section_slices(at: Local, p: Described, section: Section, pages: Buf[&Described],
                        warnings: Buf[string]) -> Result[Buf[Slice], BuildError]
-    val listed = listed_pages(section, pages, sort_by(config, p, warnings)?)
-    val size = page_size(config, p, warnings)?
+    val listed = listed_pages(section, pages, sort_by(at, p, warnings)?)
+    val size = page_size(at, p, warnings)?
     val base = squiggly.text_of(p.record.get("url").expect("a page's address"))
     val total = if size == 0 || listed.is_empty() then 1 else (listed.len() + size - 1) / size
     val out: Buf[Slice] = buf()
@@ -911,10 +1086,10 @@ private sort_named(name: string) -> Option[SortBy] = name match
 
 private const SORTS = "'weight', 'date' or 'title'"
 
-private sort_by(config: Config, p: Described, warnings: Buf[string]) -> Result[SortBy, BuildError]
-    val usual = sort_named(config.settings.text("sortBy", "weight")?) match
+private sort_by(at: Local, p: Described, warnings: Buf[string]) -> Result[SortBy, BuildError]
+    val usual = sort_named(at.text("sortBy", "weight")?) match
         Some(s) -> s
-        None -> return Err(config.settings.wrong("sortBy", s"'sortBy' must be $SORTS"))
+        None -> return Err(at.wrong("sortBy", s"'sortBy' must be $SORTS"))
 
     p.parsed.front.get("sortBy").unwrap_or(squiggly.Null) match
         squiggly.Null -> Ok(usual)
@@ -928,10 +1103,8 @@ private sort_by(config: Config, p: Described, warnings: Buf[string]) -> Result[S
             Ok(named.unwrap_or(usual))
 end sort_by
 
-private page_size(config: Config, p: Described, warnings: Buf[string]) -> Result[usize, BuildError]
-    val usual = config.settings.number("paginate", 10)?
-
-    if usual < 0 then return Err(config.settings.wrong("paginate", "'paginate' cannot be less than 0"))
+private page_size(at: Local, p: Described, warnings: Buf[string]) -> Result[usize, BuildError]
+    val usual = at.count("paginate", 10)?
 
     p.parsed.front.get("paginate").unwrap_or(squiggly.Null) match
         squiggly.Null -> Ok(usize(usual))

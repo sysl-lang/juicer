@@ -778,3 +778,172 @@ collections_in_shortcodes()
     page(f, "a.md", "A", "tags: [one, two]\n")
     built(f)
     has(f.out("index.html"), "<b>one</b><b>two</b>")
+
+// ## Languages
+
+private val TWO = "languages = [\"en\", \"fr\"]\ndefaultLanguageInRoot = true\n"
+
+// A site in English, at the top, and French, with a page of each tagged `web`.
+private two_languages(folder: string, settings: string = TWO) -> Fixture
+    val f = empty_fixture()
+
+    f.write("site.toml", "title = \"S\"\nbaseURL = \"http://x\"\n")
+    f.write("zz.toml", settings)
+    layout(f, "folder", folder)
+    layout(f, "file", "x")
+    page(f, "en/_index.md", "Home")
+    page(f, "fr/_index.md", "Accueil")
+    page(f, "en/a.md", "A", "tags: [web, english]\nauthor: ed\ndate: 2024-03-01\nseries: S\n")
+    page(f, "fr/a.md", "Fa", "tags: [web, vin]\nauthor: ed\ndate: 2024-04-01\nseries: S\n")
+    f
+end two_languages
+
+@test("each language has collections of its own pages, at its own addresses")
+collections_by_language()
+    val f = two_languages("{{ for t <- .site.tags }}{{ t.name }}={{ t.count }}{{ t.url }};{{ end }}|{{ for p <- .site.posts }}{{ p.title }}{{ end }}|" +
+                          "{{ .site.authorsPath }}{{ for a <- .site.authors }}{{ a.count }}{{ a.url }}{{ end }}|" +
+                          "{{ for y <- .site.pagesByYear }}{{ y.count }}{{ end }}", TWO + "dateArchives = true\n" + PEOPLE)
+
+    defer f.remove()
+
+    layout(f, "tag-list", TERMS)
+    layout(f, "tag-page", TITLES)
+    layout(f, "author-page", "{{ for p <- .author.pages }}{{ p.title }}{{ end }}")
+    layout(f, "date-month", "{{ for p <- .pages }}{{ p.title }}{{ end }}")
+    layout(f, "date-year", "{{ for m <- .months }}{{ m.url }}{{ end }}")
+    layout(f, "file", "{{ .page.series.total }}")
+    built(f)
+    assert_eq(f.out("index.html"), "english=1/tags/english/;web=1/tags/web/;|A|/authors/1/authors/ed/|1")
+    assert_eq(f.out("fr/index.html"), "vin=1/fr/tags/vin/;web=1/fr/tags/web/;|Fa|/fr/authors/1/fr/authors/ed/|1")
+    assert_eq(f.out("tags/web/index.html"), "A;")
+    assert_eq(f.out("fr/tags/web/index.html"), "Fa;")
+    assert_eq(f.out("fr/tags/index.html"), "vin=1;web=1;")
+    assert_eq(f.out("fr/authors/ed/index.html"), "Fa")
+    assert_eq(f.out("fr/2024/index.html"), "/fr/2024/04/")
+    assert_eq(f.out("fr/2024/04/index.html"), "Fa")
+    assert_eq(f.out("fr/a/index.html"), "1")
+    assert(!f.has("2024/04") && !f.has("tags/vin") && !f.has("fr/tags/english"))
+end collections_by_language
+
+@test("a collection's page has its title, address and language, and the same page in other languages")
+list_translations()
+    val f = two_languages("x")
+
+    defer f.remove()
+
+    layout(f, "tag-page", "{{ .page.title }} {{ .page.url }} {{ .page.permalink }} {{ .page.lang }}|" +
+                          "{{ for t <- .page.translations }}{{ t.lang }}{{ t.url }}{{ end }}|" +
+                          "{{ for l <- .page.languages }}{{ l.lang }}{{ l.url }}{{ if l.current }}*{{ end }};{{ end }}|{{ relLangURL '/a/' }}")
+    built(f)
+    assert_eq(f.out("tags/web/index.html"), "web /tags/web/ http://x/tags/web/ en|fr/fr/tags/web/|en/tags/web/*;fr/fr/tags/web/;|/a/")
+    assert_eq(f.out("fr/tags/web/index.html"), "web /fr/tags/web/ http://x/fr/tags/web/ fr|en/tags/web/|en/tags/web/;fr/fr/tags/web/*;|/fr/a/")
+    assert_eq(f.out("fr/tags/vin/index.html"), "vin /fr/tags/vin/ http://x/fr/tags/vin/ fr||en/;fr/fr/tags/vin/*;|/fr/a/")
+end list_translations
+
+@test("a language's layout is used for its collections, and a page is not a translation if it has no layout")
+list_layouts_by_language()
+    val f = two_languages("x")
+
+    defer f.remove()
+
+    f.write("layouts/fr/tag-page.html", "FR{{ .page.translations.length }}")
+    built(f)
+    assert_eq(f.out("fr/tags/web/index.html"), "FR0")
+    assert(!f.has("tags/web"))
+    layout(f, "tag-page", "ANY{{ .page.translations.length }}")
+    built(f)
+    assert_eq(f.out("fr/tags/web/index.html"), "FR1")
+    assert_eq(f.out("tags/web/index.html"), "ANY1")
+
+@test("a language may have settings of its own for its collections, and not taxonomies")
+collection_settings_by_language()
+    val more = "sortBy = \"title\"\npaginate = 1\nauthorsPath = \"equipe\"\ncalendarMonths = 1\n"
+    val f = two_languages("{{ for p <- .section.paginator.pages }}{{ p.title }}{{ end }}/{{ .section.paginator.total }}{{ .site.authorsPath }}" +
+                          "{{ .site.calendar.length }}{{ for a <- .site.authors }}{{ a.name }}{{ end }}",
+                          TWO + PEOPLE + "[languageSettings.fr]\n" + more + "[[languageSettings.fr.authors]]\nid = \"ed\"\nname = \"Edouard\"\n")
+
+    defer f.remove()
+
+    page(f, "en/b.md", "B")
+    page(f, "fr/b.md", "Ab")
+    layout(f, "author-page", "{{ .author.name }}")
+    built(f)
+    assert_eq(f.out("index.html"), "AB/1/authors/12Ed")
+    assert_eq(f.out("fr/index.html"), "Ab/2/fr/equipe/1Edouard")
+    assert_eq(f.out("fr/page/2/index.html"), "Fa/2/fr/equipe/1Edouard")
+    assert_eq(f.out("fr/equipe/ed/index.html"), "Edouard")
+    f.write("zz.toml", TWO + "[languageSettings.fr]\npaginate = -1\n")
+    assert_eq(f.build(), "zz.toml:4: 'paginate' cannot be less than 0")
+    f.write("zz.toml", TWO + "[languageSettings.fr.taxonomies]\nx = \"xs\"\n")
+    has(f.build(), "'taxonomies' is for the whole site")
+end collection_settings_by_language
+
+@test("a page in no language goes with the default language's collections, which the whole site shows")
+collections_and_no_language()
+    val f = two_languages("{{ for t <- .site.tags }}{{ t.name }}{{ t.count }}{{ t.url }};{{ end }}", "languages = [\"en\", \"fr\"]\n")
+
+    defer f.remove()
+
+    page(f, "_index.md", "Choose")
+    page(f, "about.md", "About", "tags: web\n")
+    layout(f, "tag-page", TITLES)
+    built(f)
+    assert_eq(f.out("index.html"), "web2/en/tags/web/;english1/en/tags/english/;")
+    assert_eq(f.out("en/index.html"), "web2/en/tags/web/;english1/en/tags/english/;")
+    assert_eq(f.out("en/tags/web/index.html"), "A;About;")
+
+@test("the events of a language are those of its own section")
+site_events_by_language()
+    val f = two_languages("{{ for e <- .site.events }}{{ e.title }}{{ end }}")
+
+    defer f.remove()
+
+    page(f, "en/events/e.md", "Party", "date: 2027-01-01\n")
+    page(f, "fr/events/e.md", "Fete", "date: 2027-01-01\n")
+    built(f)
+    assert_eq(f.out("index.html"), "Party")
+    assert_eq(f.out("fr/index.html"), "Fete")
+
+@test("the pages of collections are in the sitemap, with the same page in other languages")
+lists_in_sitemap()
+    val f = two_languages("{{ .section.paginator.current }}", TWO + "paginate = 1\n")
+
+    defer f.remove()
+
+    page(f, "en/b.md", "B")
+    layout(f, "tag-page", "x")
+    built(f)
+
+    val s = f.out("sitemap.xml")
+
+    has(s, "<loc>http://x/fr/tags/vin/</loc>")
+    has(s, "<loc>http://x/tags/web/</loc>")
+    has(s, "hreflang=\"fr\" href=\"http://x/fr/tags/web/\"")
+    lacks(s, "hreflang=\"en\" href=\"http://x/tags/english/\"")
+    assert(f.has("page/2/index.html"))
+    lacks(s, "/page/2/")
+end lists_in_sitemap
+
+@test("each term that has a page has a feed beside it, in its language, unless the site has none")
+term_feeds()
+    val f = two_languages("x", TWO + "htmlDir = \"html\"\n[languageSettings.fr]\ntitle = \"Le S\"\n")
+
+    defer f.remove()
+
+    page(f, "en/b.md", "B", "tags: web\ndate: 2024-05-01\n")
+    layout(f, "tag-page", "x")
+    f.write("content/en/c.md", "---\ntitle: C\n---\n[feed](/tags/web/feed.xml)\n")
+    assert_eq(warned(f), "")
+
+    val en = f.out("tags/web/feed.xml")
+
+    has(en, "<title>S · web</title>")
+    has(en, "http://x/tags/web/feed.xml")
+    assert(en.index_of("<title>B</title>").unwrap() < en.index_of("<title>A</title>").unwrap())
+    lacks(en, "Fa")
+    has(f.out("html/fr/tags/web/feed.xml"), "<title>Le S · web</title>")
+    assert(f.has("html/fr/tags/web/index.html"))
+    f.write("zz.toml", TWO + "feeds = false\n")
+    built(f)
+    assert(!f.has("tags/web/feed.xml"))
+end term_feeds

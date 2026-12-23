@@ -1,0 +1,81 @@
+module sh.sysl.juicer
+
+import sh.sysl.squiggly
+import sysl.buf.{Buf, buf}
+import sysl.container.{Map, Set, map, set}
+import sysl.encoding.{Percent, percent_string}
+import sysl.path.{extension, join, normalize, parent}
+
+// The files that stand beside pages: images, attachments and the like. They are published at the
+// address of their section under the names they have on disk, so `content/trip/map.png` is
+// `/trip/map.png`, and belong to the directory rather than to one page in it. They are published if any
+// page of the directory is, so that those of a draft, or of a page not yet due, stay unpublished with it.
+
+/** A file beside a page, and where it goes. */
+private[juicer] struct PlacedAsset
+    asset: Asset
+
+    /** Its address in the site, encoded as a link has it, not counting the path of `baseURL`. */
+    url: string
+
+    /** Its file in the destination. */
+    file: string
+
+/** The files there are to publish. */
+private[juicer] struct Bundles
+    files: Buf[PlacedAsset]
+    private by_section: Map[string, squiggly.Value]
+
+    /** The files of a section as templates see them, in `.page.assets` and `.section.assets`: a list of
+     * `{name, url, ext}` by name, `ext` in small letters and without its dot.
+     */
+    listed(self, section: []const string) -> squiggly.Value =
+        self.by_section.get(section.join("/")).unwrap_or(squiggly.new_list())
+end Bundles
+
+/** Place the files beside the pages that are published. Two in one place, or one at the address of a
+ * page, are an error naming both.
+ */
+private[juicer] place_assets(config: Config, assets: []const Asset, pages: Buf[&Placed]) -> Result[Bundles, BuildError]
+    val at = address(config.base_url)
+    val published: Set[string] = set()
+    val taken: Map[string, string] = map()
+    val files: Buf[PlacedAsset] = buf()
+    val lists: Map[string, squiggly.Value] = map()
+
+    for p in pages
+        val file = p.parsed.page.path
+
+        _ = published.add(parent(file).unwrap_or(""))
+        taken.put(bare(p.place.url), file)
+
+    for a in assets
+        if !published.has(parent(a.path).unwrap_or("")) then continue
+
+        val dir = section_address(config, a.section)
+        val place = dir + a.name
+
+        taken.get(place) match
+            Some(rival) ->
+                return Err(mistake_in(a.path, s"this file and '${path_from(config.source, rival)}' both come out at '$place'"))
+            None -> taken.put(place, a.path)
+
+        val url = dir + percent_string(a.name.bytes, Percent.Component)
+        val file = join(dir.trim_matches("/"), a.name)
+
+        // Where the pages of its section are.
+        files.push(PlacedAsset(a, url, if a.section.len > 0 then normalize(join(config.html_dir, file)) else file))
+
+        val key = a.section.join("/")
+        val list = lists.get(key).unwrap_or(squiggly.new_list())
+        val item = squiggly.new_obj()
+
+        item.put("name", squiggly.Str(a.name))
+        item.put("url", squiggly.Str(at.path_to(url)))
+        item.put("ext", squiggly.Str(extension(a.name).unwrap_or("").to_lower()))
+        list.push(item)
+        lists.put(key, list)
+    end for
+
+    Ok(Bundles(files, lists))
+end place_assets
