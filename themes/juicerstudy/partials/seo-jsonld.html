@@ -18,7 +18,7 @@
   "@context": "https://schema.org",
   "@type": "WebSite",
   "name": "{{ jsonStr .site.title }}",
-  "url": "{{ relURL '/' }}"{{ if .site.description }},
+  "url": "{{ absURL '/' }}"{{ if .site.description }},
   "description": "{{ jsonStr .site.description }}"{{ end }}
 }
 </script>
@@ -32,7 +32,7 @@
   "datePublished": "{{ jsonStr .page.dateISO }}"{{ end }}{{ if .page.summary }},
   "description": "{{ jsonStr .page.summary }}"{{ end }}{{ if .page.author }}{{ if .page.author.name }},
   "author": { "@type": "Person", "name": "{{ jsonStr .page.author.name }}" }{{ end }}{{ end }}{{ if .page.image }},
-  "image": "{{ jsonStr .page.image }}"{{ end }},
+  "image": "{{ jsonStr (absURL .page.image) }}"{{ end }},
   "mainEntityOfPage": "{{ jsonStr .page.permalink }}"
 }
 </script>

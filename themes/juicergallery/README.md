@@ -1,6 +1,6 @@
 # juicergallery
 
-Photo-first gallery / portfolio theme for [juicer](https://github.com/edadma/juicer). Showcases the new image-variants pipeline that landed in juicer 0.x — every photo is rendered through `imageVariants`, so the browser pulls the smallest variant that fits the viewport.
+Photo-first gallery / portfolio theme for [juicer](https://github.com/sysl-lang/juicer). Showcases the new image-variants pipeline that landed in juicer 0.x — every photo is rendered through `imageVariants`, so the browser pulls the smallest variant that fits the viewport.
 
 ## Shape
 

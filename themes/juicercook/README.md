@@ -1,6 +1,6 @@
 # juicercook
 
-Recipe-site theme for [juicer](https://github.com/edadma/juicer). Each recipe is a single markdown file with a structured frontmatter block — title, servings, prep/cook time (ISO 8601 durations), ingredients list, instructions list — that renders into a card-style layout and a schema.org `Recipe` JSON-LD block for Google's recipe-rich-results pipeline.
+Recipe-site theme for [juicer](https://github.com/sysl-lang/juicer). Each recipe is a single markdown file with a structured frontmatter block — title, servings, prep/cook time (ISO 8601 durations), ingredients list, instructions list — that renders into a card-style layout and a schema.org `Recipe` JSON-LD block for Google's recipe-rich-results pipeline.
 
 ## Shape
 

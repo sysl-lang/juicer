@@ -276,7 +276,7 @@ and emit the right embed HTML.
 ```toml
 [comments]
 provider = "giscus"
-repo     = "edadma/juicer"
+repo     = "sysl-lang/juicer"
 repoId   = "R_kgDOXXXXXX"
 category = "Announcements"
 categoryId = "DIC_kwDOXXXXXX"

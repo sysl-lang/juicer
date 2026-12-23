@@ -16,7 +16,7 @@ Pick a page from the sidebar to read on. Highlights:
 ## How this example is laid out
 
 ```
-docs-site/
+handrolled-docs/
 ├── site.toml              # site metadata + nav
 ├── content/
 │   ├── _index.md          # this page
@@ -25,9 +25,8 @@ docs-site/
 │       ├── quickstart.md
 │       └── cheatsheet.md
 ├── layouts/_default/
-│   ├── baseof.html        # outer chrome (wraps every page)
-│   ├── folder.html        # content for `_index.md` pages
-│   └── file.html          # content for individual pages
+│   ├── folder.html        # the whole page for `_index.md` files
+│   └── file.html          # the whole page for any other
 ├── partials/
 │   ├── nav.html           # sidebar
 │   └── footer.html        # site footer

@@ -547,3 +547,10 @@ Made on the maintainer's behalf on 2026-12-22 and open to review; any of them ca
 | TP4 | These themes style GitHub's alerts with one rule and one colour for each kind, mixed for border and ground | They had no styles for them | A copy of the rules of `juicerdocs`, with its icons |
 | TP5 | A post with highlighted code may show a shorter reading time than before | The Scala juicer counts each coloured piece of code as a word | – |
 | TP6 | The calendar of `juicerchurch` says `December` | The released Scala binary says `M12`, as it has no names of months | – |
+
+<!-- themes-books -->
+| TB1 | `juicerstudy` styles GitHub's alerts as TS5 does, and its `figure` keeps a picture's shape | The Scala version shows alerts as plain paragraphs and stretches a picture whose size is written on it | – |
+| TB2 | The searches of `juicerstudy` and `juicerwiki` show the pages of the reader's language and those in none, and the name of the site leads to the home page of that language | As in `juicerdocs` (T9) | – |
+| TB3 | `juicerwiki` styles GitHub's alerts as TS5 does. The Scala version shows them as plain paragraphs | A reader could not tell a warning from the text | – |
+| TB4 | The addresses that `juicerstudy` and `juicerwiki` give to search engines are whole ones (TS4) | – | – |
+| TB5 | A template has `.toc.headings`, the same list as `.tocList` | The documentation names it, and a site's own layouts may use it | Leaving it out, which shows an empty list without a word |

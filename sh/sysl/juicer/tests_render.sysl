@@ -207,6 +207,8 @@ contents_of_page()
               "({{ for t <- s.sub }}{{ t.id }}{{ end }}){{ end }}){{ end }}"
 
     assert_eq(home(all, text), "3one(Two <em>x</em>/Two x(three))3four()")
+    assert_eq(home(all.replace_all(".tocList", ".toc.headings"), text), home(all, text))
+    assert_eq(home("{{ if .toc.headings }}yes{{ else }}no{{ end }}", "Text."), "no")
     assert_eq(home("{{ for h <- .sub }}{{ h.id }};{{ end }}", text), "two-x;")
     assert_eq(home("{{ if .sub }}yes{{ else }}no{{ end }}{{ if .tocList }}yes{{ else }}no{{ end }}", "Text."), "nono")
 end contents_of_page
