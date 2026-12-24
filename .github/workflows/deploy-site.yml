@@ -5,8 +5,9 @@ name: Deploy site
 on:
   workflow_call:
 
-permissions:
-  contents: read
+# The job names the permissions it needs. A default here would be asked of the callers too, and GitHub does
+# not start a workflow whose call asks for more than it gives.
+permissions: {}
 
 jobs:
   deploy:
