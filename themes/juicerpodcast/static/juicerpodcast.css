@@ -41,25 +41,36 @@
   --transition: 0.18s ease;
 }
 
-[data-theme="dark"] {
-  --brand:        var(--derived-brand, #d5cdec);
-  --brand-strong: var(--derived-brand-strong, #ffffff);
-  --brand-soft:   var(--derived-brand-soft, rgba(213, 205, 236, 0.16));
-  --accent:       var(--derived-accent, #ff8e7a);
-  --accent-soft:  rgba(255, 142, 122, 0.18);
-  --on-accent:    var(--derived-on-accent, white);
+/* The dark palette is for screens only: paper is light. */
+@media screen {
+  [data-theme="dark"] {
+    --brand:        var(--derived-brand, #d5cdec);
+    --brand-strong: var(--derived-brand-strong, #ffffff);
+    --brand-soft:   var(--derived-brand-soft, rgba(213, 205, 236, 0.16));
+    --accent:       var(--derived-accent, #ff8e7a);
+    --accent-soft:  rgba(255, 142, 122, 0.18);
+    --on-accent:    #0a0a0a;
 
-  --bg:           #14102a;
-  --bg-soft:      #1a153a;
-  --surface:      #1a153a;
-  --surface-soft: #211a47;
-  --ink:          #ece8f5;
-  --ink-soft:     #b8b1ce;
-  --ink-faint:    #8c8499;
-  --rule:         #2a234e;
-  --rule-soft:    #211a47;
+    --bg:           #14102a;
+    --bg-soft:      #1a153a;
+    --surface:      #1a153a;
+    --surface-soft: #211a47;
+    --ink:          #ece8f5;
+    --ink-soft:     #b8b1ce;
+    --ink-faint:    #8c8499;
+    --rule:         #2a234e;
+    --rule-soft:    #211a47;
 
-  --shadow-md:    0 8px 22px -6px rgba(0, 0, 0, 0.55);
+    --shadow-md:    0 8px 22px -6px rgba(0, 0, 0, 0.55);
+  }
+
+  /* A site's own accent may be of any lightness. The words on it are near-black
+     on a light one and white on a dark one, whichever is read better. */
+  @supports (color: lab(from red clamp(min(2.74, l - 49.5), (49.5 - l) * 1000000, 100) 0 0)) {
+    [data-theme="dark"] {
+      --on-accent: lab(from var(--accent) clamp(min(2.74, l - 49.5), (49.5 - l) * 1000000, 100) 0 0 / 1);
+    }
+  }
 }
 
 /* ============================================================
@@ -531,11 +542,13 @@ p { margin: 0 0 1em 0; }
 .juicerpodcast-main .markdown-alert-important { --alert: #6d28d9; }
 .juicerpodcast-main .markdown-alert-warning   { --alert: #854d0e; }
 .juicerpodcast-main .markdown-alert-caution   { --alert: #b91c1c; }
-[data-theme="dark"] .juicerpodcast-main .markdown-alert-note      { --alert: #60a5fa; }
-[data-theme="dark"] .juicerpodcast-main .markdown-alert-tip       { --alert: #4ade80; }
-[data-theme="dark"] .juicerpodcast-main .markdown-alert-important { --alert: #a78bfa; }
-[data-theme="dark"] .juicerpodcast-main .markdown-alert-warning   { --alert: #facc15; }
-[data-theme="dark"] .juicerpodcast-main .markdown-alert-caution   { --alert: #f87171; }
+@media screen {
+  [data-theme="dark"] .juicerpodcast-main .markdown-alert-note      { --alert: #60a5fa; }
+  [data-theme="dark"] .juicerpodcast-main .markdown-alert-tip       { --alert: #4ade80; }
+  [data-theme="dark"] .juicerpodcast-main .markdown-alert-important { --alert: #a78bfa; }
+  [data-theme="dark"] .juicerpodcast-main .markdown-alert-warning   { --alert: #facc15; }
+  [data-theme="dark"] .juicerpodcast-main .markdown-alert-caution   { --alert: #f87171; }
+}
 @media print {
   .juicerpodcast-main .markdown-alert { break-inside: avoid; }
 }

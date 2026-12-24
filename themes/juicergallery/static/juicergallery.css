@@ -46,25 +46,28 @@
   --transition: 0.18s ease;
 }
 
-[data-theme="dark"] {
-  --brand:        var(--derived-brand, #f3f1ec);
-  --brand-strong: var(--derived-brand-strong, #ffffff);
-  --brand-soft:   var(--derived-brand-soft, rgba(243, 241, 236, 0.16));
-  --accent:       var(--derived-accent, #f59e0b);
-  --accent-soft:  rgba(245, 158, 11, 0.18);
+/* The dark palette is for screens only: paper is light. */
+@media screen {
+  [data-theme="dark"] {
+    --brand:        var(--derived-brand, #f3f1ec);
+    --brand-strong: var(--derived-brand-strong, #ffffff);
+    --brand-soft:   var(--derived-brand-soft, rgba(243, 241, 236, 0.16));
+    --accent:       var(--derived-accent, #f59e0b);
+    --accent-soft:  rgba(245, 158, 11, 0.18);
 
-  --bg:           #121110;
-  --bg-soft:      #1a1816;
-  --surface:      #1a1816;
-  --surface-soft: #1f1d1a;
-  --ink:          #f3f1ec;
-  --ink-soft:     #c7c2b3;
-  --ink-faint:    #8a8678;
-  --rule:         #2a2724;
-  --rule-soft:    #221f1c;
+    --bg:           #121110;
+    --bg-soft:      #1a1816;
+    --surface:      #1a1816;
+    --surface-soft: #1f1d1a;
+    --ink:          #f3f1ec;
+    --ink-soft:     #c7c2b3;
+    --ink-faint:    #8a8678;
+    --rule:         #2a2724;
+    --rule-soft:    #221f1c;
 
-  --shadow-sm:    0 1px 2px 0 rgba(0, 0, 0, 0.30);
-  --shadow-md:    0 8px 24px -6px rgba(0, 0, 0, 0.55);
+    --shadow-sm:    0 1px 2px 0 rgba(0, 0, 0, 0.30);
+    --shadow-md:    0 8px 24px -6px rgba(0, 0, 0, 0.55);
+  }
 }
 
 /* ============================================================
@@ -483,11 +486,13 @@ p { margin: 0 0 1em 0; }
 .markdown-alert-important { --alert: #6f1f9e; }
 .markdown-alert-warning   { --alert: #854d0e; }
 .markdown-alert-caution   { --alert: #b91c1c; }
-[data-theme="dark"] .markdown-alert           { --alert: #60a5fa; }
-[data-theme="dark"] .markdown-alert-tip       { --alert: #4ade80; }
-[data-theme="dark"] .markdown-alert-important { --alert: #c084fc; }
-[data-theme="dark"] .markdown-alert-warning   { --alert: #facc15; }
-[data-theme="dark"] .markdown-alert-caution   { --alert: #f87171; }
+@media screen {
+  [data-theme="dark"] .markdown-alert           { --alert: #60a5fa; }
+  [data-theme="dark"] .markdown-alert-tip       { --alert: #4ade80; }
+  [data-theme="dark"] .markdown-alert-important { --alert: #c084fc; }
+  [data-theme="dark"] .markdown-alert-warning   { --alert: #facc15; }
+  [data-theme="dark"] .markdown-alert-caution   { --alert: #f87171; }
+}
 @media print {
   .markdown-alert { background: none; break-inside: avoid; }
 }

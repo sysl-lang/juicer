@@ -215,6 +215,10 @@ A page with `layout: calendar`, at `content/calendar.md`, shows
 `.site.calendar`, one grid for each month. The topbar and the home page
 link to `/calendar/` when it is there.
 
+An event stands in its day with its time and up to three lines of its
+title. The whole title is on the event's own page, and is shown under the
+pointer. On a narrow screen the time is left out.
+
 ## Going beyond config
 
 Drop a file with the same path under your own site to override anything in the theme — this is the ordinary [theme overlay](/concepts/themes/) pattern:

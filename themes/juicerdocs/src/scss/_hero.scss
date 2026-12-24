@@ -235,8 +235,10 @@
   background: var(--brand-strong);
   color: #ffffff;
 }
-[data-theme="dark"] .juicer-btn-primary { color: #0a0a0a; }
-[data-theme="dark"] .juicer-btn-primary:hover { color: #0a0a0a; }
+@media screen {
+  [data-theme="dark"] .juicer-btn-primary { color: #0a0a0a; }
+  [data-theme="dark"] .juicer-btn-primary:hover { color: #0a0a0a; }
+}
 
 .juicer-btn-secondary {
   background: var(--surface);

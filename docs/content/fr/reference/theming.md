@@ -56,14 +56,28 @@ teinte et se lit sur le fond sombre. Il en va de même pour les quatre autres :
 | `brandSoft`               | un léger voile de sa teinte, puisque c'est un fond |
 
 Une couleur vive y perd un peu de sa force. Une couleur déjà claire reste telle
-quelle. juicerlanding et juicerpodcast écrivent aussi en sombre le texte de leurs
-boutons, là où il est posé sur une telle nuance.
+quelle.
 
-Une clé en `Dark` prend la place de la nuance, et une règle `[data-theme="dark"]`
+En mode sombre, le texte des boutons de juicerlanding et de juicerpodcast est sombre
+sur une couleur claire et blanc sur une couleur sombre, où que vous la définissiez.
+Celui de la bande finale de juicerlanding y est toujours sombre : un `brandDark` ou un
+`brandStrongDark` trop sombre pour lui est donc plus clair sur la bande.
+
+Une clé en `Dark` prend la place de la nuance, et une règle `:root[data-theme="dark"]`
 dans une feuille de style à vous aussi. Les navigateurs d'avant les couleurs
 relatives de CSS (Chrome 119, Safari 16.4, Firefox 128) montrent la couleur sombre du
 thème. Un jeton que vous ne définissez sous aucune des deux formes garde la valeur du
 thème dans les deux modes.
+
+Une page imprimée depuis le mode sombre a la palette claire. Mettez les règles sombres
+d'une feuille de style à vous dans `@media screen { … }`, comme le font les thèmes,
+sans quoi elles valent aussi pour le papier :
+
+```css
+@media screen {
+  :root[data-theme="dark"] { --bg: #101418; }
+}
+```
 
 ### Jetons de typographie
 

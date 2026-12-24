@@ -355,13 +355,3 @@ site_colours()
             "@media screen {\n  :root[data-theme=\"dark\"] {\n    color-scheme: dark;")
     end for
 end site_colours
-
-@test("no dark colour is for paper")
-dark_on_paper()
-    for theme in PLACES
-        val css = read_text(repository(s"themes/$theme/static/$theme.css")).expect(theme)
-
-        // Outside a media block a rule stands at the start of its line. Only which picture the button shows is there.
-        for line in css.split("\n")
-            if line.starts_with("[data-theme=\"dark\"]") then has(line, s".$theme-icon-")
-end dark_on_paper

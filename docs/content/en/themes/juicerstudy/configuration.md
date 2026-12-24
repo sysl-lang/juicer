@@ -216,9 +216,11 @@ The `<head>` partial emits a `<style>` block immediately after
   --brand-strong: #334155;   /* from juicerstudy.brandStrong */
   /* ... */
 }
-:root[data-theme="dark"] {
-  --brand:        #94a3b8;   /* from juicerstudy.brandDark */
-  /* ... */
+@media screen {
+  :root[data-theme="dark"] {
+    --brand:      #94a3b8;   /* from juicerstudy.brandDark */
+    /* ... */
+  }
 }
 ```
 

@@ -31,7 +31,7 @@
         <ul class="juicerchurch-month-cell-events">
           {{ for e <- c.events }}
           <li class="juicerchurch-month-cell-event{{ if e.recurring }} is-recurring{{ end }}">
-            <a href="{{ e.url }}">
+            <a href="{{ e.url }}" title="{{ if e.eventTime }}{{ htmlEscape e.eventTime }} {{ end }}{{ htmlEscape (plainify e.title) }}">
               {{ if e.eventTime }}<time class="juicerchurch-month-cell-time">{{ e.eventTime }}</time>{{ end }}
               <span class="juicerchurch-month-cell-title">{{ e.title }}</span>
             </a>

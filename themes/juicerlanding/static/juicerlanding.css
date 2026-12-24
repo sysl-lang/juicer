@@ -24,6 +24,9 @@
   --leaf:         #10b981;          /* emerald-500 — checks/success */
   --on-brand:        white;         /* words on --brand */
   --on-brand-strong: white;         /* words on --brand-strong */
+  --band-from: var(--brand-strong); /* the closing band, from its one corner … */
+  --band-to:   var(--brand);        /* … to the other */
+  --on-band:   var(--on-brand);     /* words on the band */
 
   /* Surfaces */
   --bg:           #ffffff;
@@ -64,35 +67,52 @@
   --transition:  0.18s ease;
 }
 
-[data-theme="dark"] {
-  --brand:        var(--derived-brand, #818cf8);  /* indigo-400 — lifted for dark */
-  --brand-strong: var(--derived-brand-strong, #c7d2fe);  /* indigo-200 */
-  --brand-soft:   var(--derived-brand-soft, rgba(129, 140, 248, 0.12));
-  --accent:       var(--derived-accent, #fbbf24);  /* amber-400 */
-  --leaf:         var(--derived-leaf, #34d399);  /* emerald-400 */
-  --on-brand:        var(--derived-on-brand, white);
-  --on-brand-strong: var(--derived-on-brand-strong, white);
+/* The dark palette is for screens only: paper is light. */
+@media screen {
+  [data-theme="dark"] {
+    --brand:        var(--derived-brand, #818cf8);  /* indigo-400 — lifted for dark */
+    --brand-strong: var(--derived-brand-strong, #c7d2fe);  /* indigo-200 */
+    --brand-soft:   var(--derived-brand-soft, rgba(129, 140, 248, 0.12));
+    --accent:       var(--derived-accent, #fbbf24);  /* amber-400 */
+    --leaf:         var(--derived-leaf, #34d399);  /* emerald-400 */
+    --on-brand:        #0a0a0a;
+    --on-brand-strong: #0a0a0a;
+    --on-band:         #0a0a0a;
 
-  --bg:           #0b1120;          /* slate-950-ish */
-  --bg-soft:      #0f172a;          /* slate-900 */
-  --surface:      #111c33;          /* slightly lifted from bg */
-  --surface-soft: #1e293b;          /* slate-800 */
-  --ink:          #e2e8f0;          /* slate-200 */
-  --ink-soft:     #cbd5e1;          /* slate-300 */
-  --ink-faint:    #94a3b8;          /* slate-400 */
-  --rule:         #1e293b;
-  --rule-soft:    #1a2333;
+    --bg:           #0b1120;          /* slate-950-ish */
+    --bg-soft:      #0f172a;          /* slate-900 */
+    --surface:      #111c33;          /* slightly lifted from bg */
+    --surface-soft: #1e293b;          /* slate-800 */
+    --ink:          #e2e8f0;          /* slate-200 */
+    --ink-soft:     #cbd5e1;          /* slate-300 */
+    --ink-faint:    #94a3b8;          /* slate-400 */
+    --rule:         #1e293b;
+    --rule-soft:    #1a2333;
 
-  --code-bg:      #020617;          /* slate-950 — even darker than bg */
-  --code-bg-head: #0f172a;
-  --code-border:  #1e293b;
-  --code-ink:     #e2e8f0;
-  --code-comment: #64748b;
+    --code-bg:      #020617;          /* slate-950 — even darker than bg */
+    --code-bg-head: #0f172a;
+    --code-border:  #1e293b;
+    --code-ink:     #e2e8f0;
+    --code-comment: #64748b;
 
-  --shadow-sm:   0 1px 2px 0 rgba(0, 0, 0, 0.3);
-  --shadow-md:   0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
-  --shadow-lg:   0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
-  --shadow-glow: 0 0 0 4px rgba(129, 140, 248, 0.18);
+    --shadow-sm:   0 1px 2px 0 rgba(0, 0, 0, 0.3);
+    --shadow-md:   0 4px 6px -1px rgba(0, 0, 0, 0.4), 0 2px 4px -2px rgba(0, 0, 0, 0.3);
+    --shadow-lg:   0 10px 25px -5px rgba(0, 0, 0, 0.5), 0 8px 10px -6px rgba(0, 0, 0, 0.4);
+    --shadow-glow: 0 0 0 4px rgba(129, 140, 248, 0.18);
+  }
+
+  /* A site's own dark colours may be of any lightness. The words on a button
+     are near-black on a light one and white on a dark one, whichever is read
+     better. The closing band has two colours and one for its words, which are
+     always near-black here, so its two are made light enough for them. */
+  @supports (color: lab(from red clamp(min(2.74, l - 49.5), (49.5 - l) * 1000000, 100) 0 0)) {
+    [data-theme="dark"] {
+      --on-brand:        lab(from var(--brand) clamp(min(2.74, l - 49.5), (49.5 - l) * 1000000, 100) 0 0 / 1);
+      --on-brand-strong: lab(from var(--brand-strong) clamp(min(2.74, l - 49.5), (49.5 - l) * 1000000, 100) 0 0 / 1);
+      --band-from: oklch(from var(--brand-strong) max(l, 0.68) min(c, 0.16 + max(0, l - 0.68) * 99) h);
+      --band-to:   oklch(from var(--brand) max(l, 0.68) min(c, 0.16 + max(0, l - 0.68) * 99) h);
+    }
+  }
 }
 
 /* ============================================================
@@ -171,8 +191,10 @@ code, pre, kbd, samp {
   -webkit-backdrop-filter: saturate(140%) blur(12px);
   border-bottom: 1px solid var(--rule);
 }
-[data-theme="dark"] .juicerlanding-topbar {
-  background: rgba(11, 17, 32, 0.85);
+@media screen {
+  [data-theme="dark"] .juicerlanding-topbar {
+    background: rgba(11, 17, 32, 0.85);
+  }
 }
 
 .juicerlanding-topbar-inner {
@@ -300,25 +322,29 @@ code, pre, kbd, samp {
   color: var(--brand);
 }
 
-/* These two are for the band of --brand at the foot of the page. */
+/* These two are for the band at the foot of the page. */
 .juicerlanding-btn--inverse {
-  background: var(--on-brand);
-  color: var(--brand-strong);
+  background: var(--on-band);
+  color: var(--band-from);
 }
 .juicerlanding-btn--inverse:hover {
-  background: var(--derived-on-brand, var(--brand-soft));
-  color: var(--brand-strong);
+  background: var(--brand-soft);
+  color: var(--band-from);
+}
+/* `--brand-soft` is a thin tint in the dark palette, which would let the band through. */
+@media screen {
+  [data-theme="dark"] .juicerlanding-btn--inverse:hover { background: var(--on-band); }
 }
 
 .juicerlanding-btn--ghost {
   background: transparent;
-  color: var(--on-brand);
-  border-color: color-mix(in srgb, var(--on-brand) 30%, transparent);
+  color: var(--on-band);
+  border-color: color-mix(in srgb, var(--on-band) 30%, transparent);
 }
 .juicerlanding-btn--ghost:hover {
-  background: color-mix(in srgb, var(--on-brand) 12%, transparent);
-  color: var(--on-brand);
-  border-color: color-mix(in srgb, var(--on-brand) 50%, transparent);
+  background: color-mix(in srgb, var(--on-band) 12%, transparent);
+  color: var(--on-band);
+  border-color: color-mix(in srgb, var(--on-band) 50%, transparent);
 }
 
 /* ============================================================
@@ -364,8 +390,10 @@ code, pre, kbd, samp {
   padding: 5rem var(--gutter) 4rem;
   background: linear-gradient(180deg, var(--brand-soft) 0%, var(--bg) 100%);
 }
-[data-theme="dark"] .juicerlanding-hero {
-  background: linear-gradient(180deg, rgba(79, 70, 229, 0.12) 0%, var(--bg) 100%);
+@media screen {
+  [data-theme="dark"] .juicerlanding-hero {
+    background: linear-gradient(180deg, rgba(79, 70, 229, 0.12) 0%, var(--bg) 100%);
+  }
 }
 
 .juicerlanding-hero-inner {
@@ -388,8 +416,10 @@ code, pre, kbd, samp {
   margin: 0 0 1.25rem 0;
   letter-spacing: -0.01em;
 }
-[data-theme="dark"] .juicerlanding-hero-eyebrow {
-  color: var(--brand);
+@media screen {
+  [data-theme="dark"] .juicerlanding-hero-eyebrow {
+    color: var(--brand);
+  }
 }
 
 .juicerlanding-hero-headline {
@@ -506,10 +536,12 @@ code, pre, kbd, samp {
   filter: none;
 }
 /* A logo is drawn for a light page, so on a dark one its light and dark are swapped, under the pointer too. */
-[data-theme="dark"] .juicerlanding-trust-list img,
-[data-theme="dark"] .juicerlanding-trust-list a:hover img,
-[data-theme="dark"] .juicerlanding-trust-list li:hover img {
-  filter: grayscale(100%) invert(1);
+@media screen {
+  [data-theme="dark"] .juicerlanding-trust-list img,
+  [data-theme="dark"] .juicerlanding-trust-list a:hover img,
+  [data-theme="dark"] .juicerlanding-trust-list li:hover img {
+    filter: grayscale(100%) invert(1);
+  }
 }
 
 /* ============================================================
@@ -881,8 +913,8 @@ code, pre, kbd, samp {
    ============================================================ */
 .juicerlanding-final-cta {
   padding: 5rem var(--gutter);
-  background: linear-gradient(135deg, var(--brand-strong) 0%, var(--brand) 100%);
-  color: var(--on-brand);
+  background: linear-gradient(135deg, var(--band-from) 0%, var(--band-to) 100%);
+  color: var(--on-band);
   text-align: center;
 }
 .juicerlanding-final-cta-inner {
@@ -892,13 +924,13 @@ code, pre, kbd, samp {
 .juicerlanding-final-cta-title {
   font-size: 2.5rem;
   margin-bottom: 1rem;
-  color: var(--on-brand);
+  color: var(--on-band);
   letter-spacing: -0.025em;
 }
 .juicerlanding-final-cta-body {
   font-size: 1.1875rem;
   margin-bottom: 2rem;
-  color: color-mix(in srgb, var(--on-brand) 90%, transparent);
+  color: color-mix(in srgb, var(--on-band) 90%, transparent);
 }
 .juicerlanding-final-cta-actions {
   display: flex;
@@ -1090,11 +1122,13 @@ code, pre, kbd, samp {
 .markdown-alert-important { --alert: #6f1f9e; }
 .markdown-alert-warning   { --alert: #854d0e; }
 .markdown-alert-caution   { --alert: #b91c1c; }
-[data-theme="dark"] .markdown-alert           { --alert: #60a5fa; }
-[data-theme="dark"] .markdown-alert-tip       { --alert: #4ade80; }
-[data-theme="dark"] .markdown-alert-important { --alert: #c084fc; }
-[data-theme="dark"] .markdown-alert-warning   { --alert: #facc15; }
-[data-theme="dark"] .markdown-alert-caution   { --alert: #f87171; }
+@media screen {
+  [data-theme="dark"] .markdown-alert           { --alert: #60a5fa; }
+  [data-theme="dark"] .markdown-alert-tip       { --alert: #4ade80; }
+  [data-theme="dark"] .markdown-alert-important { --alert: #c084fc; }
+  [data-theme="dark"] .markdown-alert-warning   { --alert: #facc15; }
+  [data-theme="dark"] .markdown-alert-caution   { --alert: #f87171; }
+}
 @media print {
   .markdown-alert { background: none; break-inside: avoid; }
 }
