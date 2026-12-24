@@ -78,7 +78,7 @@ A table for the palette, the fonts and the sizes, with a logo for the topbar. Al
 | Key                      | Type   | Default     | What |
 |--------------------------|--------|-------------|------|
 | `juicerblog.brand`       | color  | `#c2410c`   | Primary brand color — links on hover, the bar beside a quotation, reading-progress bar |
-| `juicerblog.brandStrong` | color  | `#9a3412`   | Text of the series badge |
+| `juicerblog.brandStrong` | color  | `#9a3412`   | Text of the series badge, and in light mode of a tag under the pointer |
 | `juicerblog.brandSoft`   | color  | `#fed7aa`   | Background of the series badge, and of a tag under the pointer |
 | `juicerblog.accent`      | color  | `#4338ca`   | Default link color in prose (indigo-700 — readable against cream paper) |
 | `juicerblog.leaf`        | color  | `#16a34a`   | "Confirmation green" — the copy-button "Copied" flash |
@@ -91,6 +91,8 @@ A table for the palette, the fonts and the sizes, with a logo for the topbar. Al
 | `juicerblog.logo`        | string | (none)      | Path of a picture shown before the site's name in the topbar |
 
 Any CSS color expression works: hex, `rgb(...)`, `hsl(...)`, `oklch(...)`, named colors. Values are dropped into a `<style>` block in `<head>` after `juicerblog.css` and your `customCSS`, redefining the named CSS variables.
+
+In light mode `brand`, `brandStrong`, `accent` and `leaf` are [a deeper shade where they are the color of words](/reference/theming/#words-in-the-light-colours), if the color itself is too pale to read. Of the theme's own only `leaf` is.
 
 The dark palette has keys of its own. Where you set a light color and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue. The defaults are:
 

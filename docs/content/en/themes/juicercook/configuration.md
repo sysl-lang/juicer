@@ -157,6 +157,8 @@ url   = "/breads/"
 | `logo`        | unset                    | Path of a picture shown before the site's name in the topbar. |
 | `categories`  | unset                    | `{label, url}` entries, the chips above the home page's recipes. |
 
+In light mode `brand`, `brandStrong` and `accent` are [a deeper shade where they are the colour of words](/reference/theming/#words-in-the-light-colours) or the ground under them, if the colour itself is too pale to read. The theme's own `accent` is one of these.
+
 Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours). The key for `brandStrong` is `brandStrongDark`.
 
 Nothing in the theme has the colour of `brandSoft`, or of `leaf`. `brandSoft` sets `--brand-soft` (`#f4d9c4`; dark `rgba(255, 176, 133, 0.16)`) for a stylesheet of your own.

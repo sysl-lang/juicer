@@ -39,6 +39,30 @@
   --shadow-sm:  0 1px 2px 0 rgba(28, 22, 50, 0.05);
   --shadow-md:  0 8px 22px -6px rgba(28, 22, 50, 0.20);
   --transition: 0.18s ease;
+
+  /* The colours above as words, and as the ground of light words. They are the
+     same on paper, in the dark palette, and in a browser that cannot work the
+     deeper shades out. */
+  --brand-deep:        var(--brand);
+  --brand-strong-deep: var(--brand-strong);
+  --accent-deep:       var(--accent);
+}
+
+/* On a light screen words have to be deep enough to read, whatever colour the
+   theme or a site gives. A lighter colour is brought down to a CIE lightness of
+   43, its chroma in step with it, which is the same colour with less light: the
+   hue stays, and there is no shade that a screen cannot show. One that is deep
+   already stays as it is. */
+@media screen {
+  :root { --ink-faint: #6d687c; }
+
+  @supports (color: lch(from red min(l, 43) calc(c * min(1, 59 / (l + 16))) h)) {
+    :root {
+      --brand-deep:        lch(from var(--brand) min(l, 43) calc(c * min(1, 59 / (l + 16))) h);
+      --brand-strong-deep: lch(from var(--brand-strong) min(l, 43) calc(c * min(1, 59 / (l + 16))) h);
+      --accent-deep:       lch(from var(--accent) min(l, 43) calc(c * min(1, 59 / (l + 16))) h);
+    }
+  }
 }
 
 /* The dark palette is for screens only: paper is light. */
@@ -50,6 +74,10 @@
     --accent:       var(--derived-accent, #ff8e7a);
     --accent-soft:  rgba(255, 142, 122, 0.18);
     --on-accent:    #0a0a0a;
+
+    --brand-deep:        var(--brand);
+    --brand-strong-deep: var(--brand-strong);
+    --accent-deep:       var(--accent);
 
     --bg:           #14102a;
     --bg-soft:      #1a153a;
@@ -89,19 +117,19 @@ body {
   text-rendering: optimizeLegibility;
 }
 a {
-  color: var(--accent);
+  color: var(--accent-deep);
   text-decoration: none;
   border-bottom: 1px solid var(--accent-soft);
   transition: color var(--transition), border-color var(--transition);
 }
-a:hover { color: var(--brand-strong); border-bottom-color: var(--accent); }
+a:hover { color: var(--brand-strong-deep); border-bottom-color: var(--accent); }
 img, video, svg { max-width: 100%; height: auto; display: block; }
 h1, h2, h3, h4, h5, h6 {
   margin: 0 0 0.4em 0;
   line-height: 1.18;
   font-weight: 600;
   letter-spacing: -0.01em;
-  color: var(--brand);
+  color: var(--brand-deep);
 }
 h1 { font-size: 2.3rem; letter-spacing: -0.02em; }
 h2 { font-size: 1.5rem; }
@@ -134,10 +162,10 @@ p { margin: 0 0 1em 0; }
   display: inline-flex;
   align-items: baseline;
   gap: 0.55rem;
-  color: var(--brand);
+  color: var(--brand-deep);
   border-bottom: none;
 }
-.juicerpodcast-brand:hover { color: var(--accent); }
+.juicerpodcast-brand:hover { color: var(--accent-deep); }
 .juicerpodcast-brand-logo { width: 1.6rem; height: 1.6rem; align-self: center; }
 .juicerpodcast-brand-name { font-size: 1.3rem; font-weight: 600; letter-spacing: -0.005em; }
 .juicerpodcast-brand-tagline {
@@ -153,15 +181,15 @@ p { margin: 0 0 1em 0; }
   color: var(--ink-soft);
   border-bottom: none;
 }
-.juicerpodcast-nav a:hover { color: var(--accent); }
+.juicerpodcast-nav a:hover { color: var(--accent-deep); }
 .juicerpodcast-rss {
-  color: var(--accent);
+  color: var(--accent-deep);
   border-bottom: none;
   display: inline-flex;
   align-items: center;
   padding: 0.25rem;
 }
-.juicerpodcast-rss:hover { color: var(--brand-strong); }
+.juicerpodcast-rss:hover { color: var(--brand-strong-deep); }
 .juicerpodcast-theme-toggle {
   display: inline-flex;
   align-items: center;
@@ -177,7 +205,7 @@ p { margin: 0 0 1em 0; }
 }
 .juicerpodcast-theme-toggle:hover {
   background: var(--surface-soft);
-  color: var(--accent);
+  color: var(--accent-deep);
   border-color: var(--rule);
 }
 .juicerpodcast-icon-sun { display: none; }
@@ -258,7 +286,7 @@ p { margin: 0 0 1em 0; }
 .juicerpodcast-subscribe-link {
   display: inline-block;
   padding: 0.45rem 0.95rem;
-  background: var(--brand);
+  background: var(--brand-deep);
   color: var(--bg);
   border-radius: 999px;
   font-size: 0.875rem;
@@ -267,7 +295,7 @@ p { margin: 0 0 1em 0; }
   transition: background var(--transition), color var(--transition);
 }
 .juicerpodcast-subscribe-link:hover {
-  background: var(--accent);
+  background: var(--accent-deep);
   color: var(--on-accent);
 }
 
@@ -339,14 +367,14 @@ p { margin: 0 0 1em 0; }
   font-size: 1.2rem;
   font-weight: 600;
   margin: 0 0 0.35rem;
-  color: var(--brand);
+  color: var(--brand-deep);
   line-height: 1.25;
 }
 .juicerpodcast-card-title a {
   color: inherit;
   border-bottom: none;
 }
-.juicerpodcast-card-title a:hover { color: var(--accent); }
+.juicerpodcast-card-title a:hover { color: var(--accent-deep); }
 .juicerpodcast-card-summary {
   margin: 0 0 0.55rem;
   font-size: 0.95rem;
@@ -434,7 +462,7 @@ p { margin: 0 0 1em 0; }
   color: var(--ink-soft);
   border-bottom-color: var(--rule);
 }
-.juicerpodcast-episode-download a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.juicerpodcast-episode-download a:hover { color: var(--accent-deep); border-bottom-color: var(--accent); }
 
 .juicerpodcast-episode-body {
   margin-top: 3rem;
@@ -468,7 +496,7 @@ p { margin: 0 0 1em 0; }
 .juicerpodcast-transcript summary {
   font-weight: 600;
   cursor: pointer;
-  color: var(--brand);
+  color: var(--brand-deep);
 }
 .juicerpodcast-transcript-body {
   margin-top: 0.85rem;
@@ -487,7 +515,7 @@ p { margin: 0 0 1em 0; }
   color: var(--ink-soft);
   border-bottom: none;
 }
-.juicerpodcast-episode-tags a:hover { color: var(--accent); }
+.juicerpodcast-episode-tags a:hover { color: var(--accent-deep); }
 
 .juicerpodcast-episode-nav {
   margin-top: 3rem;
@@ -513,7 +541,7 @@ p { margin: 0 0 1em 0; }
   letter-spacing: 0.1em;
 }
 .juicerpodcast-episode-nav-next { text-align: right; }
-.juicerpodcast-episode-nav a:hover { color: var(--accent); }
+.juicerpodcast-episode-nav a:hover { color: var(--accent-deep); }
 
 /* ============================================================
    Alerts — `> [!NOTE]` and its four siblings
@@ -615,7 +643,7 @@ p { margin: 0 0 1em 0; }
   gap: 0.5rem;
 }
 .juicerpodcast-footer-credit a { color: var(--ink-soft); border-bottom: none; }
-.juicerpodcast-footer-credit a:hover { color: var(--accent); }
+.juicerpodcast-footer-credit a:hover { color: var(--accent-deep); }
 .juicerpodcast-footer-links {
   list-style: none;
   margin: 0;
@@ -624,6 +652,6 @@ p { margin: 0 0 1em 0; }
   gap: 0.75rem;
 }
 .juicerpodcast-footer-links a { color: var(--ink-soft); border-bottom: none; }
-.juicerpodcast-footer-links a:hover { color: var(--accent); }
+.juicerpodcast-footer-links a:hover { color: var(--accent-deep); }
 
 .juicerpodcast-404 { text-align: center; padding-top: 5rem; }

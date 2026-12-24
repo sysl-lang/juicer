@@ -50,6 +50,33 @@
   --radius:     0.375rem;
   --radius-lg:  0.625rem;
   --transition: 0.15s ease;
+
+  /* The colours above as words, and as the ground of light words. They are the
+     same on paper, in the dark palette, and in a browser that cannot work the
+     deeper shades out. */
+  --brand-deep:        var(--brand);
+  --brand-strong-deep: var(--brand-strong);
+  --accent-deep:       var(--accent);
+  --leaf-deep:         var(--leaf);
+}
+
+/* On a light screen words have to be deep enough to read, whatever colour the
+   theme or a site gives. A lighter colour is brought down to the CIE lightness
+   given here, its chroma in step with it, which is the same colour with less
+   light: the hue stays, and there is no shade that a screen cannot show. One
+   that is deep already stays as it is, as all of the theme's own do but the
+   lime. */
+@media screen {
+  :root { --ink-faint: #5c6b80; }
+
+  @supports (color: lch(from red min(l, 42) calc(c * min(1, 58 / (l + 16))) h)) {
+    :root {
+      --brand-deep:        lch(from var(--brand) min(l, 48) calc(c * min(1, 64 / (l + 16))) h);
+      --brand-strong-deep: lch(from var(--brand-strong) min(l, 42) calc(c * min(1, 58 / (l + 16))) h);
+      --accent-deep:       lch(from var(--accent) min(l, 45) calc(c * min(1, 61 / (l + 16))) h);
+      --leaf-deep:         lch(from var(--leaf) min(l, 42) calc(c * min(1, 58 / (l + 16))) h);
+    }
+  }
 }
 
 /* The dark palette is for screens only: paper is light. `:root` is part of
@@ -64,6 +91,11 @@
     --brand-soft:   var(--derived-brand-soft, rgba(142, 176, 133, 0.18));
     --accent:       var(--derived-accent, #d28968);  /* warm terracotta, lifted */
     --leaf:         var(--derived-leaf, #84cc16);
+
+    --brand-deep:        var(--brand);
+    --brand-strong-deep: var(--brand-strong);
+    --accent-deep:       var(--accent);
+    --leaf-deep:         var(--leaf);
 
     --bg:        #1c2620;             /* deep forest */
     --surface:   #283531;
@@ -96,13 +128,13 @@ body {
 }
 
 a {
-  color: var(--accent);
+  color: var(--accent-deep);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
   transition: color var(--transition);
 }
-a:hover { color: var(--brand-strong); }
+a:hover { color: var(--brand-strong-deep); }
 
 img, video, svg { max-width: 100%; height: auto; display: block; }
 
@@ -169,7 +201,7 @@ pre {
   color: var(--ink);
   text-decoration: none;
 }
-.juicerchurch-brand:hover { color: var(--brand-strong); }
+.juicerchurch-brand:hover { color: var(--brand-strong-deep); }
 .juicerchurch-brand-logo {
   width: 1.75rem;
   height: 1.75rem;
@@ -192,7 +224,7 @@ pre {
   text-decoration: none;
 }
 .juicerchurch-nav a:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -216,7 +248,7 @@ pre {
   transition: color var(--transition), border-color var(--transition);
 }
 .juicerchurch-theme-toggle:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   border-color: var(--rule);
 }
 .juicerchurch-icon-sun { display: none; }
@@ -256,7 +288,7 @@ pre {
   line-height: 1.05;
   letter-spacing: -0.02em;
   margin: 0 0 0.5rem;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
 }
 .juicerchurch-hero-tagline {
   font-size: 1.25rem;
@@ -280,7 +312,7 @@ pre {
   align-items: center;
   gap: 0.5rem;
   padding: 0.625rem 1.25rem;
-  background: var(--accent);
+  background: var(--accent-deep);
   color: var(--bg);
   text-decoration: none;
   font-family: var(--font-sans);
@@ -291,7 +323,7 @@ pre {
 }
 .juicerchurch-hero-cta:hover {
   color: var(--bg);
-  background: var(--brand-strong);
+  background: var(--brand-strong-deep);
   transform: translateY(-1px);
 }
 
@@ -319,7 +351,7 @@ pre {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.08em;
-  color: var(--accent);
+  color: var(--accent-deep);
   margin: 0 0 0.5rem;
 }
 .juicerchurch-service-when {
@@ -358,16 +390,16 @@ pre {
   font-weight: 600;
   margin: 0;
   letter-spacing: -0.005em;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
 }
 .juicerchurch-home-section-link {
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  color: var(--accent);
+  color: var(--accent-deep);
   text-decoration: none;
 }
 .juicerchurch-home-section-link:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -385,7 +417,7 @@ pre {
   line-height: 1.15;
   letter-spacing: -0.015em;
   margin: 0 0 1.5rem;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
 }
 .juicerchurch-content {
   font-size: 1.0625rem;
@@ -396,7 +428,7 @@ pre {
   font-size: 1.625rem;
   margin: 2.5rem 0 0.75rem;
   letter-spacing: -0.01em;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
 }
 .juicerchurch-content h3 {
   font-size: 1.25rem;
@@ -496,12 +528,12 @@ pre {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   margin: 0 0 0.5rem;
 }
 .juicerchurch-footer p { margin: 0 0 0.25rem; }
-.juicerchurch-footer a { color: var(--accent); }
-.juicerchurch-footer a:hover { color: var(--brand-strong); }
+.juicerchurch-footer a { color: var(--accent-deep); }
+.juicerchurch-footer a:hover { color: var(--brand-strong-deep); }
 .juicerchurch-footer-attribution {
   max-width: 64rem;
   margin: 1.5rem auto 0;
@@ -537,7 +569,7 @@ pre {
   text-decoration: none;
 }
 .juicerchurch-postlist-title a:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -573,7 +605,7 @@ pre {
   font-family: var(--font-sans);
   font-size: 0.9375rem;
   font-weight: 500;
-  color: var(--accent);
+  color: var(--accent-deep);
   background: rgba(160, 82, 45, 0.07);
   border: 1px solid rgba(160, 82, 45, 0.2);
   border-radius: var(--radius);
@@ -686,7 +718,7 @@ pre {
   font-family: var(--font-serif);
   font-size: 1.25rem;
   margin: 0.125rem 0 0.5rem;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
 }
 .juicerchurch-series-nav-list {
   list-style: none;
@@ -731,7 +763,7 @@ pre {
 .juicerchurch-sermon-series-name {
   font-family: var(--font-serif);
   font-size: 1.5rem;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   margin: 0;
 }
 .juicerchurch-sermon-series-meta {
@@ -770,7 +802,7 @@ pre {
 }
 .juicerchurch-sermon-card-num {
   font-weight: 700;
-  color: var(--accent);
+  color: var(--accent-deep);
 }
 .juicerchurch-sermon-card-title {
   font-family: var(--font-serif);
@@ -782,7 +814,7 @@ pre {
   text-decoration: none;
 }
 .juicerchurch-sermon-card-title a:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
@@ -790,7 +822,7 @@ pre {
   margin: 0.125rem 0;
   font-family: var(--font-sans);
   font-size: 0.9375rem;
-  color: var(--accent);
+  color: var(--accent-deep);
 }
 .juicerchurch-sermon-card-foot {
   margin-top: 0.5rem;
@@ -819,7 +851,7 @@ pre {
   margin-bottom: 1.5rem;
 }
 .juicerchurch-event-datechip {
-  background: var(--brand);
+  background: var(--brand-deep);
   color: #fff;
   border-radius: var(--radius-lg);
   text-align: center;
@@ -834,6 +866,9 @@ pre {
   text-transform: uppercase;
   letter-spacing: 0.06em;
   opacity: 0.85;
+}
+@media screen {
+  :root:not([data-theme="dark"]) .juicerchurch-event-datechip-month { opacity: 1; }
 }
 .juicerchurch-event-datechip-day {
   margin: 0.25rem 0 0;
@@ -869,7 +904,7 @@ pre {
 }
 .juicerchurch-event-recurring-badge {
   background: rgba(101, 163, 13, 0.12);
-  color: var(--leaf);
+  color: var(--leaf-deep);
   width: auto;
   padding: 0.125rem 0.5rem;
   border-radius: var(--radius);
@@ -887,7 +922,7 @@ pre {
 .juicerchurch-event-group-head {
   font-family: var(--font-serif);
   font-size: 1.5rem;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   border-bottom: 2px solid var(--brand);
   padding-bottom: 0.5rem;
   margin: 0 0 1rem;
@@ -922,7 +957,7 @@ pre {
 }
 .juicerchurch-event-card-datechip {
   background: var(--brand-soft);
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   border-radius: var(--radius);
   text-align: center;
   padding: 0.625rem 0.5rem;
@@ -930,7 +965,7 @@ pre {
 }
 .juicerchurch-event-card.is-recurring .juicerchurch-event-card-datechip {
   background: rgba(101, 163, 13, 0.1);
-  color: var(--leaf);
+  color: var(--leaf-deep);
 }
 .juicerchurch-event-card-month {
   margin: 0;
@@ -942,7 +977,7 @@ pre {
   font-size: 0.8125rem;
   color: var(--ink-faint);
 }
-.juicerchurch-event-card.is-recurring .juicerchurch-event-card-day { color: var(--leaf); }
+.juicerchurch-event-card.is-recurring .juicerchurch-event-card-day { color: var(--leaf-deep); }
 .juicerchurch-event-card-title {
   font-family: var(--font-serif);
   font-size: 1.1875rem;
@@ -950,7 +985,7 @@ pre {
 }
 .juicerchurch-event-card-title a { color: var(--ink); text-decoration: none; }
 .juicerchurch-event-card-title a:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
@@ -958,7 +993,7 @@ pre {
   margin: 0 0 0.25rem;
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  color: var(--accent);
+  color: var(--accent-deep);
 }
 .juicerchurch-event-card-summary {
   margin: 0.25rem 0 0;
@@ -974,6 +1009,14 @@ pre {
 .juicerchurch-event-list--past .juicerchurch-event-card-datechip {
   background: var(--rule-soft);
   color: var(--ink-faint);
+}
+/* What is over is paler, but still to be read: on a screen by its colours. */
+@media screen {
+  .juicerchurch-event-card--past { opacity: 1; }
+  .juicerchurch-event-list--past .juicerchurch-event-card-datechip,
+  .juicerchurch-event-list--past .juicerchurch-event-card-day,
+  .juicerchurch-event-card--past .juicerchurch-event-card-title a { color: var(--ink-soft); }
+  .juicerchurch-event-card--past .juicerchurch-event-card-title a:hover { color: var(--brand-strong-deep); }
 }
 
 /* ============================================================
@@ -1042,7 +1085,7 @@ pre {
   font-size: 1rem;
 }
 .juicerchurch-ministry-cta a {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   font-weight: 600;
 }
 
@@ -1086,7 +1129,7 @@ pre {
 }
 .juicerchurch-staff-name a { color: var(--ink); text-decoration: none; }
 .juicerchurch-staff-name a:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   text-decoration: underline;
   text-underline-offset: 0.18em;
 }
@@ -1095,7 +1138,7 @@ pre {
   font-family: var(--font-sans);
   font-size: 0.875rem;
   font-weight: 500;
-  color: var(--accent);
+  color: var(--accent-deep);
 }
 .juicerchurch-staff-role--lg { font-size: 1rem; }
 .juicerchurch-staff-bio {
@@ -1126,7 +1169,7 @@ pre {
   font-size: 0.875rem;
 }
 .juicerchurch-staff-links a {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   text-decoration: none;
 }
 .juicerchurch-staff-links a:hover { text-decoration: underline; }
@@ -1206,8 +1249,8 @@ pre {
 
   [data-theme="dark"] .juicerchurch-footer { background: var(--surface); }
 
-  /* What is over is paler, but still to be read. */
-  [data-theme="dark"] .juicerchurch-event-card--past { opacity: 0.9; }
+  /* The faint ink is lost on the tint that a recording stands on. */
+  [data-theme="dark"] .juicerchurch-sermon-duration { color: var(--ink-soft); }
 
   /* A caption stands on the picture's own dark edge. */
   [data-theme="dark"] .juicerchurch-photo-tile.has-caption .juicerchurch-photo-caption { color: var(--ink); }
@@ -1275,7 +1318,7 @@ pre {
   border-radius: 0.25rem;
 }
 .juicerchurch-calendar-jump a:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   background: var(--brand-soft);
 }
 
@@ -1301,7 +1344,7 @@ pre {
   font-family: var(--font-serif);
   font-size: 1.5rem;
   font-weight: 600;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   margin: 0;
 }
 
@@ -1331,7 +1374,7 @@ pre {
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
 }
 .juicerchurch-month-dow span {
   padding: 0.5rem;
@@ -1365,7 +1408,7 @@ pre {
   background: linear-gradient(180deg, var(--brand-soft), var(--surface) 60%);
 }
 .juicerchurch-month-cell.is-today .juicerchurch-month-cell-day {
-  background: var(--brand-strong);
+  background: var(--brand-strong-deep);
   color: var(--surface);
   border-radius: 999px;
   width: 1.5rem;
@@ -1400,20 +1443,20 @@ pre {
   line-height: 1.25;
   text-decoration: none;
   color: var(--surface);
-  background: var(--brand);
+  background: var(--brand-deep);
   border-radius: 0.25rem;
   overflow-wrap: break-word;
   hyphens: auto;
 }
 .juicerchurch-month-cell-event a:hover {
-  background: var(--brand-strong);
+  background: var(--brand-strong-deep);
   color: var(--surface);
 }
 .juicerchurch-month-cell-event.is-recurring a {
-  background: var(--leaf);
+  background: var(--leaf-deep);
 }
 .juicerchurch-month-cell-event.is-recurring a:hover {
-  background: var(--accent);
+  background: var(--accent-deep);
 }
 
 /* At most two lines of the time and three of the title are shown. The link's
@@ -1478,18 +1521,18 @@ pre {
   font-family: var(--font-serif);
   font-size: 1.5rem;
   font-weight: 600;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   margin: 0;
 }
 
 .juicerchurch-home-strip-more {
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: none;
   white-space: nowrap;
 }
-.juicerchurch-home-strip-more:hover { color: var(--brand-strong); }
+.juicerchurch-home-strip-more:hover { color: var(--brand-strong-deep); }
 
 /* --- Latest sermon --- */
 .juicerchurch-latest-sermon {
@@ -1518,13 +1561,13 @@ pre {
   margin: 0 0 0.5rem;
 }
 .juicerchurch-latest-sermon-title a { color: var(--ink); text-decoration: none; }
-.juicerchurch-latest-sermon-title a:hover { color: var(--brand-strong); }
+.juicerchurch-latest-sermon-title a:hover { color: var(--brand-strong-deep); }
 
 .juicerchurch-latest-sermon-scripture {
   font-family: var(--font-sans);
   font-size: 0.875rem;
   font-weight: 600;
-  color: var(--accent);
+  color: var(--accent-deep);
   margin: 0 0 0.25rem;
 }
 
@@ -1584,9 +1627,9 @@ pre {
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
 }
-.juicerchurch-home-event.is-recurring .juicerchurch-home-event-month { color: var(--leaf); }
+.juicerchurch-home-event.is-recurring .juicerchurch-home-event-month { color: var(--leaf-deep); }
 .juicerchurch-home-event-day {
   display: block;
   font-size: 0.875rem;
@@ -1601,7 +1644,7 @@ pre {
   margin: 0 0 0.25rem;
 }
 .juicerchurch-home-event-title a { color: var(--ink); text-decoration: none; }
-.juicerchurch-home-event-title a:hover { color: var(--brand-strong); }
+.juicerchurch-home-event-title a:hover { color: var(--brand-strong-deep); }
 .juicerchurch-home-event-loc {
   font-family: var(--font-sans);
   font-size: 0.875rem;
@@ -1642,7 +1685,7 @@ pre {
 }
 .juicerchurch-imnew-inner {
   background:
-    linear-gradient(135deg, var(--brand-strong) 0%, var(--brand) 60%, var(--leaf) 130%);
+    linear-gradient(135deg, var(--brand-strong-deep) 0%, var(--brand-deep) 60%, var(--leaf-deep) 130%);
   color: var(--surface);
   padding: 2.5rem 2rem;
   border-radius: 1rem;
@@ -1671,7 +1714,7 @@ pre {
   display: inline-block;
   padding: 0.625rem 1.25rem;
   background: var(--surface);
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   font-family: var(--font-sans);
   font-weight: 600;
   text-decoration: none;
@@ -1679,7 +1722,7 @@ pre {
   transition: transform 120ms ease;
 }
 .juicerchurch-imnew-cta:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   transform: translateY(-1px);
 }
 .juicerchurch-imnew-cta--secondary {
@@ -1690,6 +1733,12 @@ pre {
 .juicerchurch-imnew-cta--secondary:hover {
   color: var(--surface);
   background: rgba(255, 255, 255, 0.1);
+}
+/* The far end of the panel is just deep enough for its words, so they are not
+   thinned on it, and the button there is darker under the pointer. */
+@media screen {
+  :root:not([data-theme="dark"]) .juicerchurch-imnew-body { color: var(--surface); }
+  :root:not([data-theme="dark"]) .juicerchurch-imnew-cta--secondary:hover { background: rgba(0, 0, 0, 0.12); }
 }
 
 /* ============================================================
@@ -1765,10 +1814,10 @@ pre {
   margin: 0 0 0.5rem;
 }
 .juicerchurch-album-back a {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: none;
 }
-.juicerchurch-album-back a:hover { color: var(--brand-strong); }
+.juicerchurch-album-back a:hover { color: var(--brand-strong-deep); }
 .juicerchurch-album-intro { margin-bottom: 2rem; }
 
 /* Reusable photo grid (album page + per-event/per-ministry inline use) */
@@ -1815,6 +1864,14 @@ pre {
 .juicerchurch-photo-tile.has-caption:focus-within .juicerchurch-photo-caption {
   opacity: 1;
 }
+/* The light words can be read on a white picture too: the ground is dark from
+   the first line on, and the edge above it is soft. */
+@media screen {
+  :root:not([data-theme="dark"]) .juicerchurch-photo-tile.has-caption .juicerchurch-photo-caption {
+    padding-top: 1.75rem;
+    background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.6) 1.5rem, rgba(0, 0, 0, 0.75));
+  }
+}
 
 /* Inline photo block on event detail pages */
 .juicerchurch-event-photos {
@@ -1825,7 +1882,7 @@ pre {
 .juicerchurch-event-photos-head {
   font-family: var(--font-serif);
   font-size: 1.25rem;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   margin: 0 0 1rem;
 }
 

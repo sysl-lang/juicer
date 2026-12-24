@@ -40,6 +40,11 @@
   --transition:  0.18s ease;
 }
 
+/* The faint ink has to be read on a light screen. */
+@media screen {
+  :root { --ink-faint: #79674f; }
+}
+
 /* The dark palette is for screens only: paper is light. */
 @media screen {
   [data-theme="dark"] {

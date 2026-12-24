@@ -47,6 +47,32 @@
   --radius:       0.375rem;
   --radius-lg:    0.625rem;
   --transition:   0.15s ease;
+
+  /* The colours above as words. They are the same on paper, in the dark palette,
+     and in a browser that cannot work the deeper shades out. */
+  --brand-deep:        var(--brand);
+  --brand-strong-deep: var(--brand-strong);
+  --accent-deep:       var(--accent);
+  --leaf-deep:         var(--leaf);
+}
+
+/* On a light screen words have to be deep enough to read, whatever colour the
+   theme or a site gives. A lighter colour is brought down to the CIE lightness
+   given here, its chroma in step with it, which is the same colour with less
+   light: the hue stays, and there is no shade that a screen cannot show. One
+   that is deep already stays as it is, as all of the theme's own do but the
+   green. `--brand-strong` stands on `--brand-soft`, so it is the deepest. */
+@media screen {
+  :root { --ink-faint: #756e69; }
+
+  @supports (color: lch(from red min(l, 47) calc(c * min(1, 63 / (l + 16))) h)) {
+    :root {
+      --brand-deep:        lch(from var(--brand) min(l, 47) calc(c * min(1, 63 / (l + 16))) h);
+      --brand-strong-deep: lch(from var(--brand-strong) min(l, 39) calc(c * min(1, 55 / (l + 16))) h);
+      --accent-deep:       lch(from var(--accent) min(l, 47) calc(c * min(1, 63 / (l + 16))) h);
+      --leaf-deep:         lch(from var(--leaf) min(l, 44) calc(c * min(1, 60 / (l + 16))) h);
+    }
+  }
 }
 
 /* The dark palette is for screens only: paper is light. `:root` is part of
@@ -61,6 +87,11 @@
     --brand-soft:   var(--derived-brand-soft, rgba(251, 146, 60, 0.18));
     --accent:       var(--derived-accent, #a5b4fc);  /* indigo-300 */
     --leaf:         var(--derived-leaf, #4ade80);  /* green-400 */
+
+    --brand-deep:        var(--brand);
+    --brand-strong-deep: var(--brand-strong);
+    --accent-deep:       var(--accent);
+    --leaf-deep:         var(--leaf);
 
     --bg:        #1c1917;             /* deep ink */
     --surface:   #292524;
@@ -93,13 +124,13 @@ body {
 }
 
 a {
-  color: var(--accent);
+  color: var(--accent-deep);
   text-decoration: underline;
   text-decoration-thickness: 1px;
   text-underline-offset: 2px;
   transition: color var(--transition);
 }
-a:hover { color: var(--brand); }
+a:hover { color: var(--brand-deep); }
 
 img, video, svg { max-width: 100%; height: auto; display: block; }
 
@@ -192,7 +223,7 @@ blockquote {
   color: var(--ink);
   text-decoration: none;
 }
-.juicerblog-brand:hover { color: var(--brand); }
+.juicerblog-brand:hover { color: var(--brand-deep); }
 .juicerblog-brand-logo {
   width: 1.75rem;
   height: 1.75rem;
@@ -214,7 +245,7 @@ blockquote {
   text-decoration: none;
 }
 .juicerblog-nav a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -238,7 +269,7 @@ blockquote {
   transition: color var(--transition), border-color var(--transition);
 }
 .juicerblog-theme-toggle:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   border-color: var(--rule);
 }
 .juicerblog-icon-sun { display: none; }
@@ -283,7 +314,7 @@ blockquote {
 }
 .juicerblog-hero-tagline {
   font-size: 1.125rem;
-  color: var(--brand);
+  color: var(--brand-deep);
   font-style: italic;
   margin: 0 0 1.25rem;
 }
@@ -312,12 +343,12 @@ blockquote {
 .juicerblog-home-section-link {
   font-family: var(--font-sans);
   font-size: 0.875rem;
-  color: var(--accent);
+  color: var(--accent-deep);
   text-decoration: none;
   flex-shrink: 0;
 }
 .juicerblog-home-section-link:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -377,7 +408,7 @@ blockquote {
   text-decoration: none;
 }
 .juicerblog-postlist-title a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -447,7 +478,7 @@ blockquote {
   font-weight: 600;
 }
 .juicerblog-byline-name:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -464,7 +495,7 @@ blockquote {
   border: 1px solid color-mix(in srgb, var(--brand) 25%, transparent);
   font-family: var(--font-sans);
   font-size: 0.8125rem;
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   width: fit-content;
 }
 .juicerblog-series-badge-name { font-weight: 600; }
@@ -475,7 +506,7 @@ blockquote {
   [data-theme="dark"] .juicerblog-series-badge {
     /* The amber-soft token is already a low-alpha overlay in dark mode;
        just bump the brand-strong text color so it sits above it cleanly. */
-    color: var(--brand-strong);
+    color: var(--brand-strong-deep);
   }
 }
 
@@ -636,9 +667,13 @@ blockquote {
   transition: color var(--transition), border-color var(--transition), background var(--transition);
 }
 .juicerblog-tag:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   border-color: var(--brand);
   background: var(--brand-soft);
+}
+@media screen {
+  :root:not([data-theme="dark"]) .juicerblog-tag:hover,
+  :root:not([data-theme="dark"]) .juicerblog-tag:hover .juicerblog-tag-count { color: var(--brand-strong-deep); }
 }
 
 /* ============================================================
@@ -697,7 +732,7 @@ blockquote {
   text-decoration: none;
 }
 .juicerblog-archive-year-title a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 4px;
 }
@@ -733,7 +768,7 @@ blockquote {
   text-decoration: none;
 }
 .juicerblog-archive-link:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -788,11 +823,11 @@ blockquote {
   color: var(--ink-faint);
 }
 .juicerblog-paginator a {
-  color: var(--accent);
+  color: var(--accent-deep);
   text-decoration: none;
 }
 .juicerblog-paginator a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -813,7 +848,7 @@ blockquote {
   font-size: 1rem;
   font-weight: 600;
   margin: 0 0 0.25rem;
-  color: var(--brand);
+  color: var(--brand-deep);
 }
 .juicerblog-series-name {
   font-size: 0.875rem;
@@ -859,7 +894,7 @@ blockquote {
   font-family: var(--font-serif);
   font-size: 1rem;
 }
-.juicerblog-prev-next-link:hover .juicerblog-prev-next-title { color: var(--brand); }
+.juicerblog-prev-next-link:hover .juicerblog-prev-next-title { color: var(--brand-deep); }
 .juicerblog-prev-next > .juicerblog-prev-next-next {
   text-align: right;
 }
@@ -884,7 +919,7 @@ blockquote {
   gap: 1rem;
 }
 .juicerblog-footer a { color: inherit; }
-.juicerblog-footer a:hover { color: var(--brand); }
+.juicerblog-footer a:hover { color: var(--brand-deep); }
 
 /* ============================================================
    Code-block enhancements (language label + copy button)
@@ -941,7 +976,7 @@ blockquote {
   opacity: 1;
 }
 .juicerblog-copy-btn:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   border-color: var(--brand);
 }
 /* Reading-progress hairline — fixed 2px bar at the very top of the
@@ -964,7 +999,7 @@ blockquote {
 }
 
 .juicerblog-copy-btn.is-copied {
-  color: var(--leaf);
+  color: var(--leaf-deep);
   border-color: var(--leaf);
   background: color-mix(in srgb, var(--leaf) 12%, transparent);
   /* Force visibility once the user actually clicked, regardless of
@@ -997,6 +1032,9 @@ blockquote {
 .juicerblog-content .hl-punctuation { color: #78716c; }
 
 @media screen {
+  .juicerblog-content .hl-comment,
+  .juicerblog-content .hl-punctuation { color: #756e69; }
+
   [data-theme="dark"] .juicerblog-content .hl-keyword     { color: #fb923c; }
   [data-theme="dark"] .juicerblog-content .hl-string      { color: #86efac; }
   [data-theme="dark"] .juicerblog-content .hl-comment     { color: #a8a29e; }
@@ -1051,7 +1089,7 @@ blockquote {
   text-decoration: none;
 }
 .juicerblog-author-name a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1097,11 +1135,11 @@ blockquote {
   font-size: 0.875rem;
 }
 .juicerblog-author-links a {
-  color: var(--accent);
+  color: var(--accent-deep);
   text-decoration: none;
 }
 .juicerblog-author-links a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1140,11 +1178,11 @@ blockquote {
   font-size: 0.9375rem;
 }
 .juicerblog-month-roll a {
-  color: var(--accent);
+  color: var(--accent-deep);
   text-decoration: none;
 }
 .juicerblog-month-roll a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1166,7 +1204,7 @@ blockquote {
   text-decoration: none;
 }
 .juicerblog-breadcrumb a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   text-decoration: underline;
   text-underline-offset: 3px;
 }

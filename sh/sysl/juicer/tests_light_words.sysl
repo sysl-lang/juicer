@@ -1,0 +1,327 @@
+module sh.sysl.juicer
+@tests
+
+import sysl.buf.{Buf, buf}
+import sysl.text.{Search, parse_int}
+
+// That words can be read on a light screen in every theme, with its own colours and with pale ones of a site's. The
+// colours are taken from the style sheets and the shades worked out as a browser does, so a change of a palette is
+// tested by what it does to the words.
+
+/** The themes that have a deeper shade of their colours for words, with those colours. */
+private val DEEPENED = [("juicerblog", "brand brand-strong accent leaf"), ("juicercafe", "brand brand-strong accent leaf"),
+                        ("juicerchurch", "brand brand-strong accent leaf"), ("juicercook", "brand brand-strong accent"),
+                        ("juicergallery", "accent"), ("juicerpodcast", "brand brand-strong accent"),
+                        ("juicerportfolio", "brand brand-strong")]
+
+/** Words and what they stand on, in light mode. `x 12% y` is x, 12 % opaque, over y; the numbers in it are those of
+  * the theme's rules, and in a gradient the share of x at the end where its words are read least well. */
+private val PAIRS = [
+    ("juicerblog", "brand-deep", "bg surface"),
+    ("juicerblog", "brand-strong-deep", "brand-soft"),
+    ("juicerblog", "accent-deep", "bg surface"),
+    ("juicerblog", "leaf-deep", "leaf 12% code-bg"),
+    ("juicerblog", "ink-faint", "bg surface code-bg"),
+    ("juicercafe", "brand-deep", "bg surface"),
+    ("juicercafe", "brand-strong-deep", "bg surface brand-soft"),
+    ("juicercafe", "accent-deep", "bg surface brand-soft"),
+    ("juicercafe", "accent-light", "brand-strong-deep"),
+    ("juicercafe", "leaf-deep", "#8a9a5b 18% surface"),
+    ("juicercafe", "#ffffff", "leaf-deep brand-deep"),
+    ("juicercafe", "bg", "accent-deep 60% brand-deep"),
+    ("juicercafe", "brand-soft", "brand-strong-deep"),
+    ("juicercafe", "brand-soft 75% brand-strong-deep", "brand-strong-deep"),
+    ("juicercafe", "ink-faint", "bg surface brand-soft rule-soft"),
+    ("juicercafe", "ink-soft", "bg surface brand-soft"),
+    ("juicerchurch", "brand-deep", "bg surface"),
+    ("juicerchurch", "brand-strong-deep", "bg surface brand-soft"),
+    ("juicerchurch", "accent-deep", "bg surface rule-soft"),
+    ("juicerchurch", "accent-deep", "#a0522d 7% bg"),
+    ("juicerchurch", "leaf-deep", "#65a30d 12% surface"),
+    ("juicerchurch", "surface", "leaf-deep accent-deep brand-deep brand-strong-deep"),
+    ("juicerchurch", "surface", "leaf-deep 57% brand-deep"),
+    ("juicerchurch", "bg", "accent-deep brand-strong-deep"),
+    ("juicerchurch", "ink-faint", "bg surface brand-soft rule-soft"),
+    ("juicerchurch", "ink-faint", "#a0522d 7% bg"),
+    ("juicerchurch", "ink-soft", "bg surface brand-soft rule-soft"),
+    ("juicercook", "brand-deep", "bg surface accent-soft"),
+    ("juicercook", "brand-strong-deep", "bg surface"),
+    ("juicercook", "accent-deep", "bg bg-soft surface"),
+    ("juicercook", "bg", "accent-deep"),
+    ("juicercook", "ink-faint", "bg bg-soft surface"),
+    ("juicergallery", "accent-deep", "bg bg-soft"),
+    ("juicergallery", "ink-faint", "bg bg-soft"),
+    ("juicerlanding", "brand", "bg bg-soft"),
+    ("juicerlanding", "ink-faint", "bg"),
+    ("juicerpodcast", "brand-deep", "bg bg-soft"),
+    ("juicerpodcast", "brand-strong-deep", "bg bg-soft"),
+    ("juicerpodcast", "accent-deep", "bg bg-soft"),
+    ("juicerpodcast", "bg", "brand-deep"),
+    ("juicerpodcast", "#ffffff", "accent-deep"),
+    ("juicerpodcast", "ink-faint", "bg bg-soft"),
+    ("juicerportfolio", "brand-deep", "bg"),
+    ("juicerportfolio", "brand-strong-deep", "bg"),
+    ("juicerportfolio", "ink-faint", "bg bg-soft"),
+    ("juicerstudy", "muted", "bg bg-soft surface"),
+    ("juicerstudy", "brand", "bg bg-soft surface"),
+    ("juicerstudy", "accent", "bg bg-soft surface"),
+    ("juicerwiki", "accent", "bg bg-soft"),
+    ("juicerwiki", "ink-faint", "bg bg-soft")]
+
+/** Whether a name in a pair is a colour that sites set. */
+private is_sites(name: string) -> bool = name == "brand" || name == "brand-strong" || name == "accent" || name == "leaf"
+
+/** The light palette of a theme on a screen, where a site may have set one colour for all that sites set. */
+private struct Palette
+    theme: string
+    css: string
+    site: Option[string]
+
+    /** What the style sheet first says after this. */
+    after(self, start: string) -> Option[string]
+        val parts = self.css.split(start)
+
+        if parts.len < 2 then None else Some(parts[1])
+
+    colour(self, name: string) -> Shade
+        if name.starts_with("#") then return shade(name)
+        if name == "accent-light" then return self.lightened()
+
+        if name.ends_with("-deep") then
+            val of = name[0..<name.len - 5]
+            val most = self.after(s"--$name: lch(from var(--$of) min(l, ").expect(s"${self.theme}: $name").split(")")[0]
+            val l = parse_int(most).expect(most)
+
+            // The chroma goes down in step, so all three parts lose the same share of their light.
+            assert(self.css.contains(s"--$name: lch(from var(--$of) min(l, $l) calc(c * min(1, ${l + 16} / (l + 16))) h);"),
+                   s"${self.theme}: $name")
+            return deepened(self.colour(of), real(l))
+
+        self.site match
+            Some(c) -> if is_sites(name) then return shade(c)
+            None -> ()
+
+        // A screen's own value is before the one for paper.
+        val text = self.after(s"@media screen { :root { --$name: ").unwrap_or(self.after(s" --$name: ").unwrap_or(""))
+
+        assert(text.starts_with("#"), s"${self.theme} has no --$name")
+        shade(text[0..<7])
+    end colour
+
+    /** The colour of `x`, or of `x 12% y`. */
+    mixed(self, text: string) -> Shade
+        val parts = text.split("% ")
+
+        if parts.len == 1 then return self.colour(text)
+
+        val words = parts[0].split(" ")
+
+        self.colour(words[0]).over(self.colour(parts[1]), real(parse_int(words[1]).expect(text)) / 100.0)
+    end mixed
+
+    /** The accent as `--accent-light` makes it, by the formulas of OKLab. */
+    private lightened(self) -> Shade
+        assert(self.css.contains("--accent-light: oklch(from var(--accent) max(l, 0.78) min(c, 0.14 + max(0, l - 0.78) * 99) h);"))
+
+        val s = self.colour("accent").light()
+        val x = (0.4122214708 * s.r + 0.5363325363 * s.g + 0.0514459929 * s.b).cbrt()
+        val y = (0.2119034982 * s.r + 0.6806995451 * s.g + 0.1073969566 * s.b).cbrt()
+        val z = (0.0883024619 * s.r + 0.2817188376 * s.g + 0.6299787005 * s.b).cbrt()
+        val l = 0.2104542553 * x + 0.7936177850 * y - 0.0040720468 * z
+        val a = 1.9779984951 * x - 2.4285922050 * y + 0.4505937099 * z
+        val b = 0.0259040371 * x + 0.7827717662 * y - 0.8086757660 * z
+
+        if l >= 0.78 then return self.colour("accent")
+
+        val c = (a * a + b * b).sqrt()
+        val k = if c > 0.14 then 0.14 / c else 1.0
+        val x2 = 0.78 + 0.3963377774 * a * k + 0.2158037573 * b * k
+        val y2 = 0.78 - 0.1055613458 * a * k - 0.0638541728 * b * k
+        val z2 = 0.78 - 0.0894841775 * a * k - 1.2914855480 * b * k
+        val p = x2 * x2 * x2
+        val q = y2 * y2 * y2
+        val r = z2 * z2 * z2
+
+        Shade(written(4.0767416621 * p - 3.3077115913 * q + 0.2309699292 * r),
+              written(-1.2684380046 * p + 2.6097574011 * q - 0.3413193965 * r),
+              written(-0.0041960863 * p - 0.7034186147 * q + 1.7076147010 * r))
+    end lightened
+end Palette
+
+private palette(theme: string, site: Option[string] = None) -> Palette =
+    Palette(theme, on_one_line(uncommented(sheet(theme))), site)
+
+/** A part of a colour as it is written, from how much light it gives. What a screen cannot show is cut off. */
+private written(v: real) -> real
+    if v <= 0.0 then return 0.0
+    if v >= 1.0 then return 1.0
+
+    if v <= 0.0031308 then v * 12.92 else 1.055 * v.pow(1.0 / 2.4) - 0.055
+end written
+
+/** The CIE lightness of a colour, by the white of `lch()`, which is D50. */
+private lightness(s: Shade) -> real
+    val l = s.light()
+    val y = 0.2225045 * l.r + 0.7168786 * l.g + 0.0606169 * l.b
+
+    if y > 216.0 / 24389.0 then 116.0 * y.cbrt() - 16.0 else y * 24389.0 / 27.0
+
+private deepened(s: Shade, most: real) -> Shade
+    val l = lightness(s)
+
+    if l <= most then return s
+
+    val share = ((most + 16.0) / (l + 16.0)).pow(3.0)
+    val lit = s.light()
+
+    Shade(written(lit.r * share), written(lit.g * share), written(lit.b * share))
+end deepened
+
+private near(a: Shade, hex: string)
+    val b = shade(hex)
+    val off = (a.r - b.r).abs().max((a.g - b.g).abs()).max((a.b - b.b).abs())
+
+    assert(off * 255.0 < 1.6, s"$hex, but ${a.r * 255.0} ${a.g * 255.0} ${a.b * 255.0}")
+end near
+
+@test("the contrast and the shades here are those of a browser")
+as_a_browser()
+    assert(contrast(shade("#ffffff"), shade("#000000")) > 20.9)
+    assert(contrast(shade("#ffffff"), shade("#818cf8")) < 3.0)
+
+    // As Chrome shows them.
+    for (theme, site, name, seen) in [("juicercafe", "", "accent-deep", "#795d46"), ("juicercafe", "", "accent-light", "#d7ae8c"),
+                                      ("juicercafe", "#7ab8ff", "brand-strong-deep", "#2b4462"),
+                                      ("juicercafe", "#7ab8ff", "accent-light", "#7dbcff"),
+                                      ("juicerchurch", "", "leaf-deep", "#436e06"), ("juicerchurch", "", "accent-deep", "#a0522d"),
+                                      ("juicerchurch", "#ffd23f", "brand-deep", "#886e1d"),
+                                      ("juicerpodcast", "", "accent-deep", "#a04b3e"), ("juicercook", "", "accent-deep", "#a44917"),
+                                      ("juicergallery", "", "accent-deep", "#a74c08"),
+                                      ("juicerportfolio", "", "brand-deep", "#a1502f"), ("juicerblog", "", "leaf-deep", "#0d7835")]
+        near(palette(theme, if site == "" then None else Some(site)).colour(name), seen)
+end as_a_browser
+
+/** The grounds of a pair: names with spaces between them, or one mixture. */
+private grounds_of(text: string) -> Buf[string]
+    val out: Buf[string] = buf()
+
+    if text.contains("%") then out.push(text)
+    else
+        for g in text.split(" ") do out.push(g)
+
+    out
+end grounds_of
+
+private readable(p: Palette, words: string, ground: string)
+    val ratio = contrast(p.mixed(words), p.mixed(ground))
+    val site = p.site.unwrap_or("the theme's own colours")
+
+    assert(ratio >= 4.5, s"${p.theme} with $site: $words on $ground is $ratio")
+end readable
+
+@test("words in a theme's own colours can be read on a light screen, wherever they stand")
+own_colours()
+    for (theme, words, grounds) in PAIRS
+        for ground in grounds_of(grounds).view() do readable(palette(theme), words, ground)
+end own_colours
+
+@test("a pale colour of a site's gives words that can be read, and light words can be read on it")
+pale_colours_of_a_site()
+    var n = 0
+
+    for (theme, words, grounds) in PAIRS
+        if !words.contains("-deep") && !words.contains("-light") && !grounds.contains("-deep") then continue
+
+        for colour in ["#ffd23f", "#7ab8ff", "#ff9ecb", "#9be15d", "#ff5a36", "#ffffff"]
+            for ground in grounds_of(grounds).view()
+                readable(palette(theme, Some(colour)), words, ground)
+                n += 1
+    end for
+
+    assert(n > 200, s"$n")
+end pale_colours_of_a_site
+
+@test("a colour that is deep enough stays as the site gave it")
+deep_colours_of_a_site()
+    for (theme, colours) in DEEPENED
+        for name in colours.split(" ") do near(palette(theme, Some("#1f3d2b")).colour(s"$name-deep"), "#1f3d2b")
+end deep_colours_of_a_site
+
+@test("no rule writes words in a colour as a site sets it, or puts words on it, where the theme has a shade for that")
+rules_use_the_shades()
+    // Marks and a bar, which are no words.
+    val shapes = [".juicerpodcast-card-figure-placeholder", ".juicercook-ingredients-list li::before", ".juicerblog-reading-progress"]
+
+    for (theme, colours) in DEEPENED
+        val css = palette(theme).css
+
+        for name in colours.split(" ")
+            for property in ["color", "background"]
+                val parts = css.split(s" $property: var(--$name);")
+
+                for i in 0..<parts.len - 1
+                    val rule = parts[i].split("}")
+                    val selector = rule[rule.len - 1].split("{")[0].trim()
+
+                    assert(shapes.contains(selector), s"$selector has $property: var(--$name)")
+        end for
+    end for
+end rules_use_the_shades
+
+@test("the shades for words are for light screens: the dark palette and paper have the colours themselves")
+only_on_light_screens()
+    for (theme, colours) in DEEPENED
+        val css = palette(theme).css
+        val dark = css.split("[data-theme=\"dark\"] {")[0].len
+        val screen = css.split("@media screen {")[0].len
+
+        for name in colours.split(" ")
+            // For paper before any `@media`, and in the dark palette.
+            val same = css.split(s" --$name-deep: var(--$name);")
+
+            assert_eq(same.len, 3)
+            assert(same[0].len < screen, s"$theme: $name on paper")
+            assert(same[0].len + same[1].len > dark, s"$theme: $name in the dark")
+
+            val shaded = css.split(s" --$name-deep: lch(")
+
+            assert_eq(shaded.len, 2)
+            assert(shaded[0].len > screen && shaded[0].len < dark, s"$theme: $name")
+        end for
+
+        // A browser that cannot work them out has the colours themselves.
+        assert(css.split("@media screen {")[1].contains("@supports (color: lch(from red "), theme)
+    end for
+end only_on_light_screens
+
+@test("an event that is over is paler by its colours, in both palettes, and as before on paper")
+past_events()
+    for (theme, paper) in [("juicercafe", "0.7"), ("juicerchurch", "0.78")]
+        val css = palette(theme).css
+        val card = s".$theme-event-card--past {"
+
+        assert(css.contains(s"$card opacity: $paper;"), theme)
+        assert(css.contains(s"@media screen { $card opacity: 1; }"), theme)
+        assert(!css.contains(s"[data-theme=\"dark\"] $card"), theme)
+
+        val title = css.split(s"$theme-event-card--past .$theme-event-card-title a {")
+
+        assert_eq(title.len, 2)
+        assert(title[1].trim().starts_with("color: var(--ink-soft);"), theme)
+    end for
+end past_events
+
+@test("the caption on a photo is on a dark ground from its first line on")
+captions()
+    for theme in ["juicercafe", "juicerchurch"]
+        val css = palette(theme).css
+
+        assert(css.contains(s":root:not([data-theme=\"dark\"]) .$theme-photo-tile.has-caption .$theme-photo-caption { " +
+                            "padding-top: 1.75rem; background: linear-gradient(180deg, transparent, rgba(0, 0, 0, 0.6) 1.5rem, "), theme)
+
+        // As it is on a white picture where the gradient has reached the words.
+        val ground = shade("#000000").over(shade("#ffffff"), 0.6)
+
+        assert(contrast(palette(theme).colour(if theme == "juicercafe" then "bg" else "surface"), ground) >= 4.5, theme)
+    end for
+end captions

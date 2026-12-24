@@ -35,20 +35,6 @@ private has(text: string, part: string) = assert(text.contains(part), s"'$part' 
 
 private lacks(text: string, part: string) = assert(!text.contains(part), s"'$part' is in: $text")
 
-/** Text with each run of spaces and ends of lines as one space. */
-private on_one_line(text: string) -> string
-    var out = sysl.text.str_builder()
-    var gap = false
-
-    for w in sysl.text.split(text.replace_all("\n", " "), " ")
-        if w == "" then continue
-        if gap then out.push(" ")
-
-        out.push(w)
-        gap = true
-
-    out.finish()
-
 // ## Dates
 
 @test("no theme writes a date for a page that has none, nor an empty one")
@@ -759,40 +745,14 @@ private hex_of(block: string, variable: string) -> string
     "#" + value[1].split(";")[0].split("#")[1][0..<6]
 end hex_of
 
-/** The relative luminance of `#rrggbb`, as WCAG has it. */
-private luminance(hex: string) -> real
-    val weights = [0.2126, 0.7152, 0.0722]
-    var sum = 0.0
-
-    for i in 0..<3
-        var n = 0
-
-        for c in hex.bytes[1 + 2 * i..<3 + 2 * i] do n = n * 16 + int(if c.is_digit() then c - u8('0') else c - u8('a') + 10)
-
-        val v = real(n) / 255.0
-
-        sum += weights[i] * (if v <= 0.04045 then v / 12.92 else ((v + 0.055) / 1.055).pow(2.4))
-
-    sum
-end luminance
-
-private contrast(a: string, b: string) -> real
-    val x = luminance(a)
-    val y = luminance(b)
-
-    if x > y then (x + 0.05) / (y + 0.05) else (y + 0.05) / (x + 0.05)
-
 @test("words on a theme's own dark colours can be read, on the closing band too")
 words_on_colours()
-    assert(contrast("#ffffff", "#000000") > 20.9)
-    assert(contrast("#ffffff", "#818cf8") < 3.0)
-
     for (theme, words, ground) in [("juicerlanding", "on-brand", "brand"), ("juicerlanding", "on-brand-strong", "brand-strong"),
                                    ("juicerlanding", "on-band", "brand"), ("juicerlanding", "on-band", "brand-strong"),
                                    ("juicerpodcast", "on-accent", "accent")]
         val css = sheet(theme)
         val dark = block_at(css, "@media screen {\n  [data-theme=\"dark\"] {")
-        val ratio = contrast(hex_of(dark, s"--$words"), hex_of(dark, s"--$ground"))
+        val ratio = contrast(shade(hex_of(dark, s"--$words")), shade(hex_of(dark, s"--$ground")))
 
         assert(ratio >= 4.5, s"$theme: $words on $ground is $ratio")
         has(css, s"color: var(--$words);")
@@ -832,18 +792,6 @@ closing_band()
 end closing_band
 
 // ## Paper
-
-/** A style sheet without its comments. */
-private uncommented(css: string) -> string
-    var out = sysl.text.str_builder()
-    val parts = css.split("/*")
-
-    out.push(parts[0])
-
-    for i in 1..<parts.len do out.push(parts[i].split("*/")[1])
-
-    out.finish()
-end uncommented
 
 /** The selectors of the dark palette in a style sheet that no `@media screen` is around. */
 private dark_off_screen(css: string) -> Buf[string]
@@ -957,9 +905,6 @@ docs_on_paper()
 end docs_on_paper
 
 // ## The variables of the style sheets
-
-/** The style sheet of a theme as it is published. */
-private sheet(theme: string) -> string = read_text(repository(s"themes/$theme/static/$theme.css")).expect(theme)
 
 private is_name(c: u8) -> bool = c.is_lower() || c.is_upper() || c.is_digit() || c == u8('-') || c == u8('_')
 

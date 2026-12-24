@@ -126,6 +126,8 @@ accentDark   = "#f59e0b"
 | `radiusLg`        | `0.375rem`             | Corners of covers and photos. |
 | `logo`            | unset                  | Path of a picture shown before the site's name in the topbar. |
 
+In light mode `accent` is [a deeper shade where it is the colour of words](/reference/theming/#words-in-the-light-colours), if the colour itself is too pale to read. The theme's own is slightly.
+
 Where you set `accent` and not `accentDark`, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours).
 
 The theme is quiet round the photos: `accent` is its one colour, and nothing in it has the colour of `brand`, `brandStrong` or `brandSoft`. These keys set a CSS variable for a stylesheet of your own:

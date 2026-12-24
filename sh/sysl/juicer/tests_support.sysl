@@ -4,6 +4,7 @@ module sh.sysl.juicer
 import sysl.buf.{Buf, buf}
 import sysl.fs.{exists, make_dir_all, read_text, remove_dir_all, temp_dir, write_text}
 import sysl.path.{join, parent}
+import sysl.text.Search
 
 // A site in a directory of its own, written file by file and read with the functions a build uses.
 
@@ -81,6 +82,79 @@ repository(rel: string) -> string
     val here = __FILE__
 
     join(here[0..<here.last_index_of("/sh/sysl/juicer/").expect("this file sits under sh/sysl/juicer")], rel)
+
+/** The style sheet of a bundled theme as it is published. */
+sheet(theme: string) -> string = read_text(repository(s"themes/$theme/static/$theme.css")).expect(theme)
+
+/** A style sheet without its comments. */
+uncommented(css: string) -> string
+    var out = sysl.text.str_builder()
+    val parts = css.split("/*")
+
+    out.push(parts[0])
+
+    for i in 1..<parts.len do out.push(parts[i].split("*/")[1])
+
+    out.finish()
+end uncommented
+
+/** Text with each run of spaces and ends of lines as one space. */
+on_one_line(text: string) -> string
+    var out = sysl.text.str_builder()
+    var gap = false
+
+    for w in sysl.text.split(text.replace_all("\n", " "), " ")
+        if w == "" then continue
+        if gap then out.push(" ")
+
+        out.push(w)
+        gap = true
+
+    out.finish()
+end on_one_line
+
+/** An sRGB colour, each part from 0 to 1 as it is written and not as it is lit. */
+struct Shade
+    r: real
+    g: real
+    b: real
+
+    /** The parts by how much light they give. */
+    light(self) -> Shade = Shade(lit(self.r), lit(self.g), lit(self.b))
+
+    /** The relative luminance, as WCAG has it. */
+    luminance(self) -> real
+        val l = self.light()
+
+        0.2126 * l.r + 0.7152 * l.g + 0.0722 * l.b
+
+    /** This colour, so opaque, over another. */
+    over(self, under: Shade, share: real) -> Shade =
+        Shade(self.r * share + under.r * (1.0 - share), self.g * share + under.g * (1.0 - share),
+              self.b * share + under.b * (1.0 - share))
+end Shade
+
+private lit(v: real) -> real = if v <= 0.04045 then v / 12.92 else ((v + 0.055) / 1.055).pow(2.4)
+
+/** The colour written `#rrggbb`. */
+shade(hex: string) -> Shade
+    assert(hex.len == 7 && hex.starts_with("#"), hex)
+
+    Shade(part_of(hex, 1), part_of(hex, 3), part_of(hex, 5))
+
+private part_of(hex: string, at: usize) -> real
+    var n = 0
+
+    for c in hex.bytes[at..<at + 2] do n = n * 16 + int(if c.is_digit() then c - u8('0') else c - u8('a') + 10)
+
+    real(n) / 255.0
+
+/** The contrast of two colours, from 1 to 21, as WCAG has it. */
+contrast(a: Shade, b: Shade) -> real
+    val x = a.luminance()
+    val y = b.luminance()
+
+    if x > y then (x + 0.05) / (y + 0.05) else (y + 0.05) / (x + 0.05)
 
 /** What a site without `[assets]` builds of them. */
 no_assets() -> BuiltAssets = BuiltAssets(sysl.container.map(), [], [])

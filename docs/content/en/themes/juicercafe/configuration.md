@@ -151,8 +151,8 @@ All optional. Anything you don't set keeps the warm-paper / espresso-brown defau
 | `brand`            | `--brand`        | `#6f4e37` | "More" links, the "Working from here?" panel, hero button under the pointer. |
 | `brandStrong`      | `--brand-strong` | `#4a2c1f` | Headings, site name, prices, hero button, footer background. |
 | `brandSoft`        | `--brand-soft`   | `#f0e3d4` | Soft backgrounds: hero, tags, date chips; text of the footer. |
-| `accent`           | `--accent`       | `#b08968` | Links; footer headings. |
-| `leaf`             | `--leaf`         | `#8a9a5b` | "Open now" green; recurring events. |
+| `accent`           | `--accent`       | `#b08968` | Borders of cards and quotations. A deeper shade of it: links, and the far end of the "Working from here?" panel. A lighter one: footer headings, and the month on an event's page. |
+| `leaf`             | `--leaf`         | `#8a9a5b` | The edge of recurring events. A deeper shade of it: their labels, and the "Open now" badge. |
 | `brandDark`        | `--brand`, dark        | `#c8a484` | |
 | `brandStrongDark`  | `--brand-strong`, dark | `#e6c9a8` | |
 | `brandSoftDark`    | `--brand-soft`, dark   | `rgba(200, 164, 132, 0.18)` | |
@@ -168,6 +168,8 @@ All optional. Anything you don't set keeps the warm-paper / espresso-brown defau
 | `darkMode`         | —                | `false` | Whether readers can have the dark palette. |
 
 The site is light for everyone unless you set `darkMode = true`. Every page then follows the reader's system, and the topbar has a button that switches between light and dark. The reader's choice is remembered in the browser. Printed pages are always light.
+
+In light mode `brand`, `brandStrong`, `accent` and `leaf` are [a deeper shade where they are the colour of words](/reference/theming/#words-in-the-light-colours) or the ground under them, if the colour itself is too pale to read. `brandStrong` is the ground of the footer, so it is the deepest there.
 
 Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue.
 

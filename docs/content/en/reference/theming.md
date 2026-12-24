@@ -43,6 +43,35 @@ palette is used while `<html>` has `data-theme="dark"`, and never on
 paper. `juicerblog`, `juicercafe` and `juicerchurch` are light only until
 their table has `darkMode = true`.
 
+### Words in the light colours
+
+On a light screen, borders and other shapes have a colour as you set it. Where
+it is the colour of words, or the background of light words, a colour too pale
+to read becomes a deeper shade of the same hue. A colour that is deep already
+stays as it is. This goes for:
+
+| Theme                                    | Deeper as words |
+|------------------------------------------|-----------------|
+| juicercafe, juicerchurch, juicerblog     | `brand`, `brandStrong`, `accent`, `leaf` |
+| juicerpodcast, juicercook                | `brand`, `brandStrong`, `accent` |
+| juicerportfolio                          | `brand`, `brandStrong` |
+| juicergallery                            | `accent` |
+
+The other themes have your colour in every place, so give them one that can be
+read on a light page.
+
+The shades follow a stylesheet of yours that sets `--accent` as well as the key.
+They are variables too, `--brand-deep`, `--brand-strong-deep`, `--accent-deep`
+and `--leaf-deep`, so to have your own colour for words, whatever it is, set
+those:
+
+```css
+:root { --accent-deep: var(--accent); }
+```
+
+Paper has the colours as you set them, and so have browsers from before CSS
+relative colours (Chrome 119, Safari 16.4, Firefox 128).
+
 ### Dark mode from the light colours
 
 Set `brand` alone, and dark mode has a lighter shade of it, which keeps

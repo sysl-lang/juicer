@@ -44,6 +44,23 @@
   --shadow-sm:  0 1px 2px 0 rgba(28, 27, 24, 0.05);
   --shadow-md:  0 8px 24px -6px rgba(28, 27, 24, 0.16);
   --transition: 0.18s ease;
+
+  /* The accent as words. It is the same on paper, in the dark palette, and in a
+     browser that cannot work the deeper shade out. */
+  --accent-deep: var(--accent);
+}
+
+/* On a light screen words have to be deep enough to read, whatever colour the
+   theme or a site gives. A lighter colour is brought down to a CIE lightness of
+   44, its chroma in step with it, which is the same colour with less light: the
+   hue stays, and there is no shade that a screen cannot show. One that is deep
+   already stays as it is. */
+@media screen {
+  :root { --ink-faint: #706d61; }
+
+  @supports (color: lch(from red min(l, 44) calc(c * min(1, 60 / (l + 16))) h)) {
+    :root { --accent-deep: lch(from var(--accent) min(l, 44) calc(c * min(1, 60 / (l + 16))) h); }
+  }
 }
 
 /* The dark palette is for screens only: paper is light. */
@@ -54,6 +71,7 @@
     --brand-soft:   var(--derived-brand-soft, rgba(243, 241, 236, 0.16));
     --accent:       var(--derived-accent, #f59e0b);
     --accent-soft:  rgba(245, 158, 11, 0.18);
+    --accent-deep:  var(--accent);
 
     --bg:           #121110;
     --bg-soft:      #1a1816;
@@ -94,7 +112,7 @@ a {
   transition: color var(--transition), border-color var(--transition);
 }
 a:hover {
-  color: var(--accent);
+  color: var(--accent-deep);
   border-bottom-color: var(--accent);
 }
 
@@ -148,7 +166,7 @@ p { margin: 0 0 1em 0; }
   border-bottom: none;
   font-family: var(--font-serif);
 }
-.juicergallery-brand:hover { color: var(--accent); }
+.juicergallery-brand:hover { color: var(--accent-deep); }
 .juicergallery-brand-logo {
   width: 1.5rem;
   height: 1.5rem;
@@ -181,7 +199,7 @@ p { margin: 0 0 1em 0; }
   color: var(--ink-soft);
   border-bottom: none;
 }
-.juicergallery-nav a:hover { color: var(--accent); }
+.juicergallery-nav a:hover { color: var(--accent-deep); }
 .juicergallery-theme-toggle {
   display: inline-flex;
   align-items: center;
@@ -197,7 +215,7 @@ p { margin: 0 0 1em 0; }
 }
 .juicergallery-theme-toggle:hover {
   background: var(--surface-soft);
-  color: var(--accent);
+  color: var(--accent-deep);
   border-color: var(--rule);
 }
 .juicergallery-icon-sun { display: none; }
@@ -281,7 +299,7 @@ p { margin: 0 0 1em 0; }
   margin: 0 0 0.25rem;
   letter-spacing: -0.005em;
 }
-.juicergallery-cover-card:hover .juicergallery-cover-title { color: var(--accent); }
+.juicergallery-cover-card:hover .juicergallery-cover-title { color: var(--accent-deep); }
 .juicergallery-cover-date {
   margin: 0 0 0.35rem;
   font-size: 0.8125rem;
@@ -441,11 +459,11 @@ p { margin: 0 0 1em 0; }
   margin-top: 2rem;
 }
 .juicergallery-content a {
-  color: var(--accent);
+  color: var(--accent-deep);
   border-bottom-color: var(--accent-soft);
 }
 .juicergallery-content a:hover {
-  color: var(--accent);
+  color: var(--accent-deep);
   border-bottom-color: var(--accent);
 }
 .juicergallery-content blockquote {
@@ -526,7 +544,7 @@ p { margin: 0 0 1em 0; }
 }
 .juicergallery-footer-contact { margin: 0; color: var(--ink-faint); }
 .juicergallery-footer-contact a { color: var(--ink-soft); border-bottom-color: transparent; }
-.juicergallery-footer-contact a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.juicergallery-footer-contact a:hover { color: var(--accent-deep); border-bottom-color: var(--accent); }
 .juicergallery-footer-links {
   list-style: none;
   margin: 0;
@@ -539,7 +557,7 @@ p { margin: 0 0 1em 0; }
   color: var(--ink-soft);
   border-bottom: none;
 }
-.juicergallery-footer-links a:hover { color: var(--accent); }
+.juicergallery-footer-links a:hover { color: var(--accent-deep); }
 .juicergallery-footer-fine {
   max-width: var(--max-w);
   margin: 0 auto;
@@ -556,4 +574,4 @@ p { margin: 0 0 1em 0; }
   color: var(--ink-faint);
   border-bottom-color: transparent;
 }
-.juicergallery-footer-credit a:hover { color: var(--accent); border-bottom-color: var(--accent); }
+.juicergallery-footer-credit a:hover { color: var(--accent-deep); border-bottom-color: var(--accent); }

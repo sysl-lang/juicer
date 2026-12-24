@@ -135,7 +135,7 @@ All optional. Anything you don't set keeps the sage-green defaults.
 | `brandStrong`      | `--brand-strong` | `#3f5739` | Headings; links under the pointer. |
 | `brandSoft`        | `--brand-soft`   | `#e8eee3` | Subtle tinted backgrounds. |
 | `accent`           | `--accent`       | `#a0522d` | Links, scripture references, the hero button. |
-| `leaf`             | `--leaf`         | `#65a30d` | Recurring events, in the lists and on the calendar grid. |
+| `leaf`             | `--leaf`         | `#65a30d` | The edge of recurring events on the home page. A deeper shade of it: their labels in the lists, their ground on the calendar grid, and the far end of the "First time visiting?" panel. |
 | `brandDark`        | `--brand`, dark        | `#8eb085` | |
 | `brandStrongDark`  | `--brand-strong`, dark | `#b3cba9` | |
 | `brandSoftDark`    | `--brand-soft`, dark   | `rgba(142, 176, 133, 0.18)` | |
@@ -151,6 +151,8 @@ All optional. Anything you don't set keeps the sage-green defaults.
 | `darkMode`         | —                | `false` | Whether readers can have the dark palette. |
 
 The site is light for everyone unless you set `darkMode = true`. Every page then follows the reader's system, and the topbar has a button that switches between light and dark. The reader's choice is remembered in the browser. Printed pages are always light.
+
+In light mode `brand`, `brandStrong`, `accent` and `leaf` are [a deeper shade where they are the colour of words](/reference/theming/#words-in-the-light-colours) or the ground under them, if the colour itself is too pale to read.
 
 Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue.
 

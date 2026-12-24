@@ -136,13 +136,15 @@ url   = "https://podcasts.apple.com/..."
 |---------------|--------------------------|------|
 | `brand`       | `#2b1f4a`                | Headings, the show's name, subscribe buttons. |
 | `brandStrong` | `#160d2d`; dark `#ffffff` | Links and the RSS icon under the pointer. |
-| `accent`      | `#e36e5b`                | Links, the RSS icon, subscribe buttons under the pointer. |
+| `accent`      | `#e36e5b`                | The line under a link that is under the pointer, and the play mark of an episode without a picture. A deeper shade of it: links, the RSS icon, subscribe buttons under the pointer. |
 | `brandDark`   | `#d5cdec`                | `brand` in dark mode. |
 | `accentDark`  | `#ff8e7a`                | `accent` in dark mode. |
 | `fontSans`    | system sans-serif stack  | All text, headings included. |
 | `cover`       | that of `[podcast]`      | Show artwork, in the home page's hero and the `PodcastSeries` JSON-LD. |
 | `logo`        | unset                    | Path of a picture shown before the show's name in the topbar. |
 | `subscribe`   | unset                    | `{label, url}` entries, the buttons in the home page's hero. |
+
+In light mode `brand`, `brandStrong` and `accent` are [a deeper shade where they are the colour of words](/reference/theming/#words-in-the-light-colours) or the ground under them, if the colour itself is too pale to read.
 
 Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours). The key for `brandStrong` is `brandStrongDark`.
 

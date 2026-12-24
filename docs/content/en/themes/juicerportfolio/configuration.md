@@ -114,6 +114,8 @@ All optional. Anything you don't set keeps the warm-paper / rust defaults. The f
 | `radiusLg`         | `--radius-lg`    | `0.375rem` | Border-radius of the pictures in the home grid and the gallery. |
 | `logo`             | (none)           | unset | Path to a small image; rendered next to the brand name in the topbar. |
 
+In light mode `brand` and `brandStrong` are [a deeper shade where they are the colour of words](/reference/theming/#words-in-the-light-colours), if the colour itself is too pale to read. The theme's own `brand` is one of these.
+
 Where you set a light colour and not its `Dark` one, dark mode has a [lighter shade of yours](/reference/theming/#dark-mode-from-the-light-colours), and `brandSoft` a thin tint of its hue.
 
 Nothing in the theme has the colour of `accent`, or of `leaf`. `accent` sets `--accent` (`#2b2620`; dark `#ede7d9`) for your own `customCSS`.

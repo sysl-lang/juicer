@@ -40,6 +40,30 @@
   --shadow-sm:   0 1px 2px 0 rgba(44, 28, 16, 0.05);
   --shadow-md:   0 8px 22px -6px rgba(44, 28, 16, 0.18);
   --transition:  0.18s ease;
+
+  /* The colours above as words, and as the ground of light words. They are the
+     same on paper, in the dark palette, and in a browser that cannot work the
+     deeper shades out. */
+  --brand-deep:        var(--brand);
+  --brand-strong-deep: var(--brand-strong);
+  --accent-deep:       var(--accent);
+}
+
+/* On a light screen words have to be deep enough to read, whatever colour the
+   theme or a site gives. A lighter colour is brought down to a CIE lightness of
+   43, its chroma in step with it, which is the same colour with less light: the
+   hue stays, and there is no shade that a screen cannot show. One that is deep
+   already stays as it is. */
+@media screen {
+  :root { --ink-faint: #82664a; }
+
+  @supports (color: lch(from red min(l, 43) calc(c * min(1, 59 / (l + 16))) h)) {
+    :root {
+      --brand-deep:        lch(from var(--brand) min(l, 43) calc(c * min(1, 59 / (l + 16))) h);
+      --brand-strong-deep: lch(from var(--brand-strong) min(l, 43) calc(c * min(1, 59 / (l + 16))) h);
+      --accent-deep:       lch(from var(--accent) min(l, 43) calc(c * min(1, 59 / (l + 16))) h);
+    }
+  }
 }
 
 /* The dark palette is for screens only: paper is light. */
@@ -50,6 +74,10 @@
     --brand-soft:   var(--derived-brand-soft, rgba(255, 176, 133, 0.16));
     --accent:       var(--derived-accent, #f5915a);
     --accent-soft:  rgba(245, 145, 90, 0.18);
+
+    --brand-deep:        var(--brand);
+    --brand-strong-deep: var(--brand-strong);
+    --accent-deep:       var(--accent);
 
     --bg:           #1a1208;
     --bg-soft:      #211810;
@@ -81,19 +109,19 @@ body {
   text-rendering: optimizeLegibility;
 }
 a {
-  color: var(--accent);
+  color: var(--accent-deep);
   text-decoration: none;
   border-bottom: 1px solid var(--accent-soft);
   transition: color var(--transition), border-color var(--transition);
 }
-a:hover { color: var(--brand-strong); border-bottom-color: var(--accent); }
+a:hover { color: var(--brand-strong-deep); border-bottom-color: var(--accent); }
 img, video, svg { max-width: 100%; height: auto; display: block; }
 h1, h2, h3, h4, h5, h6 {
   margin: 0 0 0.45em 0;
   line-height: 1.15;
   font-weight: 500;
   letter-spacing: -0.005em;
-  color: var(--brand);
+  color: var(--brand-deep);
   font-family: var(--font-serif);
 }
 h1 { font-size: 2.5rem; letter-spacing: -0.02em; font-weight: 600; }
@@ -131,11 +159,11 @@ p { margin: 0 0 1em 0; }
   display: inline-flex;
   align-items: baseline;
   gap: 0.55rem;
-  color: var(--brand);
+  color: var(--brand-deep);
   border-bottom: none;
   font-family: var(--font-serif);
 }
-.juicercook-brand:hover { color: var(--accent); }
+.juicercook-brand:hover { color: var(--accent-deep); }
 .juicercook-brand-logo { width: 1.5rem; height: 1.5rem; align-self: center; }
 .juicercook-brand-name { font-size: 1.4rem; font-weight: 600; letter-spacing: -0.005em; }
 .juicercook-brand-tagline {
@@ -160,7 +188,7 @@ p { margin: 0 0 1em 0; }
   color: var(--ink-soft);
   border-bottom: none;
 }
-.juicercook-nav a:hover { color: var(--accent); }
+.juicercook-nav a:hover { color: var(--accent-deep); }
 
 /* On a phone the links are below the name, and go on to another line where one does not hold them. */
 @media (max-width: 40rem) {
@@ -183,7 +211,7 @@ p { margin: 0 0 1em 0; }
 }
 .juicercook-theme-toggle:hover {
   background: var(--surface-soft);
-  color: var(--accent);
+  color: var(--accent-deep);
   border-color: var(--rule);
 }
 .juicercook-icon-sun { display: none; }
@@ -243,7 +271,7 @@ p { margin: 0 0 1em 0; }
 .juicercook-cat-chip:hover {
   background: var(--accent-soft);
   border-color: var(--accent);
-  color: var(--brand);
+  color: var(--brand-deep);
 }
 
 /* ============================================================
@@ -294,7 +322,7 @@ p { margin: 0 0 1em 0; }
   font-size: 1.2rem;
   font-weight: 600;
   margin: 0 0 0.3rem;
-  color: var(--brand);
+  color: var(--brand-deep);
 }
 .juicercook-card-summary {
   margin: 0 0 0.6rem;
@@ -439,7 +467,7 @@ p { margin: 0 0 1em 0; }
   font-family: var(--font-serif);
   font-size: 1.35rem;
   font-weight: 600;
-  color: var(--brand);
+  color: var(--brand-deep);
   margin: 0 0 0.85rem;
   padding-bottom: 0.45rem;
   border-bottom: 2px solid var(--accent);
@@ -486,7 +514,7 @@ p { margin: 0 0 1em 0; }
   width: 1.8rem;
   height: 1.8rem;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-deep);
   color: var(--bg);
   font-family: var(--font-mono);
   font-weight: 700;
@@ -552,7 +580,7 @@ p { margin: 0 0 1em 0; }
   color: var(--ink-soft);
   border-bottom: none;
 }
-.juicercook-recipe-tags a:hover { color: var(--accent); }
+.juicercook-recipe-tags a:hover { color: var(--accent-deep); }
 
 /* ============================================================
    GitHub's alerts, `> [!NOTE]` and its four companions
@@ -630,7 +658,7 @@ p { margin: 0 0 1em 0; }
   gap: 0.5rem;
 }
 .juicercook-footer-credit a { color: var(--ink-soft); border-bottom: none; }
-.juicercook-footer-credit a:hover { color: var(--accent); }
+.juicercook-footer-credit a:hover { color: var(--accent-deep); }
 .juicercook-footer-links {
   list-style: none;
   margin: 0;
@@ -639,7 +667,7 @@ p { margin: 0 0 1em 0; }
   gap: 0.75rem;
 }
 .juicercook-footer-links a { color: var(--ink-soft); border-bottom: none; }
-.juicercook-footer-links a:hover { color: var(--accent); }
+.juicercook-footer-links a:hover { color: var(--accent-deep); }
 
 .juicercook-404 { text-align: center; padding-top: 5rem; }
 

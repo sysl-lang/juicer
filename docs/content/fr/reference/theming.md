@@ -44,6 +44,35 @@ sert tant que `<html>` porte `data-theme="dark"`, et jamais sur le papier.
 `juicerblog`, `juicercafe` et `juicerchurch` restent clairs tant que leur table n'a
 pas `darkMode = true`.
 
+### Le texte dans les couleurs claires
+
+Sur un écran clair, les bordures et les autres formes ont la couleur telle que vous la
+définissez. Là où elle est celle d'un texte, ou le fond d'un texte clair, une couleur
+trop pâle pour être lue devient une nuance plus foncée de la même teinte. Une couleur
+déjà foncée reste telle quelle. Cela vaut pour :
+
+| Thème                                    | Plus foncées dans le texte |
+|------------------------------------------|----------------------------|
+| juicercafe, juicerchurch, juicerblog     | `brand`, `brandStrong`, `accent`, `leaf` |
+| juicerpodcast, juicercook                | `brand`, `brandStrong`, `accent` |
+| juicerportfolio                          | `brand`, `brandStrong` |
+| juicergallery                            | `accent` |
+
+Les autres thèmes ont partout votre couleur : donnez-leur-en une qui se lit sur une
+page claire.
+
+Les nuances suivent la clé, et aussi une feuille de style à vous qui définit `--accent`.
+Ce sont également des variables, `--brand-deep`, `--brand-strong-deep`, `--accent-deep`
+et `--leaf-deep` ; pour avoir votre propre couleur dans le texte, quelle qu'elle soit,
+définissez celles-ci :
+
+```css
+:root { --accent-deep: var(--accent); }
+```
+
+Le papier a les couleurs telles que vous les définissez, de même que les navigateurs
+d'avant les couleurs relatives de CSS (Chrome 119, Safari 16.4, Firefox 128).
+
 ### Le mode sombre à partir des couleurs claires
 
 Définissez `brand` seul, et le mode sombre en a une nuance plus claire, qui garde sa

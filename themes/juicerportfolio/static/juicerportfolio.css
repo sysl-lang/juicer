@@ -57,6 +57,27 @@
   --shadow-sm:   0 1px 2px 0 rgba(28, 24, 20, 0.04);
   --shadow-md:   0 6px 18px -4px rgba(28, 24, 20, 0.10);
   --transition:  0.2s ease;
+
+  /* The colours above as words. They are the same on paper, in the dark palette,
+     and in a browser that cannot work the deeper shades out. */
+  --brand-deep:        var(--brand);
+  --brand-strong-deep: var(--brand-strong);
+}
+
+/* On a light screen words have to be deep enough to read, whatever colour the
+   theme or a site gives. A lighter colour is brought down to a CIE lightness of
+   44, its chroma in step with it, which is the same colour with less light: the
+   hue stays, and there is no shade that a screen cannot show. One that is deep
+   already stays as it is. */
+@media screen {
+  :root { --ink-faint: #71675b; }
+
+  @supports (color: lch(from red min(l, 44) calc(c * min(1, 60 / (l + 16))) h)) {
+    :root {
+      --brand-deep:        lch(from var(--brand) min(l, 44) calc(c * min(1, 60 / (l + 16))) h);
+      --brand-strong-deep: lch(from var(--brand-strong) min(l, 44) calc(c * min(1, 60 / (l + 16))) h);
+    }
+  }
 }
 
 /* The dark palette is for screens only: paper is light. */
@@ -66,6 +87,9 @@
     --brand-strong: var(--derived-brand-strong, #f0a982);
     --brand-soft:   var(--derived-brand-soft, rgba(214, 132, 95, 0.16));
     --accent:       var(--derived-accent, #ede7d9);
+
+    --brand-deep:        var(--brand);
+    --brand-strong-deep: var(--brand-strong);
 
     --bg:           #161311;          /* deep warm-charcoal */
     --bg-soft:      #1d1916;
@@ -109,7 +133,7 @@ a {
   transition: color var(--transition), border-color var(--transition);
 }
 a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   border-bottom-color: var(--brand);
 }
 
@@ -170,7 +194,7 @@ code, pre, kbd, samp {
   border-bottom: none;
   font-family: var(--font-serif);
 }
-.juicerportfolio-brand:hover { color: var(--brand); }
+.juicerportfolio-brand:hover { color: var(--brand-deep); }
 .juicerportfolio-brand-logo {
   width: 1.5rem;
   height: 1.5rem;
@@ -205,7 +229,7 @@ code, pre, kbd, samp {
   color: var(--ink-soft);
   border-bottom: none;
 }
-.juicerportfolio-nav a:hover { color: var(--brand); }
+.juicerportfolio-nav a:hover { color: var(--brand-deep); }
 
 .juicerportfolio-theme-toggle {
   display: inline-flex;
@@ -222,7 +246,7 @@ code, pre, kbd, samp {
 }
 .juicerportfolio-theme-toggle:hover {
   background: var(--surface-soft);
-  color: var(--brand);
+  color: var(--brand-deep);
   border-color: var(--rule);
 }
 .juicerportfolio-icon-sun { display: none; }
@@ -354,7 +378,7 @@ code, pre, kbd, samp {
   letter-spacing: -0.005em;
 }
 .juicerportfolio-work-card-link:hover .juicerportfolio-work-title {
-  color: var(--brand);
+  color: var(--brand-deep);
 }
 .juicerportfolio-work-byline {
   margin: 0;
@@ -453,11 +477,11 @@ code, pre, kbd, samp {
   color: var(--ink);
 }
 .juicerportfolio-project-meta-value a {
-  color: var(--brand);
+  color: var(--brand-deep);
   border-bottom-color: var(--brand-soft);
 }
 .juicerportfolio-project-meta-value a:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   border-bottom-color: var(--brand);
 }
 .juicerportfolio-project-tools {
@@ -584,7 +608,7 @@ code, pre, kbd, samp {
 }
 .juicerportfolio-project-nav-prev:hover .juicerportfolio-project-nav-title,
 .juicerportfolio-project-nav-next:hover .juicerportfolio-project-nav-title {
-  color: var(--brand);
+  color: var(--brand-deep);
 }
 
 .juicerportfolio-project-back {
@@ -597,7 +621,7 @@ code, pre, kbd, samp {
   color: var(--ink-soft);
   border-bottom: none;
 }
-.juicerportfolio-project-back a:hover { color: var(--brand); }
+.juicerportfolio-project-back a:hover { color: var(--brand-deep); }
 
 /* ============================================================
    Generic page (file.html / folder.html)
@@ -635,11 +659,11 @@ code, pre, kbd, samp {
   margin-top: 2rem;
 }
 .juicerportfolio-content a {
-  color: var(--brand);
+  color: var(--brand-deep);
   border-bottom-color: var(--brand-soft);
 }
 .juicerportfolio-content a:hover {
-  color: var(--brand-strong);
+  color: var(--brand-strong-deep);
   border-bottom-color: var(--brand);
 }
 .juicerportfolio-content blockquote {
@@ -685,7 +709,7 @@ code, pre, kbd, samp {
   font-weight: 500;
 }
 .juicerportfolio-postlist-title a { color: var(--ink); border-bottom: none; }
-.juicerportfolio-postlist-title a:hover { color: var(--brand); }
+.juicerportfolio-postlist-title a:hover { color: var(--brand-deep); }
 .juicerportfolio-postlist-meta {
   font-size: 0.875rem;
   color: var(--ink-faint);
@@ -737,7 +761,7 @@ code, pre, kbd, samp {
   border-bottom-color: var(--rule);
 }
 .juicerportfolio-footer-contact a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   border-bottom-color: var(--brand);
 }
 .juicerportfolio-footer-links {
@@ -753,7 +777,7 @@ code, pre, kbd, samp {
   color: var(--ink-soft);
   border-bottom: none;
 }
-.juicerportfolio-footer-links a:hover { color: var(--brand); }
+.juicerportfolio-footer-links a:hover { color: var(--brand-deep); }
 
 .juicerportfolio-footer-fine {
   max-width: var(--max-w);
@@ -772,7 +796,7 @@ code, pre, kbd, samp {
   border-bottom-color: var(--rule);
 }
 .juicerportfolio-footer-credit a:hover {
-  color: var(--brand);
+  color: var(--brand-deep);
   border-bottom-color: var(--brand);
 }
 
