@@ -4,7 +4,7 @@ module sh.sysl.juicer
 import sysl.buf.{Buf, buf}
 import sysl.text.{Search, parse_int}
 
-// That words can be read on a light screen in every theme, with its own colours and with pale ones of a site's. The
+// That words can be read on a light screen in every theme, and faint ones on a dark one, with its own colours and with pale ones of a site's. The
 // colours are taken from the style sheets and the shades worked out as a browser does, so a change of a palette is
 // tested by what it does to the words.
 
@@ -325,3 +325,32 @@ captions()
         assert(contrast(palette(theme).colour(if theme == "juicercafe" then "bg" else "surface"), ground) >= 4.5, theme)
     end for
 end captions
+
+/** A colour of a theme's dark palette, which is written there as such. */
+private in_the_dark(theme: string, name: string) -> Shade
+    val dark = palette(theme).css.split("[data-theme=\"dark\"] {")[1]
+    val parts = dark.split(s" --$name: ")
+
+    assert(parts.len > 1 && parts[1].starts_with("#"), s"$theme has no --$name in the dark")
+    shade(parts[1][0..<7])
+end in_the_dark
+
+@test("the faint words of the dark palettes can be read, on a tint of a surface too")
+faint_words_in_the_dark()
+    for (theme, words, grounds) in [("juicercafe", "ink-faint", "bg surface rule-soft"),
+                                    ("juicerchurch", "ink-faint", "bg surface rule-soft"),
+                                    ("juicerlanding", "code-comment", "code-bg code-bg-head"),
+                                    ("juicerportfolio", "ink-faint", "bg bg-soft surface surface-soft"),
+                                    ("juicerwiki", "ink-faint", "bg bg-soft surface surface-soft")]
+        for ground in grounds.split(" ")
+            val ratio = contrast(in_the_dark(theme, words), in_the_dark(theme, ground))
+
+            assert(ratio >= 4.5, s"$theme: $words on $ground is $ratio")
+    end for
+
+    // `--brand-soft`, on which the dates of events are.
+    for (theme, brand) in [("juicercafe", "#c8a484"), ("juicerchurch", "#8eb085")]
+        val ratio = contrast(in_the_dark(theme, "ink-faint"), shade(brand).over(in_the_dark(theme, "surface"), 0.18))
+
+        assert(ratio >= 4.5, s"$theme: ink-faint on brand-soft is $ratio")
+end faint_words_in_the_dark
