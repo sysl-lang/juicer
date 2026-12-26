@@ -216,8 +216,8 @@ landing_code()
 
     val html = f.out("index.html")
 
-    has(html, "<code>&lt;script src=&quot;a.js&quot;&gt;1 &amp;&amp; 2&lt;/script&gt;</code>")
-    has(html, "<code>if (a &lt; b) &quot;c&quot;</code>")
+    has(html, "<code>&lt;script src=&quot;a.js&quot;&gt;1 &amp;&amp; 2&lt;/script&gt;\n</code>")
+    has(html, "<code>if (a &lt; b) &quot;c&quot;\n</code>")
     lacks(html, "a.js\">")
 end landing_code
 
