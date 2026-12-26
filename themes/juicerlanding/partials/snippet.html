@@ -1,0 +1,4 @@
+<!-- `code` in the colours of the language `lang`, by the fence that a page would write it in. The fence is longer than
+     any that the code of a landing page has in it. A language without a grammar, or none, is written plain. -->
+{{ fence := '~~~~~~~~~~~~' }}
+<div class="juicerlanding-code-body">{{ markdownify (join '\n' [join '' [fence, if .lang then .lang else ''], .code, fence]) }}</div>

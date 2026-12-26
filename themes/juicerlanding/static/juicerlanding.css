@@ -198,7 +198,7 @@ code, pre, kbd, samp {
 }
 
 .juicerlanding-topbar-inner {
-  max-width: var(--max-w);
+  max-width: calc(var(--max-w) + 2 * var(--gutter)); /* its gutter is inside it, and the sections' are not */
   margin: 0 auto;
   padding: 0.875rem var(--gutter);
   display: flex;
@@ -489,8 +489,20 @@ code, pre, kbd, samp {
   font-size: 0.875rem;
   line-height: 1.6;
   overflow-x: auto;
-  white-space: pre;
 }
+.juicerlanding-code-body pre { margin: 0; font: inherit; }
+.juicerlanding-code-body code { font-family: var(--font-mono); white-space: pre; }
+
+/* The code's colours. The frame is dark in both themes, and so these are the same in both. */
+.hl-keyword     { color: #93b4ff; }
+.hl-type        { color: #7fd4e8; }
+.hl-string      { color: #a7e08a; }
+.hl-number      { color: #ffab70; }
+.hl-function    { color: #f2dc8c; }
+.hl-comment     { color: var(--code-comment); font-style: italic; }
+.hl-variable    { color: inherit; }
+.hl-operator,
+.hl-punctuation { color: #b6c2d4; }
 
 /* ============================================================
    Trust bar

@@ -255,3 +255,26 @@ shows_alert_styles()
             has(css, s"\n.markdown-alert$kind ")
             has(css, s"\n  [data-theme=\"dark\"] .markdown-alert$kind ")
 end shows_alert_styles
+
+@test("juicerlanding colours its code as its language does, and leaves code of none as it is written")
+landing_code_colours()
+    for (table, key, lang) in [("hero", "codeSnippet", "codeLang"), ("code", "snippet", "lang")]
+        val f = showing("juicerlanding", s"[$table]\n$lang = \"c\"\n$key = \"\"\"if (a < b)\n\n    return 1;\"\"\"")
+
+        defer f.remove()
+
+        built(f)
+        has(f.out("index.html"), "<code class=\"language-c\"><span class=\"hl-keyword\">if</span>")
+        has(f.out("index.html"), "&lt;")
+        has(f.out("index.html"), "\n&#10;    <span class=\"hl-keyword\">return</span>")
+
+        for line in ["", s"$lang = \"nosuch\"\n"]
+            val g = showing("juicerlanding", s"[$table]\n$line$key = \"*a* < ```b``` &amp; <i>\"")
+
+            defer g.remove()
+
+            built(g)
+            has(g.out("index.html"), ">*a* &lt; ```b``` &amp;amp; &lt;i&gt;")
+            lacks(g.out("index.html"), "class=\"hl-")
+    end for
+end landing_code_colours

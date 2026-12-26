@@ -119,7 +119,7 @@ primaryCta   = { label = "Start free", url = "/signup/" }
 secondaryCta = { label = "View on GitHub", url = "https://github.com/..." }
 ```
 
-`codeSnippet` and `screenshot` are mutually exclusive — `codeSnippet` wins if both are set. If neither is set, the copy stands alone on the left. `codeSnippet` is plain text, as is `snippet` in `[code]`: write `<` and `&` as they are, and the theme escapes them.
+`codeSnippet` and `screenshot` are mutually exclusive — `codeSnippet` wins if both are set. If neither is set, the copy stands alone on the left. `codeSnippet` is plain text, as is `snippet` in `[code]`: write `<` and `&` as they are, and the theme escapes them. `codeLang`, and `lang` in `[code]`, is written over the code and chooses the [grammar](/concepts/themes/) that colours it, as after the fence of a code block. Without one, or with a language that has no grammar, the code has one colour.
 
 ### `[[trust]]` — the social-proof strip
 
